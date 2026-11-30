@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+## 1.2.5 — 2026-11-30
+
 - **ask-spec** — `/ask-spec` without arguments now arms the phase instead of starting it from an empty topic: the next message you send (multi-line, pasted, whole paragraphs) becomes the spec brief, and its first line names the draft file. Running the bare command again, or `/ask-spec off`, cancels before anything starts.
 - **host compatibility** — the supported pi range moves to `pi >= 1.0.0`, verified 1.0.0 through 1.7.0 (window 1.4–1.7 plus the 1.3/1.2/1.1/1.0 probes, every published version, full gate). Nothing in this plugin needed a code change for 1.7.0; the keys and the mirrored compaction files are unchanged.
 
@@ -101,5 +103,6 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
