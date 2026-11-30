@@ -117,7 +117,12 @@ describe("waitForCiPublish", () => {
 			timeoutMs: 3000,
 			now: clock.now,
 			sleep: clock.sleep,
-			probes: {},
+			// The probe must be injected: falling through to the real
+			// `findWorkflowRun` made this "nothing happens" test call
+			// api.github.com on every tick. Under the compatibility matrix
+			// (several sandboxes at once) those calls took long enough to blow
+			// vitest's 30 s timeout, and the flake read as a window failure.
+			probes: { findWorkflowRun: () => undefined },
 		});
 
 		expect(result.status).toBe("timeout");

@@ -135,7 +135,7 @@ async function completeSummary(
  * over).
  *
  * 1.4.0 changed two things this mirror covers, and we follow 1.4.0 for every
- * host in the supported window (1.2.0 → 1.5.1) because both are bug fixes
+ * host in the supported window (1.4.0 → 1.7.0) because both are bug fixes
  * rather than behavior we could sensibly keep per version:
  *  - summaries no longer cap maxTokens at 0.8/0.5 × reserveTokens; the
  *    request omits maxTokens so the provider uses the model's output limit

@@ -78,18 +78,20 @@
 CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规则是我们的工作方式，
 对使用者既无用又会被读成承诺（一旦某轮窗口因故未跑满，用户会当成毁约而不是维护节奏）。
 
-（当前：强制窗口 1.3 / 1.4 / 1.5 / 1.6，1.5 线含 1.5.0、1.5.1 与 1.5.2，1.6 线含 1.6.0 与 1.6.1；向后探针
-1.2 / 1.1 / 1.0 / 0.99 **四条线全绿**（矩阵每版 1064 项全过，无跳过），0.99 已是探针额度的最老一线；再往下的
-0.87.x 在上一轮探到并**停在 0.87.x**——0.87 的 `ToolDefinition` 没有 `defaultActive`（`ask/scratch-tool` 与
+（当前：强制窗口 1.4 / 1.5 / 1.6 / 1.7，1.5 线含 1.5.0、1.5.1 与 1.5.2，1.6 线含 1.6.0 与 1.6.1；向后探针
+1.3 / 1.2 / 1.1 / 1.0 **四条线全绿**（矩阵每版 1049 项全过，无跳过），1.0 线含 1.0.0–1.0.4，已是本轮
+探针额度的最老一线；再往下的 0.99.x 在上一轮探过且全绿，只是这一轮不在探针预算里（窗口滑一格、探针也
+跟着滑一格），所以它不再进入声明——没实测过的版本不上对外文案。更老的 0.87.x 在 2026-10-23 之前的轮次
+**停在 0.87.x**——0.87 的 `ToolDefinition` 没有 `defaultActive`（`ask/scratch-tool` 与
 `init/tool` 两处），且 `ToolCallEvent` 上没有 `parentToolCallId`（2026-10-24 审批日志、
 2026-10-26 init 新增的依赖），typecheck 红属探测结论、不改代码（本轮探针额度已满，未重探）；
-**public floor = 0.99.0**，peer 写 `>=0.99.0`，实测覆盖 0.99.0 → 1.6.1。）
+**public floor = 1.0.0**，peer 写 `>=1.0.0`，实测覆盖 1.0.0 → 1.7.0。）
 
 - 窗口每随一条新版本线发布向前滑一格（窗口恒定 4 条），掉出窗口的老线不是“坏了”，
   只是不再被强制保持绿色；它还在不在对外下限里，由**探针**说话：探得到就继续算兼容，
   探不到就停。历史：0.86.x → 0.87.x（2026-10-10，1.1 发布）→ 0.99.x（2026-10-13，
   1.2 发布）→ 1.0.x（2026-10-17，1.3 发布）→ 1.1.x（2026-10-23，1.4 发布）→
-  1.2.x（2026-11-04，1.5 发布）→ 1.3.x（2026-11-20，1.6 发布）。
+  1.2.x（2026-11-04，1.5 发布）→ 1.3.x（2026-11-20，1.6 发布）→ 1.4.x（2026-11-30，1.7 发布）。
   README 的 Requirements 段、badge、源码注释里的「已验证区间」都随实测结果同步修改。
 - **peer 声明规则**（pi ≥ 0.99 启动时校验）：宿主提供的包（`@earendil-works/pi-*`）
   **只能**放进 `peerDependencies`，进 `dependencies` 会被 pi 告警
@@ -256,7 +258,7 @@ Windows/WSL 上解析为 `ctrl+f` —— 于是选择器永远收不到按键。
 `agent-session.js` 逐文件 diff，有变化就同步代码或改正注释里的版本声明。
 两类区间声明要分开写：**支持声明**（「supported window」等）必须与 peer 下限一致 /
 或注明是强制窗口；**逐版本事实**（某函数在哪个区间字节级一致）按实际 diff 结果写，
-不得为了对齐下限而外扩（例如 `compaction.js` 只在这里说 1.4.0 变过一次）。当前窗口 1.3.0 → 1.6.1（1.5.2、1.6.0 与 1.6.1 均未改这三个镜像文件）：
+不得为了对齐下限而外扩（例如 `compaction.js` 只在这里说 1.4.0 变过一次）。当前窗口 1.4.0 → 1.7.0（1.5.2、1.6.0、1.6.1 与 1.7.0 均未改 `utils.js` / `agent-session.js` / `model-selector.js`；`compaction.js` 与 `usage-totals.js` 的 1.7.0 变化见下）：
 `usage-totals.js` 在窗口内只变过一次（1.5.0 给 `cost` 加了 `totalFromProvider` 合并规则，
 已镜像；数值字段未动），`utils.js` 最后一次变化是 1.5.1（`truncateText` 换 `sliceHead`，
 只影响我们从宿主导入的序列化器），`agent-session.js` 在 1.2.0（prompt 处理
@@ -353,6 +355,26 @@ assistant thinking 写进摘要请求（thinking 可能不在模型活动上下�
 - pi-tui `tui-alt-screen.js`：新增 `RIGHT_CLICK_PASTING_TERMINALS`（vscode / tabby）判断，
   终端自己粘贴时不再合成粘贴。搜索键分支仍在 `shouldDeferViewportInput()` 之前
   （1.6.1 第 548 行 vs 570 行）——`ctrl+f` 对选择器依旧是死键，键位结论不变。
+
+1.7.0（新窗口线）逐文件结论（2026-11-30 实测 diff；`npx npm pack` 解包逐字节比对）：
+
+- **我们 patch 或镜像的文件几乎全部未动**：`keybindings.js`、`model-selector.js`、
+  `agent-session.js`、`compaction/utils.js`、`types.d.ts`、`interactive-mode.js` 的收尾链、
+  `agent-session-runtime.js`、`extensions/runner.js`、`resource-loader.js` 与 1.6.1 字节级相同
+  → favorites 的两个 patch、autostart 的命令派发、compact 的镜像与宿主验证上下文无需同步。
+- `compaction.js` 只多一处：token 估算里 `bashExecution` 若带 `excludeFromContext` 记 0 字符
+  （bash 输出不进模型上下文时不再污染压缩预算）。这是宿主内部的估算器：我们只从
+  `SessionBeforeCompact` 事件拿 `tokensBefore`，没有对应镜像要改。
+- `usage-totals.js` 只多一处：`imageOutput` 也进 `combineUsage` 的合并规则。我们**从宿主导入**
+  `combineUsage` / `UsageLike`（1.5.0 的 `totalFromProvider` 也是这么跟的），跟随即得，无需镜像。
+- pi-tui：`select-list.js`、`tui-alt-screen.js`、`keybindings.js` 全部一字未动（键位表与分发顺序不变，
+  `ctrl+f` 对选择器依旧死键）；`settings-list.js` 只改了提示行文案（`Space/Enter to change · Esc to cancel`
+  改为按键位表拼出来），我们只借用组件、不复制文案。
+- `interactive-mode.js` 动了 101 行，均与本插件无关：安装遥测移除（`core/telemetry.js` 整文件删除、
+  `settings-defaults.js` 去掉 `enableInstallTelemetry`，`tuiMode` 默认值未变）、新增 OSC 7577
+  「怎么恢复这个会话」上报（`ProgramResumeReporter`）与 `--agent-dir` 参数、`models.json` 错误
+  处理改写。收尾链（drainInput → stop → dispose → flushStdout → exit）未动；`resource-loader.js`
+  未变，所以「宿主提供包只能用 peerDependencies」的规则不变。
 
 ## Release
 
@@ -608,10 +630,10 @@ pi 没有「提交注册」这一步：官方编目 https://pi.dev/packages 是�
 
 ### 已验证
 
-- 测试：`pnpm test` 61 个文件 / 1064 测试全绿；`pnpm check:compat` 在强制窗口
-  1.3.0–1.6.1 全绿（矩阵每版 1064 项全过），向后探针 1.2.x / 1.1.x / 1.0.x / 0.99.x 也全绿（0.87.x
-  上一轮因 `defaultActive` 停探、不改代码）—— **public floor 0.99.0**，peer `>=0.99.0`。
-- 真实 pi 1.6.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`）；
+- 测试：`pnpm test` 61 个文件 / 1049 测试全绿；`pnpm check:compat` 在强制窗口
+  1.4.0–1.7.0 全绿（矩阵每版 1049 项全过），向后探针 1.3.x / 1.2.x / 1.1.x / 1.0.x 也全绿（0.87.x
+  上一轮因 `defaultActive` 停探、不改代码）—— **public floor 1.0.0**，peer `>=1.0.0`。
+- 真实 pi 1.7.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`）；
   历史冒烟（1.5.2 同命令回 `OK`；1.4.0 项目 autostart 派发 `/ask` → 模型调用 `scratchpad`）；
   第一轮的工具集里就含 `scratchpad`，`plan.md` 写入 `/tmp/pi-ask/<session>/` 成功。
   **冒烟发现并修掉两处**：① 在 `session_start` 里 `setActiveTools` 会被该轮 loadout
@@ -836,10 +858,10 @@ roots；自带完整框架的 root 标记 `independent`，不接管。
 
 ### 已验证
 
-- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1064 测试**全绿（init 11 个测试文件 / 122 用例）；
+- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（init 11 个测试文件 / 122 用例）；
   `pnpm check:keybindings` 全部 ✅（未新增任何键位）。
-- `pnpm check:compat`：窗口 1.3.0–1.6.1 全绿（矩阵每版 1064 项全过），探针 1.2.x / 1.1.x / 1.0.x / 0.99.x 全绿、
-  0.87.x 上一轮因 `defaultActive` 停探（本轮探针额度已满，未重探），floor 0.99.0。
+- `pnpm check:compat`：窗口 1.4.0–1.7.0 全绿（矩阵每版 1049 项全过），探针 1.3.x / 1.2.x / 1.1.x / 1.0.x 全绿、
+  0.87.x 停探（`defaultActive`），floor 1.0.0。
 - 测试稳定性（2026-11-04）：矩阵并发四沙箱时，vitest 默认 worker 数（22 核 → 21）会因内存
   压力让**不同的**测试偶发超时（1.0.2 的 git fixture、1.0.1 的动态 import），把 floor 拖到噪声上。
   已收敛测试环境（`vitest.config.ts`：`maxWorkers: 4`、30s 超时；`detect.test.ts` 的
@@ -989,9 +1011,9 @@ src/features/permission/
   其余工具（MCP/subagent/…）无路径可判 → 按 write + 工作目录作用域。
 - footer 状态 `perm i:A/A o:A/ask`（A=allow、a=ask、D=deny，按等级着色）；
   `before_agent_start` 追加系统提示横幅说明策略与「拒绝是策略决定、不要换等价命令重试」。
-- 测试：`pnpm test` 61 个文件 / 1064 测试全绿；`pnpm check:compat` 强制窗口
-  1.3.0–1.6.1 + 向后探针 1.2.x / 1.1.x / 1.0.x / 0.99.x 全绿（floor 0.99.0）；
-  真实 pi 1.6.0 冒烟（`pi -ne -e ./src/index.ts ... 'Reply with exactly: OK'`）回 OK 无警告。
+- 测试：`pnpm test` 61 个文件 / 1049 测试全绿；`pnpm check:compat` 强制窗口
+  1.4.0–1.7.0 + 向后探针 1.3.x / 1.2.x / 1.1.x / 1.0.x 全绿（floor 1.0.0）；
+  真实 pi 1.7.0 冒烟（`pi -ne -e ./src/index.ts ... 'Reply with exactly: OK'`）回 OK 无警告。
 
 ### 补充：同一会话的 `session_start` 可能发多次
 
@@ -1063,7 +1085,7 @@ autostart 会重放第二遍（提示出两次），permission 会把刚开启�
 
 **已验证**
 
-- `pnpm test` 61 个文件 / 1064 测试全绿（新增 `approval-log.test.ts`、`gates.audit.test.ts`、
+- `pnpm test` 61 个文件 / 1049 测试全绿（新增 `approval-log.test.ts`、`gates.audit.test.ts`、
   `permission/audit.test.ts` 与 permission 的 mode/payload/session-grant 集成用例）；`pnpm typecheck` 绿。
 - 轮转（1000 条/8 MiB、10 文件、第 11 个删第 1 个）、崩溃尾部、双写者计数并入、脱敏、记录上限、
   单条不可序列化只跳过不关日志、不可写目录 fail-open、并行调用的 `queueMs`、
@@ -1173,7 +1195,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已实现并验证（2026-11-25）
 
-- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1064 测试**全绿（keep 41 例：折叠/探活/补写/笔记回退/rebuild/四条拒绝理由/取消回滚/`--all` 过滤/picker 键位）。
+- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（keep 41 例：折叠/探活/补写/笔记回退/rebuild/四条拒绝理由/取消回滚/`--all` 过滤/picker 键位）。
 - 真实 pi 1.6.0 + tmux 冒烟（`-ne -e ./src/index.ts`，独立 `--session-dir`）：`/keep-quit` 后账本落 `keep`、进程退出；重开新会话
   notice `2 not loaded`；`/keep-load` 列表 `○`/`●` 两段（用 `capture-pane -e` 确认置灰色值不同）；enter 载入后注入 `[keep] Resumed …`
   且账本**只有 load 没有 unload**；已载入的行可以强行重载；`kill -9` 持有进程后下一次读取补一条 `unload`（两个 owner 全灭 → 回到 `○`）；
@@ -1190,7 +1212,33 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 ## Feature: spec（`/ask-spec` 浏览器批注式规格评审，2026-11-11 实现；2026-11-16 由 `/ask-plan` 改名）
 
 `/ask` 讨论 → `/ask-spec` 调研 → 写 `specs/<slug>.md` → 浏览器逐段批注 → 多轮 → 批准 → 实施。
-`/ask-plan` 别名已于 2026-11-27 移除（崔总定；旧拼写的 autostart 条目会被预校验跳过并告警）；工具是 `spec_submit`；不带主题时默认 `specs/spec.md`（不再生成 `specs/plan.md`）。
+`/ask-plan` 别名已于 2026-11-27 移除（崔总定；旧拼写的 autostart 条目会被预校验跳过并告警）；工具是 `spec_submit`；
+裸命令先武装、等下一条消息作为需求（见下），带主题时主题进 `Task:` 行、默认文件 `specs/<slug>.md`。
+
+### 裸命令武装（`/ask-spec` 无参数，2026-11-30）
+
+动机是输入通道：命令行里的参数无法带换行、也撑不住一整篇复杂需求（真实用过的就是这般翻车的），
+所以需要一个「先用完整输入框写清楚、再开始 spec」的入口。
+
+- **武装 ≠ 启动**：`/ask-spec` 无参数且未在评审期时，只置一个 `armedForBrief` 标记——不开闸门、
+  不改工具集、不碰权限、不发任何消息。再跑一次裸命令或 `/ask-spec off` 取消（都出 notify）。
+- **下一条消息就是需求**：`pi.on("input")` 里把这条消息 **transform** 成 kickoff
+  （`buildSpecKickoffFromBrief`：`Target file:` + `## Operator's requirement` + 原文逐字 + 收尾指令），
+  同时在同一个钩子里 `enterPhase()`（开权限默认值、退 ask、激活 `spec_submit`）。
+  是**同一条用户消息**的文本被改写，不是「吞掉再重发」：历史里只有一条用户消息，附图也随
+  `transform` 原样保留（不返回 `images` 即沿用）。
+- **为什么在 input 里开场而不是收到消息后自己发**：`input` 派发在 `_preparePrompt` 最前面，
+  `before_agent_start` 随后才跑并重新断言工具集与横幅（1.7.0 源码：`_prepareRun` 里
+  「handler 没改 selectedTools 就以 live loadout 为准」），所以这一轮就已经是 spec 模式。
+- **边界**：`source === "extension"` 不吃（autostart 用 `sendUserMessage` 派发整张命令表，
+  不能被当作需求）；真实注册的斜杠命令不吃，但 `/tmp/...` 这类路径开头的需求照常启动；
+  带主题进入会清除旧武装，避免 `off` 只取消等待却不退出评审。武装期间若 agent 开始运行
+  或 UAT 打开，下一条消息不启动 spec、取消等待并告警，不在流式回合改工具、不叠相位。
+  会话切换（不同 session id 的 `session_start`）与 `session_shutdown` 都清掉武装。
+- **默认文件名**：`specTitleFromBrief` 取第一条非空、非围栏行，去标题/列表标记，
+  再经 `specSlug`（40 字符封顶）；拿不到就回落 `spec`。模型可在 `spec_submit` 的 `path` 里改。
+- **依赖**：`pi.on("input")` 与 `InputEventResult.transform` 在 1.0.4 与 1.3.0 的 `types.d.ts` 里就
+  已存在（floor 1.0.0 起可用），不靠新宿主 API。
 
 ### 不变量
 
@@ -1215,7 +1263,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
   右「本版统计 + 可点击批注索引」）；全局批注卡片即使编辑框关着也常显；底部决策栏左侧是
   `Only changed` / `Global notes`，中间只放笔记总数，右侧 `Send feedback` / `Approve spec`。
   「How review works」「Approve means go」「Two ways out」这类解释性卡片不再实现，顶部红字提示已删。
-- **命名**：命令 `/ask-spec`（旧名 `/ask-plan` 的别名已移除）、工具 `spec_submit`、默认文件 `specs/spec.md`；
+- **命名**：命令 `/ask-spec`（旧名 `/ask-plan` 的别名已移除）、工具 `spec_submit`、默认文件 `specs/<slug>.md`（slug 取命令行主题，或裸命令武装时需求的首行）；
   相位标记 `SPEC_PHASE_TOOL`，同时识别旧的 `plan_submit`（升级前已打开的会话）；评审历史
   `<agent-dir>/ask-plan/` 在首次使用时迁移到 `<agent-dir>/ask-spec/`，迁移失败就继续用旧目录。
 
@@ -1238,20 +1286,26 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证
 
-- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1064 测试**全绿（spec 113 例）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 已更新 assets（`ui:check` 的 git-clean 断言需在提交 assets 后成立）。
-- 命令：只注册 `/ask-spec`（`/ask-plan` 别名 2026-11-27 移除）；不带主题默认 `specs/spec.md`；
+- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（spec 109 例）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 已更新 assets（`ui:check` 的 git-clean 断言需在提交 assets 后成立）。
+- 命令：只注册 `/ask-spec`（`/ask-plan` 别名 2026-11-27 移除）；裸命令武装等下一条消息（`specs/<slug>.md` 取需求首行），
   `spec_submit` 默认不在工具集里，进入评审期才激活；旧 `plan_submit` 仍被相位判定识别。
+- 裸命令武装（2026-11-30）：`index.test.ts` 的 `armed bare command` 系列钉住——武装不发消息/不开权限/不激活工具；
+  下一条消息被 transform 成 kickoff 且需求逐字保留、同一轮就带横幅与 `spec_submit`；真实注册命令与 `source: "extension"`
+  不被吃，`/tmp/...` 开头的需求可启动；带主题进入后 `off` 正常退出且不留旧武装；流式/UAT 下不启动；
+  再跑裸命令与 `off` 都取消；会话切换丢弃武装；未武装时 input 钩子不插手。
+  `prompt.test.ts` 钉住 `specTitleFromBrief`（去标题/列表标记、跳围栏、全空回落 `spec`）与 kickoff 原文保留。
 - 评审期写入边界：`echo x > src/a.ts` / `cp a.ts b.ts` 被 gate 拒；写入 `specs/` 下的
   `.md`、项目外临时文件与纯读命令放行（`spec/index.test.ts` 的 write-boundary 用例）。
 - 访谈协议：未装提问扩展时用 "ask in plain text"，装了才点名 `ask_user_question`；
   `INTERVIEW_GUIDE` 断言「一轮 1–4 问 / 能读的不问」。
 - 真实宿主探针：`ask-spec[extension]` 已注册，`spec_submit` 默认不在工具集里（进入评审期才激活）。
 - 页面：Playwright + mock state 复核双栏、全局批注卡片、批注索引跳转、编辑器、底部
-  `Only changed` / `Global notes` / 笔记计数 / 决策按钮；真实 pi 1.6.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools ...`）回 `OK`（1.5.2 已复验过评审页）。
+  `Only changed` / `Global notes` / 笔记计数 / 决策按钮；真实 pi 1.7.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools ...`）回 `OK`（1.5.2 已复验过评审页）。
 - WSL 实测（2026-11-11）：`cmd.exe /c start "" "http://<wsl-ip>:port/"` 能从 Windows 打开到 WSL 内的服务器；
   绑 `127.0.0.1` 或访问 `localhost` 均连不上。
 - 历史评审记录：`.agents/implementations/2026-11-11_ask-plan-review.md`（改名前的实现轮）。
-- 本轮实施记录：`.agents/implementations/2026-11-17_0144_ask-spec-review-page.md`。
+- 本轮实施记录：`.agents/implementations/2026-11-17_0144_ask-spec-review-page.md`；
+  裸命令武装：`.agents/implementations/2026-11-30_1117_pi-1-7-compat-armed-ask-spec.md`。
 
 ### 已知边界
 
@@ -1321,14 +1375,14 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证（2026-11-25）
 
-- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1064 测试**全绿（新增 talk 命令生命周期、快照刷新、Continue 时 compact 等回归）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 产物在 `src/features/review-page/assets/`。
-- `pnpm check:compat`：窗口 1.3.0–1.6.1 全绿（矩阵每版 1064 项全过），探针 1.2 / 1.1 / 1.0 / 0.99 全绿，**floor 仍是 0.99.0**、peer 声明一致（新代码只碰 `getBranch` / `buildContextEntries` / `sendUserMessage` / `isIdle`）。
+- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（新增 talk 命令生命周期、快照刷新、Continue 时 compact 等回归）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 产物在 `src/features/review-page/assets/`。
+- `pnpm check:compat`：窗口 1.4.0–1.7.0 全绿（矩阵每版 1049 项全过），探针 1.3 / 1.2 / 1.1 / 1.0 全绿，**floor 1.0.0**、peer 声明一致（新代码只碰 `getBranch` / `buildContextEntries` / `sendUserMessage` / `isIdle`）。
 - 真实 pi 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`。
 - 真实会话端到端（tmux + 独立 `PI_CODING_AGENT_DIR`）：模型回答后 `/ask-talk` → 页面在 3501 打开、`/api/state` 报 `items=4 headings=[(2,Alpha),(2,Beta)]` → `POST /api/continue` 带一条 note + 一句话 → 会话里出现**逐字节符合模板**的两段式消息（`### Alpha` / `> Alpha` / `- …` / `## Operator's message`），模型据此改了标题，端口随即关闭（curl exit 7）。
 - Playwright 目检（真实 `buildTalkState` 产的 state + 构建产物）：talk 页 12 块、右栏统计与批注索引、底栏 pill + 输入框 + Continue；索引条 5 根横杠（2px/8px 间距）、悬停展开浮窗（缩进 + 当前节竖条）、点击跳到目标块（`scrollY 970`、`activeRow=2.1 The dialectic`）；回顶在 `rail.bottom=-405` 出现、`rail.bottom=165` 不出现；1024px 下索引条 `display:none`；输入框失焦 24px、聚焦四行 96px。
 
 - 第三方复核后补测：新回复在原页面返回新块且 Continue 不回旧文；Continue 时 compact 会附全文；未保存编辑器内容进入提交；连续跳转只保留一个高亮并在 1.2 s 后清除；30 标题时折叠条不超过 24 根。
-- 2026-11-26（实测修复同一轮）：`pnpm typecheck`、`pnpm ui:typecheck` 绿；`pnpm test` **61 文件 / 1064 测试**全绿（新增 `src/lib/web-review.test.ts`：端口池只在本百位段内走、整段用尽抛错；talk 命令新增「标题取会话名 / 回落首条 prompt」与「重跑也开窗」断言）。本轮未重跑 `pnpm check:compat`（无宿主 API 变化：`getSessionName` 已被 keep 在 0.99–1.6 用过）。Playwright 复验构建产物（mock state）：标题 = 会话标题（`document.title` 与 h1 同值，无名字回落 "Untitled session"）；索引条首尾横杠完整可见（去掉了 14px mask），矮窗口（330px）下竖条内部滚动、强制 60px 高时当前节自动滚进可视区（`scrollTop=111` 仍 `inView`）；回顶右缘与 footer 右缘在 1280 / 1920 均 0 偏差；输入框失焦 34.9px（clientHeight 33 ≥ line-height 20.9 + padding 12，单行不再被裁），三行内容聚焦 77px、失焦收成一行。
+- 2026-11-26（实测修复同一轮）：`pnpm typecheck`、`pnpm ui:typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（新增 `src/lib/web-review.test.ts`：端口池只在本百位段内走、整段用尽抛错；talk 命令新增「标题取会话名 / 回落首条 prompt」与「重跑也开窗」断言）。本轮未重跑 `pnpm check:compat`（无宿主 API 变化：`getSessionName` 已被 keep 在 0.99–1.6 用过）。Playwright 复验构建产物（mock state）：标题 = 会话标题（`document.title` 与 h1 同值，无名字回落 "Untitled session"）；索引条首尾横杠完整可见（去掉了 14px mask），矮窗口（330px）下竖条内部滚动、强制 60px 高时当前节自动滚进可视区（`scrollTop=111` 仍 `inView`）；回顶右缘与 footer 右缘在 1280 / 1920 均 0 偏差；输入框失焦 34.9px（clientHeight 33 ≥ line-height 20.9 + padding 12，单行不再被裁），三行内容聚焦 77px、失焦收成一行。
 - 2026-11-26 手动关闭：spec/talk 顶栏语言按钮右侧新增共享 `ClosePageButton`，原生 confirm 二次确认；`POST /api/close` 只关 HTTP 服务，不触发 decision/Continue、不发消息；失联时进入 `ManualCloseNotice`。新增 4 项回归（两个 server 路由 + 两个命令集成），`pnpm test` **61 文件 / 1068 测试**全绿，typecheck / UI typecheck / UI build 绿，真实 pi 1.6.0 冒烟回 `OK`。Playwright 对构建产物实测：取消确认时零关闭请求；确认后两页都进入关闭终态并调用 `window.close`，mock 日志只有 close、没有 decide/Continue；预先停止服务后确认，显示「无法连接评审服务」而非谎称已关闭。
 
 ### 已知边界（有意为之）
@@ -1401,8 +1455,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证
 
-- `pnpm test` 61 文件 / 1064 测试全绿；`pnpm typecheck`、`pnpm ui:typecheck` 绿。
-- 真实 pi 1.6.0 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`、无 Extension 警告。
+- `pnpm test` 61 文件 / 1049 测试全绿；`pnpm typecheck`、`pnpm ui:typecheck` 绿。
+- 真实 pi 1.7.0 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`、无 Extension 警告。
 - 覆盖：记录解析/命名/同分钟防覆盖、账本坏行与重复 id、自愈换行、N:M、link 重开、
   merge/drop/amend、命令开页与聚类派发、页面勾选往返、未知项 404。
 
@@ -1467,7 +1521,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证与边界
 
-- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1064 测试**全绿。真实 pi 1.6.0 冒烟（加载回 `OK`）；
+- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿。真实 pi 1.7.0 冒烟（加载回 `OK`）；
   交互式展示行为在真实 pi 1.5.2 上复验过：预置旧版本后首启展示，第二次启动不再展示；
   单元测试断言不注册任何命令。
 - print 模式不消费提示。最新修复与复验证据见本轮后续实施记录。

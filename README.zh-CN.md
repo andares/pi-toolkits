@@ -10,12 +10,12 @@
 [![Pi package gallery](https://img.shields.io/badge/pi.dev-package%20gallery-6f42c1)](https://pi.dev/packages/@andares/pi-toolkits)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Package Manager](https://img.shields.io/badge/package%20manager-pnpm-orange?logo=pnpm)](https://pnpm.io)
-[![pi >= 0.99](https://img.shields.io/badge/pi-%3E%3D0.99.0-blueviolet)](https://github.com/earendil-works/pi)
+[![pi >= 1.0](https://img.shields.io/badge/pi-%3E%3D1.0.0-blueviolet)](https://github.com/earendil-works/pi)
 [![GitHub](https://img.shields.io/badge/github-andares%2Fpi--toolkits-181717?logo=github)](https://github.com/andares/pi-toolkits)
 
 一句话介绍:目前包含十三个开箱即用的功能——**只读咨询模式** `ask`、**会话级边界权限** `ask-perm`、**模型收藏** `favorites`、**提示词暂存** `stash`、**第三方代码评审** `ask-review`、**独立压缩模型** `compact-model`、**会话启动自动化** `autostart`、**agent 记忆框架** `ask-init`、**浏览器内规格评审** `ask-spec`、**回复批注** `ask-talk`、**验收台账与浏览器页面** `ask-uat`、**并行任务的会话暂存** `keep`、**升级后首次启动的版本变更提示** `whats-new`,后续持续追加。
 
-**版本要求**:pi `>=0.99.0`。0.99.0 到 1.6.1 的每一个已发布版本都用完整门禁实测过(install → `tsc --noEmit` → 全量测试 → 键位审计 → 对 patch 目标宿主文件做哈希比对),每个版本都在沙箱中把整个 `@earendil-works/*` 家族钉在同一版本。更新的版本随发布逐个验证,下限只在实测结果允许时移动;`pnpm check:compat` 可复现该结论。注:pi ≥ 0.99 的宿主要求「宿主提供的包」一律声明为 peerDependencies `"*"` —— `@earendil-works/pi-tui` 与 `typebox`(ask 的 `scratchpad` 用它构造参数 schema)都按此声明;若放进 `dependencies`,pi 会告警。
+**版本要求**:pi `>=1.0.0`。1.0.0 到 1.7.0 的每一个已发布版本都用完整门禁实测过(install → `tsc --noEmit` → 全量测试 → 键位审计 → 对 patch 目标宿主文件做哈希比对),每个版本都在沙箱中把整个 `@earendil-works/*` 家族钉在同一版本。没有上界:更新的版本随发布逐个验证,下限只在实测结果允许时移动;`pnpm check:compat` 可复现该结论。注:pi ≥ 0.99 的宿主要求「宿主提供的包」一律声明为 peerDependencies `"*"` —— `@earendil-works/pi-tui` 与 `typebox`(ask 的 `scratchpad` 用它构造参数 schema)都按此声明;若放进 `dependencies`,pi 会告警。
 
 ---
 
@@ -293,6 +293,8 @@ run = ["/ask-perm allow allow allow ask"]
 
 `/ask-spec [主题]` 进入规格评审期：模型先调研、把代码里看不出来的问题问清楚，然后写一份 spec——评审期间不改代码。写完调用 `spec_submit`，评审页在**你的浏览器**里打开，你**逐段**批注：每个空行分隔的块都可以挂批注，批注会作为下一条消息回到模型。改名前的 `/ask-plan` 别名已移除。
 
+- **一整段需求塞不进命令行。** 不带参数执行 `/ask-spec` 只是**武装**：什么都不启动、什么都不改，你发下的**下一条消息**——多行、粘贴、带列表和代码的整篇需求——才是这次评审的依据，默认文件名 `specs/<slug>.md` 也取自它的第一行。再执行一次裸命令或用 `/ask-spec off`，在任何东西开始前取消。
+
 - **块是评审单位。** 每个空行分隔的段落是一块，徽标告诉你相对上一版改了什么：`new`、`modified`、`moved`、`removed`。未变的块会折叠，三行小改不会看起来像整篇重写；围栏代码块保持完整。
 - **两级批注。** 段落级，或全局；没有更细的文本范围批注，改完不需要重新锚定。
 - **评审页一直看得见。** 双栏布局：左边是 spec，右边是本版统计和可点击的批注索引；全局批注即使编辑框关着也常显在正文上方。
@@ -307,13 +309,15 @@ run = ["/ask-perm allow allow allow ask"]
 **WSL 下的浏览器**：评审服务器绑 `0.0.0.0`，URL 用 WSL 的地址打印，因为 Windows 连不到 WSL 里只绑 loopback 的服务器。打开器优先用 Windows 侧启动器（`wslview`、`cmd.exe /c start`、`powershell Start-Process`），其它平台才回落到 `xdg-open`——这决定了是「打开你的浏览器」还是「在 WSL 里打开一个你看不见的浏览器」。
 
 ```text
-/ask-spec 做导出功能     # 进入规格评审
-/ask-spec open           # 重新打开评审页
-/ask-spec                # 评审中再次执行：退出评审期
+/ask-spec 做导出功能     # 用一行主题进入规格评审
+/ask-spec                # 空闲时：武装——下一条消息作为需求
+/ask-spec                # 评审中：退出评审期
 /ask-spec off            # 退出评审期（草稿留在原处）
+/ask-spec open           # 重新打开评审页
 ```
 
-spec 落在 `specs/<slug>.md`——与 `/ask-init` 放 spec 的地方相同。没有 agent 框架时评审仍可用，
+spec 落在 `specs/<slug>.md`——与 `/ask-init` 放 spec 的地方相同，slug 取自主题或武装时那条
+需求的第一行。没有 agent 框架时评审仍可用，
 但 `record_change` 与 `/ask-uat` 不可用，直到 `/ask-init`；命令在评审开始时会说明。
 UAT 页面开着时先退出：两个相位不叠在一起跑。
 

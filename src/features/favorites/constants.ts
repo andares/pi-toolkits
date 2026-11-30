@@ -8,8 +8,8 @@
  * bindings — only the cycle semantics change (patch-cycle.ts), so no
  * keybinding conflicts arise.
  *
- * Verified against every published version of the supported range
- * (0.99.0 → 1.5.1) keybinding tables + pi-tui input dispatch on WSL2 +
+ * Keybinding tables audited against every published version in the supported
+ * range (1.0.0 → 1.7.0), with pi-tui input dispatch checked on WSL2 +
  * Windows Terminal; re-run `pnpm check:keybindings` after every host upgrade
  * before trusting this.
  */

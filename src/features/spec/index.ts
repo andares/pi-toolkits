@@ -22,7 +22,13 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { ExtensionAPI, ExtensionContext, ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+	InputEvent,
+	InputEventResult,
+	ToolCallEvent,
+} from "@earendil-works/pi-coding-agent";
 import type { GateHub } from "../../lib/gates.js";
 import { getPermissionControl, type PermissionSnapshot } from "../../lib/permission-control.js";
 import { getAskControl } from "../../lib/ask-control.js";
@@ -33,7 +39,12 @@ import { canonicalize, isWithin } from "../permission/paths.js";
 import { parseCommandUnits } from "../permission/units.js";
 import { buildFeedbackMarkdown } from "./feedback.js";
 import { openInBrowser } from "../../lib/opener.js";
-import { buildSpecKickoff, buildSpecSystemPrompt } from "./prompt.js";
+import {
+	buildSpecKickoff,
+	buildSpecKickoffFromBrief,
+	buildSpecSystemPrompt,
+	specTitleFromBrief,
+} from "./prompt.js";
 import { renderBlockHtml } from "../review-page/render.js";
 import { buildSpecState, startSpecServer, type SpecServerHandle } from "./server.js";
 import {
@@ -114,6 +125,12 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 	let cwd = process.cwd();
 	let ctxRef: ExtensionContext | undefined;
 	let specSessionId: string | undefined;
+	/**
+	 * The bare command arms the phase instead of starting it: the requirement is
+	 * a message the operator has not typed yet. Until it arrives the phase is off
+	 * (no gates, no tools, no permission change) — only this flag is set.
+	 */
+	let armedForBrief = false;
 
 	function closeServer(): void {
 		if (!server) return;
@@ -158,6 +175,54 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 		server = handle;
 		open(handle.url);
 		return { handle, started: true };
+	}
+
+	/** Target file and kickoff for a brief that arrives as a message. */
+	function briefPlan(brief: string): { path: string; kickoff: string } {
+		const path = `specs/${specSlug(specTitleFromBrief(brief))}.md`;
+		return { path, kickoff: buildSpecKickoffFromBrief(brief, path) };
+	}
+
+	/**
+	 * Turn spec review on. Shared by both entries: `/ask-spec <topic>` and the
+	 * armed bare command whose brief arrives as the next message. Sending the
+	 * kickoff stays with the caller — the two paths deliver it differently (a new
+	 * message vs. the transformed input that is already on its way).
+	 */
+	function enterPhase(target: ExtensionContext, plan: { path: string; kickoff: string }): void {
+		// Entering through a topic replaces a pending bare-command brief. Leaving
+		// the flag set would make `off` cancel the wait instead of the active
+		// phase, and would consume a later, unrelated message as another brief.
+		armedForBrief = false;
+		const readiness = frameworkReadiness(resolveProjectRoot(cwd));
+		if (!readiness.ready) {
+			target.ui.notify(
+				`ask-spec: no complete agent framework (missing: ${readiness.missing.join(", ")}). The spec still works, but record_change and /ask-uat stay unavailable until /ask-init.`,
+				"info",
+			);
+		}
+		specPath = plan.path;
+		session = undefined;
+		specSessionId = sessionIdOf(target);
+		const permission = getPermissionControl();
+		permissionBefore = permission?.snapshot();
+		permission?.enableDefaults(target);
+		permissionDuring = permission?.snapshot();
+		// Spec mode is intentionally less restrictive than ask mode. Let ask
+		// restore its own tool snapshot before we add spec_submit.
+		if (getAskControl()?.isActive()) getAskControl()?.exit(target);
+		active = true;
+		pi.setActiveTools(toolSetWithSubmit());
+		target.ui.notify(
+			`ask-spec: reviewing. Write the spec to ${plan.path}, then call ${SPEC_SUBMIT_TOOL}.`,
+			"info",
+		);
+	}
+
+	/** True only for a command the host actually knows, not any `/path`-like text. */
+	function isRegisteredCommand(text: string): boolean {
+		const name = /^\/([^\s]+)/.exec(text)?.[1];
+		return name !== undefined && pi.getCommands().some((command) => command.name === name);
 	}
 
 	function toolSetWithSubmit(): string[] {
@@ -258,13 +323,18 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 
 	const specCommand = {
 		description:
-			"Spec first: research, write a spec, review it in the browser with block annotations, then implement after approval. Run without arguments again, or use `off`, to leave the phase; `open` re-opens the review.",
+			"Spec first: research, write a spec, review it in the browser with block annotations, then implement after approval. Without arguments it arms the phase and your next message (multi-line paste included) becomes the brief; run the bare command again or use `off` to leave or cancel, and `open` re-opens the review.",
 		handler: async (args: string, ctx: ExtensionContext) => {
 			const arg = args.trim();
 			ctxRef = ctx;
 			cwd = canonicalize(ctx.cwd || process.cwd());
 
 			if (arg === "off") {
+				if (armedForBrief) {
+					armedForBrief = false;
+					ctx.ui.notify("ask-spec: pending requirement cancelled.", "info");
+					return;
+				}
 				if (!active) {
 					ctx.ui.notify("ask-spec: not in spec mode.", "info");
 					return;
@@ -312,34 +382,74 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 				return;
 			}
 
-			const readiness = frameworkReadiness(resolveProjectRoot(cwd));
-			if (!readiness.ready) {
+			// Bare command: arm and wait for the brief instead of starting from a
+			// topic that has to be squeezed onto the command line. A pasted
+			// multi-paragraph requirement is the whole point of this entry.
+			if (arg === "") {
+				if (armedForBrief) {
+					armedForBrief = false;
+					ctx.ui.notify("ask-spec: pending requirement cancelled.", "info");
+					return;
+				}
+				armedForBrief = true;
 				ctx.ui.notify(
-					`ask-spec: no complete agent framework (missing: ${readiness.missing.join(", ")}). The spec still works, but record_change and /ask-uat stay unavailable until /ask-init.`,
+					"ask-spec: armed — send the requirement as your next message (multi-line and pasted text are fine); spec review starts from it. /ask-spec again cancels.",
 					"info",
 				);
+				return;
 			}
 
-			const slug = specSlug(arg || "spec");
-			specPath = `specs/${slug}.md`;
-			session = undefined;
-			specSessionId = sessionIdOf(ctx);
-			const permission = getPermissionControl();
-			permissionBefore = permission?.snapshot();
-			permission?.enableDefaults(ctx);
-			permissionDuring = permission?.snapshot();
-			// Spec mode is intentionally less restrictive than ask mode. Let ask
-			// restore its own tool snapshot before we add spec_submit.
-			if (getAskControl()?.isActive()) getAskControl()?.exit(ctx);
-			active = true;
-			pi.setActiveTools(toolSetWithSubmit());
-			ctx.ui.notify(
-				`ask-spec: reviewing. Write the spec to ${specPath}, then call ${SPEC_SUBMIT_TOOL}.`,
-				"info",
-			);
-			pi.sendUserMessage(buildSpecKickoff(arg || undefined));
+			const plan = { path: `specs/${specSlug(arg)}.md`, kickoff: buildSpecKickoff(arg) };
+			enterPhase(ctx, plan);
+			pi.sendUserMessage(plan.kickoff);
 		},
 	};
+
+	/**
+	 * The armed bare command: the next message is the brief.
+	 *
+	 * The input runs before the model sees anything, so the phase is turned on
+	 * here — `before_agent_start` then injects the spec banner and re-asserts the
+	 * tool set for this very turn — and the message is transformed into the
+	 * kickoff with the requirement embedded verbatim. Nothing is dropped or sent
+	 * twice: it is still the operator's one message.
+	 *
+	 * Commands and extension-dispatched messages are not the brief: built-in
+	 * slash commands never reach here, but a registered `/cmd` can, and
+	 * autostart sends its whole list through `sendUserMessage` with source
+	 * `extension` — neither should be eaten as a requirement.
+	 */
+	pi.on("input", (event: InputEvent, ctx: ExtensionContext): InputEventResult | undefined => {
+		if (!armedForBrief || active) return undefined;
+		if (event.source === "extension") return undefined;
+		const brief = event.text.trim();
+		if (brief === "" || isRegisteredCommand(brief)) return undefined;
+		// The command enforces these before arming, but either state can change
+		// while the operator is composing the brief. Re-check at the moment the
+		// phase would really start: entering during a stream would mutate the
+		// current run's tools, and entering over UAT would stack the two phases.
+		if (event.streamingBehavior !== undefined || !ctx.isIdle()) {
+			armedForBrief = false;
+			ctx.ui.notify(
+				"ask-spec: the agent is still running — pending requirement cancelled; finish or abort first.",
+				"warning",
+			);
+			return undefined;
+		}
+		if (pi.getActiveTools().includes(UAT_PHASE_TOOL)) {
+			armedForBrief = false;
+			ctx.ui.notify(
+				"ask-spec: ask-uat is open — pending requirement cancelled; /ask-uat off first.",
+				"warning",
+			);
+			return undefined;
+		}
+		ctxRef = ctx;
+		cwd = canonicalize(ctx.cwd || process.cwd());
+		const plan = briefPlan(brief);
+		enterPhase(ctx, plan);
+		return { action: "transform", text: plan.kickoff };
+	});
 
 	// One name only. The pre-rename `/ask-plan` alias was removed 2026-11-27
 	// (it had been undocumented since the rename; autostart entries still
@@ -500,6 +610,7 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 	});
 
 	pi.on("session_shutdown", () => {
+		armedForBrief = false;
 		closeServer();
 	});
 
@@ -510,6 +621,7 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 		// or permission snapshot. Permission's own session_start has already reset
 		// its state, so do not restore the old snapshot here.
 		active = false;
+		armedForBrief = false;
 		session = undefined;
 		permissionBefore = undefined;
 		permissionDuring = undefined;

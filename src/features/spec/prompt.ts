@@ -108,3 +108,49 @@ export function buildSpecKickoff(topic: string | undefined): string {
 		"submit it with spec_submit. Do not implement anything yet.",
 	].join("\n");
 }
+
+/**
+ * First line of a message-shaped brief, stripped of markdown markers, for the
+ * default file name. A requirement usually opens with the line that names the
+ * work; the rest is detail that makes a poor file name and would be truncated
+ * anyway.
+ */
+export function specTitleFromBrief(brief: string): string {
+	let inFence = false;
+	for (const raw of brief.split(/\r?\n/)) {
+		const line = raw.trim();
+		if (line.startsWith("```") || line.startsWith("~~~")) {
+			inFence = !inFence;
+			continue;
+		}
+		if (inFence || line === "") continue;
+		const stripped = line
+			.replace(/^#{1,6}\s*/, "")
+			.replace(/^([-*+>]|\d+[.)])\s+/, "")
+			.trim();
+		// A line that is nothing but list/quote markers names nothing.
+		if (stripped === "" || /^[-*+>#]+$/.test(stripped)) continue;
+		return stripped;
+	}
+	return "spec";
+}
+
+/**
+ * Kickoff for the armed bare command. Here the requirement is the operator's
+ * whole message, so it is embedded verbatim instead of being compressed into a
+ * one-line topic: the point of that entry is that a long, pasted, multi-paragraph
+ * brief arrives intact.
+ */
+export function buildSpecKickoffFromBrief(brief: string, specPath: string): string {
+	return [
+		"Start spec review.",
+		`Target file: \`${specPath}\`.`,
+		"",
+		"## Operator's requirement",
+		"",
+		brief.trim(),
+		"",
+		"Explore the code before writing, ask me what you cannot infer, then write the spec file and",
+		"submit it with spec_submit. Do not implement anything yet.",
+	].join("\n");
+}

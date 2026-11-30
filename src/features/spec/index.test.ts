@@ -11,11 +11,11 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExtensionAPI, ExtensionContext, ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, InputEvent, InputEventResult, ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import type { GateHub, GateVerdict } from "../../lib/gates.js";
 import { setPermissionControl, type PermissionControl } from "../../lib/permission-control.js";
 import { setAskControl } from "../../lib/ask-control.js";
-import { LEGACY_SPEC_PHASE_TOOL } from "../../lib/phases.js";
+import { LEGACY_SPEC_PHASE_TOOL, UAT_PHASE_TOOL } from "../../lib/phases.js";
 import { registerSpec, SPEC_COMMAND, SPEC_SUBMIT_TOOL } from "./index.js";
 
 /**
@@ -55,11 +55,17 @@ function writeSpec(relativePath: string, text: string): void {
 	writeFileSync(path, text);
 }
 
+/** An input event, the way the host hands a typed message to extensions. */
+function briefEvent(text: string, source: "interactive" | "rpc" | "extension" = "interactive"): InputEvent {
+	return { type: "input", text, source };
+}
+
 interface Harness {
 	pi: ExtensionAPI;
 	commands: Map<string, { description: string; handler: (args: string, ctx: ExtensionContext) => Promise<void> }>;
 	tools: Map<string, { name: string; execute: (id: string, params: { path?: string }) => Promise<{ content: Array<{ text: string }>; details: unknown }> }>;
 	handlers: Record<string, Array<(event: { systemPrompt: string }, ctx?: ExtensionContext) => { systemPrompt?: string } | undefined>>;
+	inputs: Array<(event: InputEvent, ctx: ExtensionContext) => InputEventResult | undefined>;
 	gates: Array<{ name: string; order?: number; evaluate: (event: ToolCallEvent) => GateVerdict | undefined }>;
 	sendUserMessage: ReturnType<typeof vi.fn>;
 	activeTools: () => string[];
@@ -74,6 +80,7 @@ function harness(): Harness {
 	const tools = new Map<string, { name: string; execute: (id: string, params: { path?: string }) => Promise<{ content: Array<{ text: string }>; details: unknown }> }>();
 	const gates: Harness["gates"] = [];
 	const handlers: Harness["handlers"] = {};
+	const inputs: Harness["inputs"] = [];
 	let activeTools = ["read", "grep", "bash", "write", "edit"];
 	const sendUserMessage = vi.fn();
 	const pi = {
@@ -82,9 +89,17 @@ function harness(): Harness {
 			tools.set(def.name, def as never);
 		},
 		on: (type: string, handler: (event: { systemPrompt: string }, ctx?: ExtensionContext) => { systemPrompt?: string } | undefined) => {
+			if (type === "input") {
+				inputs.push(handler as unknown as Harness["inputs"][number]);
+				return;
+			}
 			handlers[type] = [...(handlers[type] ?? []), handler];
 		},
 		getActiveTools: () => activeTools,
+		getCommands: () => [
+			{ name: "ask-spec", source: "extension" },
+			{ name: "ask-perm", source: "extension" },
+		],
 		getAllTools: () => [
 			{ name: "read" },
 			{ name: "bash" },
@@ -121,7 +136,7 @@ function harness(): Harness {
 		portStart: takePort(),
 		closeDelayMs: 25,
 	});
-	return { pi, commands, tools, gates, handlers, sendUserMessage, activeTools: () => activeTools, openBrowser, notify, ctx, control };
+	return { pi, commands, tools, gates, handlers, inputs, sendUserMessage, activeTools: () => activeTools, openBrowser, notify, ctx, control };
 }
 
 /** Talk to the review server the way the page does. */
@@ -218,10 +233,12 @@ describe("ask-spec command", () => {
 		expect(h.commands.has("ask-plan")).toBe(false);
 	});
 
-	it("defaults the spec file to specs/spec.md without a topic", async () => {
+	it("arms the phase instead of starting it without a topic", async () => {
 		const h = harness();
 		await h.commands.get(SPEC_COMMAND)!.handler("", h.ctx);
-		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("specs/spec.md"), "info");
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("armed"), "info");
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
 	});
 
 	it("leaves spec mode when the bare command is run again", async () => {
@@ -236,11 +253,14 @@ describe("ask-spec command", () => {
 		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("spec mode off"), "info");
 		expect(h.sendUserMessage).toHaveBeenCalledTimes(1);
 
-		// The next bare invocation starts a fresh default-topic review.
+		// The next bare invocation arms a new review; its brief arrives as a message.
 		await handler("", h.ctx);
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+		const submitted = h.inputs[0]!(briefEvent("write the spec"), h.ctx);
+		expect(submitted).toMatchObject({ action: "transform" });
 		expect(h.activeTools()).toContain(SPEC_SUBMIT_TOOL);
-		expect(h.notify).toHaveBeenLastCalledWith(expect.stringContaining("specs/spec.md"), "info");
-		expect(h.sendUserMessage).toHaveBeenCalledTimes(2);
+		expect(h.notify).toHaveBeenLastCalledWith(expect.stringContaining("specs/write-the-spec.md"), "info");
+		expect(h.sendUserMessage).toHaveBeenCalledTimes(1);
 	});
 
 	it("opens a new window and server for the revision after feedback, keeping history", async () => {
@@ -448,6 +468,162 @@ describe("phase integration", () => {
 		h.handlers.session_start![0]!({ systemPrompt: "" }, nextCtx);
 		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
 		expect(h.control.restore).not.toHaveBeenCalled();
+	});
+});
+
+describe("armed bare command", () => {
+	const arm = (h: Harness) => h.commands.get(SPEC_COMMAND)!.handler("", h.ctx);
+	const send = (h: Harness, event: InputEvent) => h.inputs[0]!(event, h.ctx);
+
+	it("nothing happens until the brief arrives", async () => {
+		const h = harness();
+		await arm(h);
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+		expect(h.control.enableDefaults).not.toHaveBeenCalled();
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("armed"), "info");
+	});
+
+	it("turns the next message into the kickoff, verbatim, and starts the phase", async () => {
+		const h = harness();
+		await arm(h);
+		h.notify.mockClear();
+		const brief = [
+			"Add an armed entry for ask-spec",
+			"",
+			"Second paragraph, kept word for word, with `code` and a list:",
+			"- one",
+			"- two",
+		].join("\n");
+
+		const result = send(h, briefEvent(brief));
+		expect(result).toMatchObject({ action: "transform" });
+		const transformed = result?.action === "transform" ? result.text : "";
+		expect(transformed).toContain(brief);
+		expect(transformed).toContain("Target file: `specs/add-an-armed-entry-for-ask-spec.md`");
+		expect(transformed).toContain("Start spec review.");
+
+		expect(h.activeTools()).toContain(SPEC_SUBMIT_TOOL);
+		expect(h.control.enableDefaults).toHaveBeenCalledWith(h.ctx);
+		expect(h.notify).toHaveBeenCalledWith(
+			expect.stringContaining("specs/add-an-armed-entry-for-ask-spec.md"),
+			"info",
+		);
+		// The transformed input is the message; nothing is sent a second time.
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+	});
+
+	it("has the banner and the submit tool already on for that turn", async () => {
+		const h = harness();
+		await arm(h);
+		send(h, briefEvent("armed banner"));
+		const injected = h.handlers.before_agent_start![0]!({ systemPrompt: "base" });
+		expect(injected?.systemPrompt).toContain("[ASK-SPEC — SPEC REVIEW]");
+		expect(h.activeTools()).toContain(SPEC_SUBMIT_TOOL);
+	});
+
+	it("stops arming once the brief is used", async () => {
+		const h = harness();
+		await arm(h);
+		send(h, briefEvent("first brief"));
+		expect(send(h, briefEvent("a second, unrelated message"))).toBeUndefined();
+	});
+
+	it("keeps arming past commands and extension-sent messages", async () => {
+		const h = harness();
+		await arm(h);
+		expect(send(h, briefEvent("/ask-perm allow"))).toBeUndefined();
+		expect(send(h, briefEvent("dispatched by autostart", "extension"))).toBeUndefined();
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+		// Still armed: the operator's own message is the brief.
+		expect(send(h, briefEvent("the real brief"))).toMatchObject({ action: "transform" });
+	});
+
+	it("cancels with the bare command again, and with `off`", async () => {
+		const h = harness();
+		const handler = h.commands.get(SPEC_COMMAND)!.handler;
+
+		await arm(h);
+		await handler("", h.ctx);
+		expect(h.notify).toHaveBeenLastCalledWith(
+			expect.stringContaining("pending requirement cancelled"),
+			"info",
+		);
+		expect(send(h, briefEvent("too late"))).toBeUndefined();
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+
+		await arm(h);
+		await handler("off", h.ctx);
+		expect(h.notify).toHaveBeenLastCalledWith(
+			expect.stringContaining("pending requirement cancelled"),
+			"info",
+		);
+		expect(send(h, briefEvent("also too late"))).toBeUndefined();
+	});
+
+	it("accepts a brief that starts with a path rather than a real command", async () => {
+		const h = harness();
+		await arm(h);
+		const result = send(h, briefEvent("/tmp contains the fixtures\n\nKeep the exporter unchanged."));
+		expect(result).toMatchObject({ action: "transform" });
+		expect(result?.action === "transform" ? result.text : "").toContain("/tmp contains the fixtures");
+	});
+
+	it("replaces the armed brief when a topic is given instead", async () => {
+		const h = harness();
+		const handler = h.commands.get(SPEC_COMMAND)!.handler;
+		await arm(h);
+		await handler("topic", h.ctx);
+
+		// `off` must leave the active phase, not merely cancel the old wait.
+		await handler("off", h.ctx);
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+		expect(h.notify).toHaveBeenLastCalledWith(expect.stringContaining("spec mode off"), "info");
+		expect(send(h, briefEvent("an unrelated later message"))).toBeUndefined();
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+	});
+
+	it("does not enter over UAT if it opened while the brief was pending", async () => {
+		const h = harness();
+		await arm(h);
+		h.pi.setActiveTools([...h.activeTools(), UAT_PHASE_TOOL]);
+		h.notify.mockClear();
+
+		expect(send(h, briefEvent("must not start spec over UAT"))).toBeUndefined();
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("ask-uat is open"), "warning");
+
+		// The blocked attempt cancels the wait instead of arming a later surprise.
+		h.pi.setActiveTools(h.activeTools().filter((name) => name !== UAT_PHASE_TOOL));
+		expect(send(h, briefEvent("a later ordinary message"))).toBeUndefined();
+	});
+
+	it("does not enter during streaming if the agent started while armed", async () => {
+		const h = harness();
+		await arm(h);
+		h.notify.mockClear();
+
+		const queued = { ...briefEvent("queued while streaming"), streamingBehavior: "followUp" } as const;
+		expect(send(h, queued)).toBeUndefined();
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("still running"), "warning");
+		expect(send(h, briefEvent("after the run"))).toBeUndefined();
+	});
+
+	it("drops the armed state when the session changes", async () => {
+		const h = harness();
+		await arm(h);
+		const nextCtx = {
+			...h.ctx,
+			sessionManager: { getSessionId: () => "next-session" },
+		} as unknown as ExtensionContext;
+		h.handlers.session_start![0]!({ systemPrompt: "" }, nextCtx);
+		expect(h.inputs[0]!(briefEvent("from the old session"), h.ctx)).toBeUndefined();
+	});
+
+	it("does nothing at all when not armed", async () => {
+		const h = harness();
+		expect(h.inputs[0]!(briefEvent("just a normal message"), h.ctx)).toBeUndefined();
 	});
 });
 

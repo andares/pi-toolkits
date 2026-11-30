@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildSpecKickoff,
+	buildSpecKickoffFromBrief,
 	buildSpecSystemPrompt,
 	INTERVIEW_GUIDE,
 	SPEC_MODE_BANNER,
 	SPEC_FRAMEWORK_GUIDE,
+	specTitleFromBrief,
 } from "./prompt.js";
 
 describe("spec review prompt", () => {
@@ -87,5 +89,23 @@ describe("buildSpecKickoff", () => {
 	it("falls back to the session discussion", () => {
 		expect(buildSpecKickoff(undefined)).toContain("the work we have been discussing in this session");
 		expect(buildSpecKickoff("   ")).toContain("the work we have been discussing in this session");
+	});
+});
+
+describe("brief-shaped kickoff", () => {
+	it("keeps the requirement byte for byte, blank lines and lists included", () => {
+		const brief = "Renew the watcher\n\nWhy: the current one drops events.\n\n- keep the API\n- add a test";
+		const kickoff = buildSpecKickoffFromBrief(brief, "specs/renew-the-watcher.md");
+		expect(kickoff).toContain(brief);
+		expect(kickoff).toContain("Target file: `specs/renew-the-watcher.md`");
+		expect(kickoff).toContain("Do not implement anything yet.");
+	});
+
+	it("takes the file title from the first real line", () => {
+		expect(specTitleFromBrief("## Add a queue\n\ndetail")).toBe("Add a queue");
+		expect(specTitleFromBrief("\n\n  1. Fix the export\nmore")).toBe("Fix the export");
+		expect(specTitleFromBrief("```ts\nconst a = 1;\n```\nTop level ask")).toBe("Top level ask");
+		expect(specTitleFromBrief("### ")).toBe("spec");
+		expect(specTitleFromBrief("   ")).toBe("spec");
 	});
 });

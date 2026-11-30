@@ -10,12 +10,12 @@
 [![Pi package gallery](https://img.shields.io/badge/pi.dev-package%20gallery-6f42c1)](https://pi.dev/packages/@andares/pi-toolkits)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Package Manager](https://img.shields.io/badge/package%20manager-pnpm-orange?logo=pnpm)](https://pnpm.io)
-[![pi >= 0.99](https://img.shields.io/badge/pi-%3E%3D0.99.0-blueviolet)](https://github.com/earendil-works/pi)
+[![pi >= 1.0](https://img.shields.io/badge/pi-%3E%3D1.0.0-blueviolet)](https://github.com/earendil-works/pi)
 [![GitHub](https://img.shields.io/badge/github-andares%2Fpi--toolkits-181717?logo=github)](https://github.com/andares/pi-toolkits)
 
 In a nutshell: thirteen ready-to-use capabilities — **read-only consult mode** `ask`, **session-scoped boundary permission** `ask-perm`, **model favorites** `favorites`, **prompt stash** `stash`, **third-party code review** `ask-review`, **dedicated compaction model** `compact-model`, **session startup automation** `autostart`, an **agent memory framework** `ask-init`, a **spec review in the browser** `ask-spec`, **reply notes in the browser** `ask-talk`, an **acceptance ledger with a browser page** `ask-uat`, a **session backlog for parallel work** `keep`, and **release notes on the first start after an upgrade** `whats-new` — with more to come.
 
-**Requirements**: pi `>=0.99.0`. Every published pi release from 0.99.0 through 1.6.1 has been verified with the full gate (install → `tsc --noEmit` → full test suite → keybinding audit → hash compare of the host files this package patches), each in a sandbox with the whole `@earendil-works/*` family pinned to the version under test. Newer releases are verified as they ship and the floor moves only when the measurement says so; `pnpm check:compat` reproduces the result. Note: pi ≥ 0.99 hosts require host-provided packages to be declared in `peerDependencies` with a `"*"` range — `@earendil-works/pi-tui` and `typebox` (the `scratchpad` tool builds a TypeBox schema) are declared that way; an installed copy in `dependencies` would make pi warn.
+**Requirements**: pi `>=1.0.0`. Every published pi release from 1.0.0 through 1.7.0 has been verified with the full gate (install → `tsc --noEmit` → full test suite → keybinding audit → hash compare of the host files this package patches), each in a sandbox with the whole `@earendil-works/*` family pinned to the version under test. There is no upper bound: newer releases are verified as they ship and the floor moves only when the measurement says so; `pnpm check:compat` reproduces the result. Note: pi ≥ 0.99 hosts require host-provided packages to be declared in `peerDependencies` with a `"*"` range — `@earendil-works/pi-tui` and `typebox` (the `scratchpad` tool builds a TypeBox schema) are declared that way; an installed copy in `dependencies` would make pi warn.
 
 ---
 
@@ -293,6 +293,8 @@ After a development task is done, type the `/ask-review` command to summon **a d
 
 `/ask-spec [topic]` opens a spec-review phase: the agent explores the code, asks what it cannot infer, and writes a spec — no code changes while the spec is under review. Then it calls `spec_submit`, the review opens in **your browser**, and you annotate it **paragraph by paragraph**: every blank-line-separated block can carry notes, and every note comes back to the agent as its next message. The pre-rename `/ask-plan` alias was removed.
 
+- **A brief that does not fit on a command line.** Run `/ask-spec` with no arguments and the phase is only *armed*: nothing starts, nothing changes, and the next message you send — multi-line, pasted, whole paragraphs with lists and code — becomes the brief the review starts from. Its first line also names the default file (`specs/<slug>.md`). Typing the bare command again, or `/ask-spec off`, cancels before anything starts.
+
 - **Blocks are the unit of review.** Each paragraph is one block, with a badge telling you what changed since the previous round: `new`, `modified`, `moved`, `removed`. Unchanged blocks collapse, so a three-line edit does not look like a rewrite. Fenced code blocks stay whole.
 - **Two levels of notes.** On a block, or global. Nothing finer — no text ranges to re-anchor after an edit.
 - **The page keeps the review in view.** A two-column layout: the spec on the left; the revision stats and a clickable annotation index on the right. Global notes stay visible above the blocks even when the editor is closed.
@@ -307,13 +309,15 @@ After a development task is done, type the `/ask-review` command to summon **a d
 **Browser on WSL**: the review server binds `0.0.0.0` and the URL is printed with the WSL address, because Windows cannot reach a loopback-only server inside WSL. The opener prefers a Windows-side launcher (`wslview`, `cmd.exe /c start`, `powershell Start-Process`) and only falls back to `xdg-open` elsewhere — that is the difference between "opens your browser" and "opens a browser inside WSL that you cannot see".
 
 ```text
-/ask-spec build the export feature     # start the review
-/ask-spec open                         # re-open the review page
-/ask-spec                              # while reviewing: leave the phase
+/ask-spec build the export feature     # start the review from a one-line topic
+/ask-spec                              # idle: arm it — your next message becomes the brief
+/ask-spec                              # reviewing: leave the phase
 /ask-spec off                          # leave the phase (the draft stays where it is)
+/ask-spec open                         # re-open the review page
 ```
 
-The spec lands in `specs/<slug>.md` — the same place `/ask-init` keeps specs. Without an
+The spec lands in `specs/<slug>.md` — the same place `/ask-init` keeps specs, with the slug
+coming from the topic or from the first line of an armed brief. Without an
 agent framework the review still works, but `record_change` and `/ask-uat` stay unavailable
 until `/ask-init`; the command says so when the review starts. Leave an open UAT page first:
 the two phases do not run on top of each other.

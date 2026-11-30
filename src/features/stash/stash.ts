@@ -21,8 +21,8 @@ import type { KeyId } from "@earendil-works/pi-tui";
 /**
  * Stash hotkey.
  *
- * Compatibility rationale (verified against pi 0.99.0–1.5.1 keybindings, live
- * matchesKey probes and terminal/OS behavior):
+ * Compatibility rationale (keybinding tables audited across pi 1.0.0–1.7.0;
+ * matchesKey probes and terminal/OS behavior verified separately):
  *  - pi: no default binding for ctrl+alt+<letter> (only ctrl+alt+] is taken);
  *    extension shortcuts dispatch first while the editor is focused
  *  - terminals: alt encodes as ESC-prefix, so ctrl+alt+y arrives as "\x1b\x19"

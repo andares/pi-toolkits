@@ -22,7 +22,7 @@
  * keeps loading and ctrl+p falls back to stock behavior. The prototype
  * shape touched here (handleInput/updateList/filterModels and the instance
  * fields below) is unchanged across the mandatory window
- * pi 1.3.0 → 1.6.0 (and exercised by the 0.99.0 → 1.2.0 backward probes).
+ * pi 1.4.0 → 1.7.0 (and exercised by the 1.0.0 → 1.3.0 backward probes).
  * updateList gained one layout change in 1.5.0 — the disambiguating model
  * name after the id — mirrored here; see distinctModelName below.
  * filterModels gained a second `preferredModel` argument in 1.5.1 (keep the
