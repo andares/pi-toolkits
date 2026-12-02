@@ -9,6 +9,10 @@ renames that heading to the version being published and refuses an empty section
 (`--skip-changelog` bypasses the gate).
 ## Unreleased
 
+<!-- Notes for the next release go here; `pnpm release` renames this heading. -->
+
+## 1.3.0 — 2026-12-02
+
 - **permission** — `/ask-perm` asks far less for read-only shell work: a `curl` operand is treated as a URL (it was every `${H[@]}`-style array expansion), a literal `PI=/opt/pi; grep x "$PI/docs"` is resolved, `if`/`then`/`fi` and `{ … }` are structure instead of commands named `if`, `grep -o PATTERN` and `find … -o …` are no longer "output files", and `rm -f /tmp/snap*.txt` no longer counts as deleting a temp root. A copy (`cp`/`ln`/`scp`) now reads its source and writes only its destination, and a remote `host:path` is not a local path at all.
 - **permission** — an unresolved output file is now fail-closed: `curl -o "$X"` and `sort -o "$X"` ask instead of being judged as a write to the working directory.
 - **ask-uat** — the acceptance page is rebuilt in the bright-green visual language of the spec page: a progress head, a two-line queue notice, item cards with expandable test plans, a side rail with the current batch and retired records, and the evidence drawer. It also stops counting the directory README and `_`-prefixed drafts as change records.
@@ -107,6 +111,7 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
 
