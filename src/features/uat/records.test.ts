@@ -105,6 +105,20 @@ describe("listRecords", () => {
 		);
 		expect(listRecords(root)).toEqual([]);
 	});
+
+	it("treats the directory README as documentation, not a record", () => {
+		writeRaw("README.md", "# Change records\n\nOne file per finished round.\n");
+		writeRaw("readme.md", "# duplicate on a case-insensitive filesystem\n");
+		writeRaw("2026-11-13_2107_real.md", "# 2026-11-13T21:07+08:00 — real\n");
+		expect(listRecords(root).map((record) => record.id)).toEqual(["2026-11-13_2107_real"]);
+	});
+
+	it("skips _-prefixed drafts and archive notes", () => {
+		writeRaw("_draft.md", "# scratch\n");
+		writeRaw("__rollup-2026.md", "# rolled up\n");
+		writeRaw("2026-11-13_2107_real.md", "# 2026-11-13T21:07+08:00 — real\n");
+		expect(listRecords(root).map((record) => record.id)).toEqual(["2026-11-13_2107_real"]);
+	});
 });
 
 describe("createRecord", () => {

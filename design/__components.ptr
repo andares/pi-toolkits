@@ -2,14 +2,372 @@
   "version": "2.22",
   "fileToken": "54e5e412-f750-4fb8-89bb-f1e41a5aa44e",
   "variables": {},
-  "children": [],
+  "children": [
+    {
+      "type": "frame",
+      "id": "9HwD3",
+      "name": "item1",
+      "reusable": true,
+      "x": 0,
+      "y": 108,
+      "width": 784,
+      "height": 148,
+      "layout": "horizontal",
+      "gap": 14,
+      "padding": [
+        18,
+        22
+      ],
+      "alignItems": "start",
+      "fill": "$color-surface",
+      "stroke": "$color-mint-border",
+      "strokeWidth": 1,
+      "effect": [
+        {
+          "type": "shadow",
+          "shadowType": "outer",
+          "offset": {
+            "x": 0,
+            "y": 10
+          },
+          "blur": 32,
+          "color": "rgba(22, 58, 38, 0.07)"
+        }
+      ],
+      "cornerRadius": "$radius-16",
+      "children": [
+        {
+          "cornerRadius": 8,
+          "fill": "$color-surface",
+          "height": 22,
+          "id": "kktKs",
+          "stroke": "$color-mint-border",
+          "strokeWidth": 1.5,
+          "type": "frame",
+          "width": 22
+        },
+        {
+          "children": [
+            {
+              "alignItems": "center",
+              "children": [
+                {
+                  "content": "采购结算：价差、税额与能否结算一张单说清",
+                  "fill": "$color-mint-ink",
+                  "fontFamily": "$font-display",
+                  "fontSize": 20,
+                  "height": 28,
+                  "id": "wILdh",
+                  "type": "text",
+                  "width": 470
+                },
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "content": "17 records",
+                          "fill": "$color-mint-muted",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "height": 16,
+                          "id": "MLkGu",
+                          "type": "text",
+                          "width": 64
+                        }
+                      ],
+                      "cornerRadius": "$radius-full",
+                      "fill": "$color-mint-paper-deep",
+                      "id": "VKa1e",
+                      "layout": "horizontal",
+                      "padding": [
+                        3,
+                        9
+                      ],
+                      "type": "frame"
+                    },
+                    {
+                      "children": [
+                        {
+                          "content": "采购",
+                          "fill": "$color-leaf-deep",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "height": 16,
+                          "id": "OoDRT",
+                          "type": "text",
+                          "width": 28
+                        }
+                      ],
+                      "cornerRadius": "$radius-full",
+                      "fill": "$color-leaf-soft",
+                      "id": "RfCoD",
+                      "layout": "horizontal",
+                      "padding": [
+                        3,
+                        9
+                      ],
+                      "type": "frame"
+                    },
+                    {
+                      "children": [
+                        {
+                          "content": "12-02",
+                          "fill": "$color-mint-muted",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "height": 16,
+                          "id": "jUvS8",
+                          "type": "text",
+                          "width": 34
+                        }
+                      ],
+                      "cornerRadius": "$radius-full",
+                      "fill": "$color-mint-paper-deep",
+                      "id": "Lp6wz",
+                      "layout": "horizontal",
+                      "padding": [
+                        3,
+                        9
+                      ],
+                      "type": "frame"
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "UQF3t",
+                  "layout": "horizontal",
+                  "type": "frame"
+                }
+              ],
+              "gap": 12,
+              "id": "PeHEZ",
+              "justifyContent": "space_between",
+              "layout": "horizontal",
+              "type": "frame",
+              "width": "fill_container"
+            },
+            {
+              "content": "价差、税额与结算状态并列在同一张采购单上，三项校验直接给出能不能结算的结论。",
+              "fill": "$color-mint-muted",
+              "fontFamily": "$font-sans",
+              "fontSize": 14,
+              "height": 44,
+              "id": "kImr7",
+              "lineHeight": 1.6,
+              "type": "text",
+              "width": 660
+            },
+            {
+              "alignItems": "center",
+              "children": [
+                {
+                  "content": "show test plan",
+                  "fill": "$color-leaf-deep",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fontWeight": "700",
+                  "height": 16,
+                  "id": "Exn2c",
+                  "type": "text",
+                  "width": 92
+                },
+                {
+                  "content": "· 5 steps",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "height": 16,
+                  "id": "0eq4b",
+                  "type": "text",
+                  "width": 60
+                }
+              ],
+              "gap": 10,
+              "id": "qmKH1",
+              "layout": "horizontal",
+              "type": "frame"
+            }
+          ],
+          "gap": 8,
+          "id": "7fe1o",
+          "layout": "vertical",
+          "type": "frame",
+          "width": "fill_container"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "CTbeg",
+      "name": "card-batch",
+      "reusable": true,
+      "x": 0,
+      "y": 0,
+      "width": 344,
+      "layout": "vertical",
+      "gap": 10,
+      "padding": 20,
+      "fill": "$color-surface",
+      "stroke": "$color-mint-border",
+      "strokeWidth": 1,
+      "effect": [
+        {
+          "type": "shadow",
+          "shadowType": "outer",
+          "offset": {
+            "x": 0,
+            "y": 10
+          },
+          "blur": 32,
+          "color": "rgba(22, 58, 38, 0.07)"
+        }
+      ],
+      "cornerRadius": "$radius-16",
+      "children": [
+        {
+          "content": "THIS BATCH",
+          "fill": "$color-mint-muted",
+          "fontFamily": "$font-sans",
+          "fontSize": 12,
+          "fontWeight": "700",
+          "height": 16,
+          "id": "LfheK",
+          "letterSpacing": 1.4,
+          "type": "text",
+          "width": 304
+        },
+        {
+          "content": "B-20261202-1331",
+          "fill": "$color-mint-ink",
+          "fontFamily": "$font-mono",
+          "fontSize": 12,
+          "height": 16,
+          "id": "6EDNI",
+          "type": "text",
+          "width": 304
+        },
+        {
+          "fill": "$color-mint-border",
+          "height": 1,
+          "id": "hBcpE",
+          "type": "frame",
+          "width": 304
+        },
+        {
+          "alignItems": "center",
+          "children": [
+            {
+              "content": "Items",
+              "fill": "$color-mint-muted",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "height": 16,
+              "id": "kpOAx",
+              "type": "text",
+              "width": 140
+            },
+            {
+              "content": "12",
+              "fill": "$color-mint-ink",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fontWeight": "700",
+              "height": 16,
+              "id": "DnI6Q",
+              "textAlign": "right",
+              "type": "text",
+              "width": 164
+            }
+          ],
+          "id": "Lhw8E",
+          "layout": "horizontal",
+          "type": "frame",
+          "width": 304
+        },
+        {
+          "alignItems": "center",
+          "children": [
+            {
+              "content": "Records linked",
+              "fill": "$color-mint-muted",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "height": 16,
+              "id": "2gAyh",
+              "type": "text",
+              "width": 140
+            },
+            {
+              "content": "108",
+              "fill": "$color-mint-ink",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fontWeight": "700",
+              "height": 16,
+              "id": "temjH",
+              "textAlign": "right",
+              "type": "text",
+              "width": 164
+            }
+          ],
+          "id": "ZJNs3",
+          "layout": "horizontal",
+          "type": "frame",
+          "width": 304
+        },
+        {
+          "alignItems": "center",
+          "children": [
+            {
+              "content": "Clustered in",
+              "fill": "$color-mint-muted",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "height": 16,
+              "id": "qecKc",
+              "type": "text",
+              "width": 140
+            },
+            {
+              "content": "5 min",
+              "fill": "$color-mint-ink",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fontWeight": "700",
+              "height": 16,
+              "id": "h5dPe",
+              "textAlign": "right",
+              "type": "text",
+              "width": 164
+            }
+          ],
+          "id": "ceJrA",
+          "layout": "horizontal",
+          "type": "frame",
+          "width": 304
+        },
+        {
+          "content": "Items stream in while the agent clusters; this page never needs a reload.",
+          "fill": "$color-mint-muted",
+          "fontFamily": "$font-sans",
+          "fontSize": 12,
+          "height": 36,
+          "id": "fplke",
+          "lineHeight": 1.5,
+          "type": "text",
+          "width": 304
+        }
+      ]
+    }
+  ],
   "x-paintress": {
     "spec": "1",
     "components": {
       "version": 1
     },
-    "generator": "paintress/0.8.1",
-    "updated_at": "2026-11-16T16:45:55.067Z",
+    "generator": "paintress/0.9.2",
+    "updated_at": "2026-12-02T06:18:23.947Z",
     "created_at": "2026-11-16T16:45:55.067Z"
   }
 }

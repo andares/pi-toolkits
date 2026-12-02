@@ -17,7 +17,7 @@
  *    `ask` for an opaque unit regardless of mode (fail closed).
  */
 import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import {
 	type ControlOperator,
 	type GlobPattern,
@@ -58,6 +58,19 @@ export interface CommandUnit {
 const SENTINEL = "\u0000";
 
 /**
+ * Shell keywords and grouping words: structure, not commands. Left in place
+ * they parsed as unknown commands (`if`, `then`, `fi`, `{`, `}`), which is a
+ * write with the base directory as target — an outside-project ask for a
+ * read-only loop (audit 2026-11-20/2026-12-01: 2 asks). They are stripped at
+ * segment edges only, so an operand that happens to be `{` or `!` in the
+ * middle of a command is untouched.
+ */
+const STRUCTURAL_LEADING = new Set([
+	"if", "then", "else", "elif", "fi", "while", "until", "!", "{", "}",
+]);
+const STRUCTURAL_TRAILING = new Set(["}", "]]"]);
+
+/**
  * Device sinks: writing to them is a no-op, not a boundary decision. They are
  * excluded whenever they appear as a plain operand (`curl -o /dev/null`),
  * not just as a redirect target (`cmd > /dev/null`). Commands that mutate the
@@ -89,6 +102,61 @@ const DATA_VALUE_OPTS: Record<string, ReadonlySet<string>> = {
 	]),
 };
 
+/**
+ * Flags that name a file the command writes. Their value is a target even when
+ * it does not look like a path, and an unresolved value must fail closed:
+ * `curl -o "$X"` used to be dropped on the floor and judged as a write to the
+ * working directory, which is the wrong directory whenever `$X` points
+ * elsewhere.
+ */
+const WRITE_VALUE_OPTS: Record<string, ReadonlySet<string>> = {
+	curl: new Set([
+		"-o", "--output", "--output-dir", "-D", "--dump-header", "-c",
+		"--cookie-jar", "--stderr", "--trace", "--trace-ascii",
+		"--etag-save", "--libcurl",
+	]),
+};
+
+/**
+ * Curl options whose value is a local file (or socket), not a URL operand.
+ * They need an explicit pass because the URL rule below skips unresolved
+ * operands: without it, `--cacert "$X/ca.pem"` or `--upload-file "$X/f"`
+ * would lose the fail-closed behaviour they had before that rule. The target
+ * keeps the command's existing effect, so `-T` does not silently change the
+ * policy it had before this table was added.
+ */
+const CURL_LOCAL_FILE_OPTS = new Set([
+	"-T", "--upload-file", "-K", "--config", "-E", "--cert",
+	"--proxy-cert", "--key", "--proxy-key", "--cacert", "--proxy-cacert",
+	"--capath", "--proxy-capath", "--crlfile", "--proxy-crlfile",
+	"--pubkey", "--pinnedpubkey", "--proxy-pinnedpubkey", "--netrc-file",
+	"--random-file", "--egd-file", "--unix-socket",
+	"--abstract-unix-socket", "--etag-compare",
+]);
+
+/**
+ * Commands whose operands are URLs, not filesystem paths. A curl operand is
+ * fetched, never opened, so an unresolved one (`curl "$API$path"`,
+ * `curl "${H[@]}" …`) is an unknown URL rather than a path the boundary could
+ * judge (audit 2026-11-15 → 2026-11-25: 17 asks, all of them `allow`). The
+ * file side of curl is declared in {@link WRITE_VALUE_OPTS} (`-o`, `-D`, `-c`)
+ * and in {@link DATA_VALUE_OPTS}; `curl file:///…` reads are the same read
+ * blind spot as a bare filename operand.
+ */
+const URL_OPERAND_COMMANDS = new Set(["curl"]);
+
+/**
+ * `-o` / `--output` is an output path for most commands, but a plain flag for
+ * these: `find … -o -name x` and `grep -o PATTERN` were both treated as writes
+ * to an "output file" named after the next word (audit 2026-11-20/2026-12-02;
+ * the pattern-looking value even resolved through the glob fallback). The ssh
+ * family uses `-o Key=value` for config options.
+ */
+const DASH_O_IS_FLAG = new Set([
+	"find", "fd", "grep", "egrep", "fgrep", "rg", "ag", "ps", "mount",
+	"umount", "ssh", "scp", "sftp", "rsync", "tar",
+]);
+
 /* -------------------------------------------------------------------------- */
 /* Read/write classification                                                  */
 /* -------------------------------------------------------------------------- */
@@ -103,6 +171,7 @@ const READ_COMMANDS = new Set([
 	"readlink", "test", "[", "true", "false", "sleep", "seq", "bc", "expr",
 	"tput", "jq", "yq", "sort", "sed", "awk", "find", "fd", "nl", "rev",
 	"comm", "paste", "join", "split", "fold", "fmt", "pr", "od", "xxd",
+	"[[",
 ]);
 
 /** Commands that mutate by name. */
@@ -671,14 +740,18 @@ function resolveTargetPath(
 	if (hasSentinel(word)) return undefined;
 	const expanded = expandHome(word);
 	if (/[*?[\]]/.test(expanded)) {
-		// A glob targets the directory it expands in — the directory is what a
-		// boundary decision can actually judge.
+		// A glob names a set of children, so the decision target is the literal
+		// prefix it expands from, not the directory that contains that prefix:
+		// `rm -f /tmp/snap*.txt` used to resolve to `/tmp` and hit the
+		// "recursive delete of a temp root" table. A pattern with no literal part
+		// (`*.log`) still resolves to the directory itself, which is the
+		// conservative answer for a bare-name glob.
 		const prefix = expanded.slice(0, expanded.search(/[*?[\]]/));
-		const directory = prefix.includes("/") ? dirname(prefix || ".") : ".";
-		if (!directory.startsWith("/") && !directory.startsWith("~") && base === null) {
+		const literal = prefix.includes("/") ? prefix : ".";
+		if (!literal.startsWith("/") && !literal.startsWith("~") && base === null) {
 			return undefined;
 		}
-		return resolve(base ?? "/", expandHome(directory));
+		return resolve(base ?? "/", expandHome(literal));
 	}
 	if (expanded.startsWith("/")) return resolve(expanded);
 	if (base === null) return undefined;
@@ -715,6 +788,49 @@ const WRITE_OPERAND_VALUE_OPTS = new Set([
 	"-t", "-S", "-e", "-C", "-o", "--output", "--target-directory", "--suffix",
 	"--reference", "--mode",
 ]);
+
+/**
+ * Extra flags whose next word is a value, per command. Without these, `scp -P
+ * 2158 src host:dst` collected `2158` as a local write target (audit
+ * 2026-11-20). Only flags that really take a value belong here: listing a
+ * boolean flag would swallow the following operand and hide a real target.
+ */
+const WRITE_COMMAND_VALUE_OPTS: Record<string, ReadonlySet<string>> = {
+	scp: new Set(["-P", "-i", "-F", "-o", "-c", "-l", "-S", "-J"]),
+	sftp: new Set(["-P", "-b", "-F", "-i", "-o", "-S", "-D", "-R", "-l"]),
+	rsync: new Set([
+		"-e", "--rsh", "--port", "--timeout", "--bwlimit", "--exclude",
+		"--include", "--filter", "--files-from", "--exclude-from",
+		"--include-from", "--log-file", "--partial-dir", "--temp-dir",
+		"--link-dest", "--compare-dest", "--copy-dest",
+	]),
+};
+
+/**
+ * Copies normally read their sources: only the last operand (or the `-t`
+ * directory) is written. `mv` is excluded because it removes the source;
+ * `rsync --remove-source-files` and `install -d` receive the same exception.
+ */
+const SOURCE_IS_READ = new Set(["cp", "ln", "install", "rsync", "scp"]);
+
+/** Commands where `-t DIR` names the destination directory. */
+const TARGET_DIRECTORY_COMMANDS = new Set(["cp", "ln", "install", "mv"]);
+const TARGET_DIRECTORY_OPTS = new Set(["-t", "--target-directory"]);
+
+/** Commands whose operands may name a path on another machine. */
+const REMOTE_COMMANDS = new Set(["scp", "sftp", "rsync", "ssh"]);
+
+/**
+ * `host:path` (and `user@host:path`) is a path on the *remote* machine. Judging
+ * it as a local path made every `scp … host:/tmp/x` a write to a directory that
+ * does not exist; nothing on this filesystem is touched by that operand. Only
+ * the ssh family uses this form, so the check stays scoped to those commands.
+ */
+function isRemotePath(word: string): boolean {
+	if (/^[A-Za-z]:[\\/]/.test(word)) return false; // Windows drive
+	if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(word)) return false; // URL
+	return /^[^/\s:]+:/.test(word) || /^\[[^\]]+\]:/.test(word);
+}
 
 /**
  * grep-family commands whose **first positional operand is the pattern**, not a
@@ -771,6 +887,80 @@ function splitRedirects(tokens: string[]): {
 		redirects.push({ op: token, target });
 	}
 	return { words, redirects, processSubstitution };
+}
+
+/** The value of a declared option, including `--opt=value` and `-ovalue`. */
+function declaredOptionValue(
+	args: readonly string[],
+	index: number,
+	options: ReadonlySet<string>,
+): { value: string | undefined; next: number; option: string } | undefined {
+	const arg = args[index];
+	if (options.has(arg)) {
+		return { value: args[index + 1], next: index + 1, option: arg };
+	}
+	for (const option of options) {
+		if (option.startsWith("--") && arg.startsWith(`${option}=`)) {
+			return { value: arg.slice(option.length + 1), next: index, option };
+		}
+		if (option.length === 2 && arg.startsWith(option) && arg.length > 2) {
+			return { value: arg.slice(2), next: index, option };
+		}
+	}
+	return undefined;
+}
+
+/**
+ * Targets of a path-writing command (`cp`, `rm`, `mkdir`, `scp`, …), or the
+ * fail-closed note when one of its operands cannot be resolved.
+ */
+function writePathTargets(
+	command: string,
+	args: readonly string[],
+	base: string | null,
+): UnitTarget[] | string {
+	const extra = WRITE_COMMAND_VALUE_OPTS[command];
+	const valueOpts = extra
+		? new Set([...WRITE_OPERAND_VALUE_OPTS, ...extra])
+		: WRITE_OPERAND_VALUE_OPTS;
+	const remote = REMOTE_COMMANDS.has(command);
+	const ops = operands(args, valueOpts);
+	// `cp -t DIR src…` / `ln -t DIR target`: the destination is named by the
+	// flag and every operand is a source.
+	let targetDirectory: ReturnType<typeof declaredOptionValue>;
+	if (TARGET_DIRECTORY_COMMANDS.has(command)) {
+		for (let i = 0; i < args.length; i++) {
+			targetDirectory = declaredOptionValue(args, i, TARGET_DIRECTORY_OPTS);
+			if (targetDirectory) break;
+		}
+	}
+	const targets: UnitTarget[] = [];
+	if (targetDirectory?.value !== undefined) {
+		const pathValue = resolveTargetPath(base, targetDirectory.value);
+		if (pathValue === undefined) return "unresolved path operand";
+		targets.push({ path: pathValue, effect: "write", source: "operand" });
+	}
+	// A copy reads its sources and writes one destination; `mv` also removes
+	// the source, so it stays a write everywhere.
+	const removesSources = command === "rsync" && hasFlag(args, "--remove-source-files");
+	const allAreTargets = command === "install" && hasFlag(args, "-d", "--directory");
+	for (let i = 0; i < ops.length; i++) {
+		const operand = ops[i];
+		if (remote && isRemotePath(operand)) continue;
+		const pathValue = resolveTargetPath(base, operand);
+		if (pathValue === undefined) return "unresolved path operand";
+		const source =
+			SOURCE_IS_READ.has(command) &&
+			!removesSources &&
+			!allAreTargets &&
+			(targetDirectory !== undefined || i < ops.length - 1);
+		targets.push({
+			path: pathValue,
+			effect: source ? "read" : "write",
+			source: "operand",
+		});
+	}
+	return targets;
 }
 
 /**
@@ -971,16 +1161,14 @@ function analyzeSegment(
 
 	// Command-specific target extraction.
 	if (WRITE_PATH_COMMANDS.has(command)) {
-		for (const operand of operands(args, WRITE_OPERAND_VALUE_OPTS)) {
-			const pathValue = resolveTargetPath(commandBase, operand);
-			if (pathValue === undefined) {
-				return {
-					units: [opaqueUnit(raw, headWord, command, base, "unresolved path operand")],
-					nextBase: base,
-				};
-			}
-			targets.push({ path: pathValue, effect: "write", source: "operand" });
+		const result = writePathTargets(command, args, commandBase);
+		if (typeof result === "string") {
+			return {
+				units: [opaqueUnit(raw, headWord, command, base, result)],
+				nextBase: base,
+			};
 		}
+		targets.push(...result);
 	} else if (
 		command === "sed" &&
 		effect === "write"
@@ -1023,10 +1211,42 @@ function analyzeSegment(
 		}
 	}
 
+	// Declared file-writing flags (`curl -o`, `curl -D`, …): the value is a
+	// target even when it does not look like a path, and an unresolved one is
+	// opaque rather than silently dropped.
+	const writeOpts = WRITE_VALUE_OPTS[command];
+	if (writeOpts) {
+		for (let i = 0; i < args.length; i++) {
+			const matched = declaredOptionValue(args, i, writeOpts);
+			if (!matched) continue;
+			const { value, next, option } = matched;
+			if (value === undefined) {
+				i = next;
+				continue;
+			}
+			// `-` is stdout for curl's file outputs, but `--output-dir -` names
+			// a directory literally called `-`.
+			if (DEVICE_SINKS.has(value) || (value === "-" && option !== "--output-dir")) {
+				i = next;
+				continue;
+			}
+			const pathValue = resolveTargetPath(commandBase, value);
+			if (pathValue === undefined) {
+				return {
+					units: [opaqueUnit(raw, headWord, command, base, "unresolved output target")],
+					nextBase: base,
+				};
+			}
+			targets.push({ path: pathValue, effect: "write", source: "operand" });
+			i = next;
+		}
+	}
+
 	// Path-like arguments are targets for every command, except for commands
 	// whose arguments are data (`echo`, `printf`), declared data flags, and
-	// device sinks.
-	if (!NO_PATH_OPERANDS.has(command)) {
+	// device sinks. Path-writing commands collected their operands above; the
+	// blanket pass would re-add a copy's source as a write.
+	if (!NO_PATH_OPERANDS.has(command) && !WRITE_PATH_COMMANDS.has(command)) {
 		const dataOpts = DATA_VALUE_OPTS[command];
 		const patternIndex =
 			GREP_FAMILY.has(command) &&
@@ -1035,12 +1255,49 @@ function analyzeSegment(
 				: -1;
 		for (let i = 0; i < args.length; i++) {
 			const arg = args[i];
+			const declaredWrite = writeOpts
+				? declaredOptionValue(args, i, writeOpts)
+				: undefined;
+			if (declaredWrite) {
+				// The write pass above owns both the option and its value.
+				i = declaredWrite.next;
+				continue;
+			}
+			const localFile =
+				command === "curl"
+					? declaredOptionValue(args, i, CURL_LOCAL_FILE_OPTS)
+					: undefined;
+			if (localFile) {
+				const value = localFile.value;
+				if (value !== undefined && value !== "-") {
+					const pathValue = resolveTargetPath(commandBase, value);
+					if (pathValue === undefined) {
+						return {
+							units: [opaqueUnit(raw, headWord, command, base, "unresolved path argument")],
+							nextBase: base,
+						};
+					}
+					targets.push({ path: pathValue, effect, source: "operand" });
+				}
+				i = localFile.next;
+				continue;
+			}
 			if (dataOpts?.has(arg)) {
 				i++;
 				continue;
 			}
 			if (i === patternIndex) continue;
 			if (DEVICE_SINKS.has(arg)) continue;
+			// A curl operand is a URL: an unresolved one is an unknown address,
+			// not a path this layer could judge (see URL_OPERAND_COMMANDS).
+			// Option-shaped words are never operands: an unhandled inline option
+			// must keep failing closed rather than ride on the URL exemption.
+			if (
+				hasSentinel(arg) &&
+				URL_OPERAND_COMMANDS.has(command) &&
+				!arg.startsWith("-")
+			) continue;
+			if (REMOTE_COMMANDS.has(command) && isRemotePath(arg)) continue;
 			if (!looksLikePath(arg)) continue;
 			// `sed -i` operands were already classified above; its script is not a path.
 			if (command === "sed" && effect === "write") continue;
@@ -1056,14 +1313,30 @@ function analyzeSegment(
 	}
 
 	// `-o FILE` / `--output FILE` writes whatever the command is. `echo` and
-	// `printf` do not have an output option, so their `-o` is data too.
-	if (!NO_PATH_OPERANDS.has(command)) {
+	// `printf` do not have an output option, so their `-o` is data too; the
+	// commands in DASH_O_IS_FLAG use `-o` as a plain flag and are skipped.
+	if (!NO_PATH_OPERANDS.has(command) && !DASH_O_IS_FLAG.has(command)) {
 		for (let i = 0; i < args.length; i++) {
 			if (args[i] !== "-o" && args[i] !== "--output") continue;
 			const value = args[i + 1];
 			if (value === undefined || DEVICE_SINKS.has(value)) continue;
+			if (hasSentinel(value)) {
+				return {
+					units: [opaqueUnit(raw, headWord, command, base, "unresolved output target")],
+					nextBase: base,
+				};
+			}
+			// A non-path value is an option argument (`ssh -o BatchMode=yes`); the
+			// ssh family is exempt above, so a bare filename still counts here
+			// (`sort -o out.txt f`).
 			const pathValue = resolveTargetPath(commandBase, value);
-			if (pathValue) targets.push({ path: pathValue, effect: "write", source: "operand" });
+			if (pathValue === undefined) {
+				return {
+					units: [opaqueUnit(raw, headWord, command, base, "unresolved output target")],
+					nextBase: base,
+				};
+			}
+			targets.push({ path: pathValue, effect: "write", source: "operand" });
 		}
 	}
 
@@ -1084,14 +1357,30 @@ function analyzeSegment(
 /* Program parsing                                                            */
 /* -------------------------------------------------------------------------- */
 
-function segmentTokens(entries: ParseEntry[]): string[][] {
-	const segments: string[][] = [];
+/**
+ * One simple command plus the separators that bound it. The separators are kept
+ * because they decide whether a statement is unconditional: an assignment
+ * behind `&&`/`||` may never run, and one in a pipeline runs in a subshell.
+ */
+interface Segment {
+	readonly words: string[];
+	readonly previous: string | undefined;
+	readonly next: string | undefined;
+}
+
+function segmentTokens(entries: ParseEntry[]): Segment[] {
+	const segments: Segment[] = [];
 	let current: string[] = [];
+	let previous: string | undefined;
+	const flush = (next: string | undefined): void => {
+		if (current.length > 0) segments.push({ words: current, previous, next });
+		current = [];
+		previous = next;
+	};
 	for (const entry of entries) {
 		if (isControl(entry)) {
 			if (SEPARATORS.has(entry.op)) {
-				if (current.length > 0) segments.push(current);
-				current = [];
+				flush(entry.op);
 				continue;
 			}
 			if (entry.op === "(" || entry.op === ")") continue;
@@ -1101,7 +1390,7 @@ function segmentTokens(entries: ParseEntry[]): string[][] {
 		const word = wordOf(entry);
 		if (word !== undefined) current.push(word);
 	}
-	if (current.length > 0) segments.push(current);
+	flush(undefined);
 	return segments;
 }
 
@@ -1117,11 +1406,14 @@ const PLACEHOLDER = /\u0000SUBST(\d+)\u0000/g;
  * such command opaque (audit 2026-11-12: 29 of 61 asks). Expanding the literal
  * loop values is what bash does, so the per-unit judgement sees real paths.
  *
- * This deliberately does **not** persist ordinary `NAME=value` assignments:
- * without a control-flow graph, `false && d=/safe; rm "$d/x"` or
- * `d=/safe; read d; rm "$d/x"` would be judged against the wrong path. Such
- * uses stay opaque. Loop expansion likewise stops for a variable reassigned or
- * passed to a shell builtin that can mutate it.
+ * This deliberately does **not** persist ordinary `NAME=value` assignments from
+ * a command that might not run them in order: without a control-flow graph,
+ * `false && d=/safe; rm "$d/x"` or `d=/safe; read d; rm "$d/x"` would be
+ * judged against the wrong path. Assignments are substituted only inside a
+ * plain sequential command (see {@link canPersistAssignments}), and even then
+ * only the ones that are provably literal and unconditional. Loop expansion
+ * likewise stops for a variable reassigned or passed to a shell builtin that
+ * can mutate it.
  *
  * Anything not provably literal — a value from `$(…)`, a loop over an unknown
  * list, more than {@link MAX_EXPANSIONS} combinations, a value with whitespace
@@ -1130,6 +1422,20 @@ const PLACEHOLDER = /\u0000SUBST(\d+)\u0000/g;
 const MAX_EXPANSIONS = 64;
 const ASSIGNMENT_RE = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/;
 const SUBST_PLACEHOLDER_RE = /\u0000SUBST\d+\u0000/;
+
+/**
+ * Words that make assignment substitution unsound. Each one can run a command
+ * conditionally, more than once, in a subshell, or reassign a name behind the
+ * parser's back; a command containing any of them keeps the old fail-closed
+ * behavior (no cross-segment substitution at all).
+ */
+const ASSIGNMENT_HOSTILE = new Set([
+	"if", "then", "else", "elif", "fi", "case", "esac", "while", "until",
+	"for", "do", "done", "select", "function", "source", ".", "eval",
+	"exec", "read", "readarray", "mapfile", "unset", "export", "declare",
+	"local", "typeset", "let", "return", "exit", "trap", "set", "shift",
+	"builtin", "command", "printf", "getopts", "coproc", "fc",
+]);
 
 interface LoopFrame {
 	readonly name: string;
@@ -1140,6 +1446,10 @@ interface LoopFrame {
 interface ExpansionState {
 	/** Open `for` loops, innermost last. */
 	readonly loops: LoopFrame[];
+	/** Literal `NAME=value` assignments in force, text order. */
+	readonly assignments: Map<string, string>;
+	/** `false` disables cross-segment assignment substitution. */
+	readonly persist: boolean;
 }
 
 function variableMarker(name: string): string {
@@ -1196,6 +1506,81 @@ function disableMutatedLoopVariables(
 	}
 }
 
+/** Remove shell keywords and grouping words at the edges of a segment. */
+function stripStructure(words: readonly string[]): string[] {
+	let start = 0;
+	let end = words.length;
+	while (start < end && STRUCTURAL_LEADING.has(words[start])) start++;
+	while (end > start && STRUCTURAL_TRAILING.has(words[end - 1])) end--;
+	return words.slice(start, end);
+}
+
+/**
+ * Whether a statement always runs exactly where the text says it does. An
+ * assignment behind `&&` / `||` may be skipped, and one inside a pipeline runs
+ * in a subshell, so neither may be remembered for later commands.
+ */
+function isUnconditional(segment: Segment): boolean {
+	const before = segment.previous;
+	const after = segment.next;
+	return (
+		(before === undefined || before === ";") &&
+		(after === undefined || after === ";")
+	);
+}
+
+/**
+ * Whether cross-segment assignment substitution is sound for this command.
+ *
+ * Conditional constructs, loops, subshells, function definitions and the
+ * builtins that can reassign a name behind the parser's back all make the text
+ * order differ from the execution order, and a wrong substitution answers for
+ * a path the command does not actually touch. Those commands keep every
+ * `$VAR` fail-closed; a plain `PI=/opt/x; grep … $PI` is the case worth
+ * resolving, because it is how a long install path is spelled in practice
+ * (audit 2026-11-25 → 2026-12-02: 6 asks, all `allow`).
+ */
+function canPersistAssignments(
+	entries: readonly ParseEntry[],
+	payloads: readonly string[],
+): boolean {
+	// `$((NAME=value))` is an arithmetic expansion, but it reaches this walker
+	// as a substitution payload just like `$(command)`. Any such payload may
+	// reassign a shell variable, so keep later `$NAME` references fail-closed.
+	if (payloads.some((payload) => payload.trimStart().startsWith("("))) {
+		return false;
+	}
+	for (const entry of entries) {
+		const op = opOf(entry);
+		if (op === "(" || op === ")" || op === "&") return false;
+		const word = wordOf(entry);
+		if (word !== undefined && ASSIGNMENT_HOSTILE.has(word)) return false;
+	}
+	return true;
+}
+
+/**
+ * Record (or, for a non-literal value, forget) the assignments of a
+ * standalone `NAME=value` statement. Only called for statements that are known
+ * to run unconditionally; anything else leaves the variable unresolved.
+ */
+function rememberAssignments(
+	words: readonly string[],
+	state: ExpansionState,
+	unconditional: boolean,
+): void {
+	if (!state.persist) return;
+	for (const word of words) {
+		const match = ASSIGNMENT_RE.exec(word);
+		if (!match) continue;
+		if (unconditional && isLiteralValue(match[2])) {
+			state.assignments.set(match[1], match[2]);
+		} else {
+			state.assignments.delete(match[1]);
+		}
+	}
+}
+
 /**
  * Apply loop keywords and literal expansion to one segment.
  *
@@ -1205,6 +1590,7 @@ function disableMutatedLoopVariables(
 function expandSegment(
 	words: readonly string[],
 	state: ExpansionState,
+	unconditional = false,
 ): string[][] {
 	let rest = [...words];
 	if (rest[0] === "do") rest = rest.slice(1);
@@ -1217,6 +1603,8 @@ function expandSegment(
 		state.loops.push(parseForHeader(rest));
 		return [];
 	}
+	rest = stripStructure(rest);
+	if (rest.length === 0) return [];
 
 	// A reassignment shadows the loop value from this point on. Do not substitute
 	// the old literal into later commands; leave their variable marker opaque.
@@ -1226,7 +1614,10 @@ function expandSegment(
 		disableLoopVariable(state, match[1]);
 		rest = rest.slice(1);
 	}
-	if (rest.length === 0) return [];
+	if (rest.length === 0) {
+		rememberAssignments(words, state, unconditional);
+		return [];
+	}
 	disableMutatedLoopVariables(rest, state);
 
 	let variants: string[][] = [rest];
@@ -1242,6 +1633,17 @@ function expandSegment(
 			}
 		}
 		variants = next;
+	}
+	if (state.assignments.size > 0) {
+		variants = variants.map((variant) =>
+			variant.map((word) => {
+				let out = word;
+				for (const [name, value] of state.assignments) {
+					out = out.split(variableMarker(name)).join(value);
+				}
+				return out;
+			}),
+		);
 	}
 	return variants;
 }
@@ -1264,10 +1666,14 @@ function parseText(
 	}
 	const units: CommandUnit[] = [];
 	let currentBase = base;
-	const expansion: ExpansionState = { loops: [] };
+	const expansion: ExpansionState = {
+		loops: [],
+		assignments: new Map(),
+		persist: canPersistAssignments(entries, payloads),
+	};
 	for (const segment of segmentTokens(entries)) {
 		const cleaned: string[] = [];
-		for (const word of segment) {
+		for (const word of segment.words) {
 			let rest = word;
 			for (const match of word.matchAll(PLACEHOLDER)) {
 				const payload = payloads[Number(match[1])];
@@ -1279,7 +1685,8 @@ function parseText(
 			if (rest !== "") cleaned.push(rest);
 		}
 		if (cleaned.length === 0) continue;
-		for (const words of expandSegment(cleaned, expansion)) {
+		const unconditional = isUnconditional(segment);
+		for (const words of expandSegment(cleaned, expansion, unconditional)) {
 			const analyzed = analyzeSegment(words, currentBase, depth);
 			units.push(...analyzed.units);
 			currentBase = analyzed.nextBase;

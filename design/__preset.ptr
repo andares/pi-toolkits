@@ -153,6 +153,38 @@
     "color-paper-deep": {
       "type": "color",
       "value": "#F4E7E2"
+    },
+    "color-mint-paper": {
+      "type": "color",
+      "value": "#F4FAF6"
+    },
+    "color-mint-paper-deep": {
+      "type": "color",
+      "value": "#E8F3EC"
+    },
+    "color-mint-border": {
+      "type": "color",
+      "value": "#D8E7DD"
+    },
+    "color-mint-ink": {
+      "type": "color",
+      "value": "#16281E"
+    },
+    "color-mint-muted": {
+      "type": "color",
+      "value": "#5B7465"
+    },
+    "color-leaf": {
+      "type": "color",
+      "value": "#2E9B63"
+    },
+    "color-leaf-deep": {
+      "type": "color",
+      "value": "#1B7A4B"
+    },
+    "color-leaf-soft": {
+      "type": "color",
+      "value": "#DCF0E4"
     }
   },
   "children": [],
@@ -274,6 +306,30 @@
         },
         "color-paper-deep": {
           "type": "color"
+        },
+        "color-mint-paper": {
+          "type": "color"
+        },
+        "color-mint-paper-deep": {
+          "type": "color"
+        },
+        "color-mint-border": {
+          "type": "color"
+        },
+        "color-mint-ink": {
+          "type": "color"
+        },
+        "color-mint-muted": {
+          "type": "color"
+        },
+        "color-leaf": {
+          "type": "color"
+        },
+        "color-leaf-deep": {
+          "type": "color"
+        },
+        "color-leaf-soft": {
+          "type": "color"
         }
       },
       "groups": {
@@ -323,8 +379,8 @@
         }
       }
     },
-    "generator": "paintress/0.8.1",
-    "updated_at": "2026-11-16T17:04:14.780Z",
+    "generator": "paintress/0.9.2",
+    "updated_at": "2026-12-02T06:04:56.163Z",
     "created_at": "2026-11-16T16:45:55.066Z",
     "fonts": {
       "default": "Ubuntu Sans",

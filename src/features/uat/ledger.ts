@@ -100,7 +100,10 @@ export interface MergeEvent extends BaseEvent {
 
 export interface DropEvent extends BaseEvent {
 	readonly type: "drop";
-	readonly item: string;
+	/** Item to retire. Optional: a drop may retire records without an item. */
+	readonly item?: string;
+	/** Records retired directly (no item is created for them). */
+	readonly reports?: string[];
 	readonly reason?: string;
 }
 
@@ -129,7 +132,7 @@ export interface UatItemView {
 	/** Last time evidence was attached (item/link event), not just record time. */
 	evidenceUpdatedAt: string;
 	checkedAt?: string;
-	/** New evidence landed after the last check: counts as unchecked. */
+	/** Evidence newer than the last tick (minute-aligned): counts as unchecked. */
 	reopened: boolean;
 	dropped?: string;
 	mergedInto?: string;
@@ -143,6 +146,23 @@ export interface PendingCandidate extends RecordEntry {
 	area?: string;
 	spec?: string;
 	files?: string[];
+	/**
+	 * True when a `candidate` event supplied a behaviour sentence.
+	 *
+	 * Records written before `record_change` existed have no behaviour line, and
+	 * clustering them means reading every file by hand. They are kept in the
+	 * queue but counted separately (`counts.pendingLegacy`) and only fed to a
+	 * clustering run on explicit `/ask-uat legacy`.
+	 */
+	hasBehavior: boolean;
+}
+
+/** One record retired without an item: a `none:` hint or an explicit drop. */
+export interface RetiredRecord {
+	id: string;
+	title: string;
+	reason: "none" | "dropped";
+	at?: string;
 }
 
 export interface UatBatchView {
@@ -152,20 +172,27 @@ export interface UatBatchView {
 }
 
 export interface UatState {
-	items: UatItemView[];
-	/** Items that still need the operator (never checked, or reopened). */
-	open: UatItemView[];
-	checked: UatItemView[];
-	pending: PendingCandidate[];
-	batches: UatBatchView[];
-	lastEventTs?: string;
-	counts: {
-		items: number;
-		open: number;
-		checked: number;
-		pending: number;
-		totalRecords: number;
-	};
+items: UatItemView[];
+/** Items that still need the operator (never checked, or reopened). */
+open: UatItemView[];
+checked: UatItemView[];
+pending: PendingCandidate[];
+/** Records retired in place (none: hint, or a drop that named no item). */
+retired: RetiredRecord[];
+batches: UatBatchView[];
+lastEventTs?: string;
+counts: {
+items: number;
+open: number;
+checked: number;
+pending: number;
+/** Pending records that carry a behaviour sentence (the default queue). */
+pendingNew: number;
+/** Pending records that exist only as files (need `/ask-uat legacy`). */
+pendingLegacy: number;
+retired: number;
+totalRecords: number;
+};
 }
 
 /** `<root>/.agents/uat/ledger.jsonl` */
@@ -246,8 +273,18 @@ function isEvent(value: unknown): value is UatEvent {
 			);
 		case "merge":
 			return string(event.item) && strings(event.sources);
-		case "drop":
-			return string(event.item) && optionalString(event.reason);
+		case "drop": {
+			if (
+				!optionalString(event.item) ||
+				!optionalStrings(event.reports) ||
+				!optionalString(event.reason)
+			) {
+				return false;
+			}
+			const hasItem = typeof event.item === "string" && event.item !== "";
+			const hasReports = Array.isArray(event.reports) && event.reports.length > 0;
+			return hasItem || hasReports;
+		}
 		default:
 			return false;
 	}
@@ -276,6 +313,8 @@ export function deriveState(
 	const items = new Map<string, UatItemView>();
 	const batches: UatBatchView[] = [];
 	const byId = new Map(records.map((record) => [record.id, record]));
+	/** Records retired without an item, and why (drop wins over a none: hint). */
+	const retired = new Map<string, "none" | "dropped">();
 
 	const ensure = (id: string, ts: string): UatItemView => {
 		const existing = items.get(id);
@@ -362,8 +401,11 @@ export function deriveState(
 				break;
 			}
 			case "drop": {
-				const item = ensure(event.item, event.ts);
-				item.dropped = event.reason ?? "dropped";
+				if (event.item !== undefined && event.item !== "") {
+					const item = ensure(event.item, event.ts);
+					item.dropped = event.reason ?? "dropped";
+				}
+				for (const report of event.reports ?? []) retired.set(report, "dropped");
 				break;
 			}
 			case "candidate":
@@ -376,13 +418,21 @@ export function deriveState(
 	for (const item of items.values()) {
 		if (item.dropped !== undefined) continue;
 		if (item.mergedInto !== undefined) continue;
-		const evidenceEpoch = Math.max(
+		// Only the evidence records' own timestamps decide whether an accepted
+		// item is out of date. `evidenceUpdatedAt` moves on every `link`, so using
+		// it would reopen an item merely because an old record was attached late.
+		const newestEvidence = item.reports.reduce(
+			(max, report) => Math.max(max, byId.get(report)?.epochMs ?? 0),
 			0,
-			Date.parse(item.evidenceUpdatedAt) || 0,
-			...item.reports.map((report) => byId.get(report)?.epochMs ?? 0),
 		);
-		item.reopened =
-			item.checkedAt !== undefined && evidenceEpoch > (Date.parse(item.checkedAt) || 0);
+		const checkedMs = Date.parse(item.checkedAt ?? "");
+		// Record headers are minute-precision, `check` events are not: round the
+		// tick down to its minute so a record written later in that same minute
+		// still counts as newer (better a redundant question than a missed one).
+		const checkedMinute = Number.isFinite(checkedMs)
+			? Math.floor(checkedMs / 60_000) * 60_000
+			: 0;
+		item.reopened = item.checkedAt !== undefined && newestEvidence >= checkedMinute;
 		item.missingReports = item.reports.filter((report) => !byId.has(report));
 		live.push(item);
 	}
@@ -391,28 +441,50 @@ export function deriveState(
 	// Dropped items still consume their evidence: otherwise abandoning work
 	// would resurrect the same records as fresh acceptance debt on the next run.
 	for (const item of items.values()) for (const report of item.reports) referenced.add(report);
+	// Records retired without an item leave the queue the same way.
+	for (const report of retired.keys()) referenced.add(report);
 
 	const candidates = candidateByReport(events);
-	const pending: PendingCandidate[] = records
-		.filter((record) => !referenced.has(record.id))
-		.map((record) => {
-			const candidate = candidates.get(record.id);
-			return {
-				...record,
-				...(candidate
-					? {
-							behavior: candidate.behavior,
-							hint: candidate.hint,
-							area: candidate.area,
-							spec: candidate.spec,
-							files: candidate.files,
-						}
-					: {}),
-			};
+	const pending: PendingCandidate[] = [];
+	for (const record of records) {
+		if (referenced.has(record.id)) continue;
+		const candidate = candidates.get(record.id);
+		if (candidate?.hint !== undefined && isNoneHint(candidate.hint)) {
+			// No user-visible effect was declared at implementation time: keep the
+			// record on disk, but out of the acceptance queue.
+			retired.set(record.id, "none");
+			continue;
+		}
+		pending.push({
+			...record,
+			hasBehavior: (candidate?.behavior ?? "").trim() !== "",
+			...(candidate
+				? {
+						behavior: candidate.behavior,
+						hint: candidate.hint,
+						area: candidate.area,
+						spec: candidate.spec,
+						files: candidate.files,
+					}
+				: {}),
+		});
+	}
+	// Newest first, independent of the caller's input order: the page and the
+	// clustering work order both read this queue top-down.
+	pending.sort((a, b) => b.epochMs - a.epochMs || a.id.localeCompare(b.id));
+
+	const retiredRecords: RetiredRecord[] = [...retired.entries()]
+		.map(([id, reason]) => {
+			const record = byId.get(id);
+			return { id, reason, title: record?.title ?? id, at: record?.at };
 		})
-		// Newest first, independent of the caller's input order: the page and the
-		// clustering work order both read this queue top-down.
-		.sort((a, b) => b.epochMs - a.epochMs || a.id.localeCompare(b.id));
+		// `at` retains the record's original timezone offset; compare epochs so
+		// records written in different zones still sort chronologically.
+		.sort(
+			(a, b) =>
+				(byId.get(b.id)?.epochMs ?? 0) - (byId.get(a.id)?.epochMs ?? 0) ||
+				a.id.localeCompare(b.id),
+		);
 
 	const open = live
 		.filter((item) => item.checkedAt === undefined || item.reopened)
@@ -429,6 +501,7 @@ export function deriveState(
 		open,
 		checked,
 		pending,
+		retired: retiredRecords,
 		batches,
 		lastEventTs: events.length > 0 ? events[events.length - 1]?.ts : undefined,
 		counts: {
@@ -436,9 +509,19 @@ export function deriveState(
 			open: open.length,
 			checked: checked.length,
 			pending: pending.length,
+			pendingNew: pending.filter((entry) => entry.hasBehavior).length,
+			pendingLegacy: pending.filter((entry) => !entry.hasBehavior).length,
+			retired: retiredRecords.length,
 			totalRecords: records.length,
 		},
 	};
+}
+
+/** `none: …` / `none：…` — a hint that says the change has no visible effect. */
+const NONE_HINT_RE = /^none\s*[:：]/i;
+
+function isNoneHint(hint: string): boolean {
+	return NONE_HINT_RE.test(hint.trim());
 }
 
 function evidenceEpochOf(item: UatItemView, byId: Map<string, RecordEntry>): number {

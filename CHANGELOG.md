@@ -9,7 +9,11 @@ renames that heading to the version being published and refuses an empty section
 (`--skip-changelog` bypasses the gate).
 ## Unreleased
 
-<!-- Notes for the next release go here; `pnpm release` renames this heading. -->
+- **permission** — `/ask-perm` asks far less for read-only shell work: a `curl` operand is treated as a URL (it was every `${H[@]}`-style array expansion), a literal `PI=/opt/pi; grep x "$PI/docs"` is resolved, `if`/`then`/`fi` and `{ … }` are structure instead of commands named `if`, `grep -o PATTERN` and `find … -o …` are no longer "output files", and `rm -f /tmp/snap*.txt` no longer counts as deleting a temp root. A copy (`cp`/`ln`/`scp`) now reads its source and writes only its destination, and a remote `host:path` is not a local path at all.
+- **permission** — an unresolved output file is now fail-closed: `curl -o "$X"` and `sort -o "$X"` ask instead of being judged as a write to the working directory.
+- **ask-uat** — the acceptance page is rebuilt in the bright-green visual language of the spec page: a progress head, a two-line queue notice, item cards with expandable test plans, a side rail with the current batch and retired records, and the evidence drawer. It also stops counting the directory README and `_`-prefixed drafts as change records.
+- **ask-uat** — the queue now separates records that carry a behaviour sentence from old files that have none: a normal `/ask-uat` clusters only the former, and `/ask-uat legacy` includes the rest. Records whose `record_change` hint starts with `none:` leave the queue on their own, and `uat_item` can retire records by id without inventing an item for them.
+- **ask-uat** — attaching an older record to an accepted item no longer reopens it; only a record newer than the tick does. Records retired either way are listed on the page, so a smaller queue never looks like lost work.
 
 ## 1.2.5 — 2026-11-30
 

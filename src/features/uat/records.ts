@@ -122,6 +122,18 @@ export function canonicalRecordName(at: string, slug: string): string {
 }
 
 /**
+ * Files that live in `.agents/implementations/` but are not change records.
+ * `README.md` documents the directory; `_`-prefixed files are drafts or
+ * roll-up notes (the standing convention is a double underscore, `__name.md`;
+ * a single one is skipped too so older drafts keep working). Neither should
+ * ever reach the acceptance queue — a README would be pending forever.
+ */
+function isRecordFile(name: string): boolean {
+	if (name.toLowerCase() === "readme.md") return false;
+	return !name.startsWith("_");
+}
+
+/**
  * Read every top-level change record. Subdirectories (`archive/<year>/`) are
  * skipped on purpose: archived records are rolled up already and would
  * resurrect acceptance debt that was settled before the roll-up.
@@ -131,7 +143,7 @@ export function listRecords(root: string): RecordEntry[] {
 	if (!existsSync(dir)) return [];
 	const entries: RecordEntry[] = [];
 	for (const name of readdirSync(dir)) {
-		if (!name.endsWith(".md")) continue;
+		if (!name.endsWith(".md") || !isRecordFile(name)) continue;
 		const absolute = join(dir, name);
 		let stat;
 		try {

@@ -30,7 +30,14 @@ import {
 	UAT_ITEM_TOOL,
 } from "./constants.js";
 import { registerUatItemTool } from "./item-tool.js";
-import { deriveState, ledgerPath, readEvents, appendEvent, newEventId } from "./ledger.js";
+import {
+	deriveState,
+	ledgerPath,
+	readEvents,
+	appendEvent,
+	newEventId,
+	type PendingCandidate,
+} from "./ledger.js";
 import { listRecords } from "./records.js";
 import { buildUatKickoff, describeCounts, UAT_MODE_BANNER } from "./prompt.js";
 import { registerRecordTool } from "./record-tool.js";
@@ -169,23 +176,43 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 	}
 
 	/** Dispatch one clustering turn; the open page streams the resulting items. */
-	function dispatchClustering(): void {
+	function planCandidates(
+		pending: readonly PendingCandidate[],
+		includeLegacy: boolean,
+		limit: number,
+	): { picked: PendingCandidate[]; legacyRemaining: number } {
+		const fresh = pending.filter((entry) => entry.hasBehavior);
+		const historical = pending.filter((entry) => !entry.hasBehavior);
+		// New records first: they are cheap to cluster and carry the operator's
+		// actual behaviour sentence. Historical files only fill what is left.
+		const picked = fresh.slice(0, limit);
+		if (includeLegacy) {
+			picked.push(...historical.slice(0, Math.max(0, limit - picked.length)));
+		}
+		const included = picked.filter((entry) => !entry.hasBehavior).length;
+		return { picked, legacyRemaining: historical.length - included };
+	}
+
+	function dispatchClustering(includeLegacy = false): void {
 		if (!root) return;
 		const state = loadSnapshot(root).state;
-		if (state.pending.length === 0) return;
-		batch = openBatch(state.pending.length);
+		const planned = planCandidates(state.pending, includeLegacy, maxCandidates);
+		if (planned.picked.length === 0) return;
+		batch = openBatch(planned.picked.length);
 		const fresh = loadSnapshot(root).state;
 		pi.sendUserMessage(
 			buildUatKickoff({
-				pending: fresh.pending,
+				pending: planned.picked,
 				openItems: fresh.open,
 				maxCandidates,
 				maxItems,
+				legacy: includeLegacy,
+				legacyRemaining: planned.legacyRemaining,
 			}),
 		);
 	}
 
-	async function start(ctx: ExtensionContext): Promise<void> {
+	async function start(ctx: ExtensionContext, includeLegacy = false): Promise<void> {
 		const projectRoot = rootOf(ctx.cwd || process.cwd());
 		if (!frameworkInstalled(projectRoot)) {
 			const missing = frameworkMissing(projectRoot);
@@ -209,7 +236,7 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 			ctx.ui.notify(`ask-uat: page reopened — ${describeCounts(state)}.`, "info");
 			// A second /ask-uat is the explicit "cluster what arrived since then"
 			// action; merely reopening must not leave new records stuck forever.
-			if (state.pending.length > 0 && ctx.isIdle()) dispatchClustering();
+			if (state.pending.length > 0 && ctx.isIdle()) dispatchClustering(includeLegacy);
 			return;
 		}
 
@@ -254,12 +281,12 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 		}
 
 		if (pending.length === 0) return;
-		dispatchClustering();
+		dispatchClustering(includeLegacy);
 	}
 
 	pi.registerCommand(UAT_COMMAND, {
 		description:
-			"Acceptance: cluster unaccepted change records into user-facing items, then open the page. `open` reopens it, `off` closes it.",
+			"Acceptance: cluster unaccepted change records into user-facing items, then open the page. `legacy` also includes records without a behaviour line, `open` reopens it, `off` closes it.",
 		handler: async (args: string, ctx: ExtensionContext) => {
 			const arg = args.trim();
 			ctxRef = ctx;
@@ -280,11 +307,14 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 				ctx.ui.notify(`ask-uat: ${server.url}`, "info");
 				return;
 			}
-			if (arg !== "") {
-				ctx.ui.notify("ask-uat: usage — /ask-uat | /ask-uat open | /ask-uat off", "warning");
+			if (arg !== "" && arg !== "legacy") {
+				ctx.ui.notify(
+					"ask-uat: usage — /ask-uat | /ask-uat legacy | /ask-uat open | /ask-uat off",
+					"warning",
+				);
 				return;
 			}
-			await start(ctx);
+			await start(ctx, arg === "legacy");
 		},
 	});
 

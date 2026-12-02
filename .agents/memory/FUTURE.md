@@ -68,3 +68,16 @@
 - 落点：新 feature `src/features/queue/`（命令注册 + 队列状态机 + `before_agent_start`/回合结束钩子），
   复用 `src/lib/gates.ts` 的闸门与 autostart 的命令预校验（未注册命令名不能发给模型）；
   AGENTS.md 新增 §Feature: queue 与命令速查行；README / README.zh-CN 同步。
+
+## F7 — UAT 账本从 JSONL 迁到 SQLite（数据量上来之后）
+
+- 是什么：`.agents/uat/ledger.jsonl` 现在是只追加事件流，每次派生状态都要把整个文件读进内存再折叠；
+  页面（`/api/state`）、命令与 `uat_item` 每次都走同一条「读全量 → deriveState」路径。
+- 为什么等：2026-12-02 与崔总定的是「先把数据收集起来」——当前存储够用（单仓百级记录、千级事件），
+  而迁移要处理并发追加、跨 worktree 的单一写入点、以及旧账本的回填，现在做属于提前优化。
+- 触发条件（任一）：单仓记录数上千或事件数上万后 `/api/state` 明显变慢；需要按项/按记录做聚合查询
+  （例如「哪些记录被重开过」「每轮聚类耗时分布」）；或多进程同时写导致读侧出现可观测的抖动。
+- 迁移时的约束：账本仍是唯一事实来源（页面不引入第二个写通道）；`deriveState` 保持纯函数语义，
+  SQLite 只是索引层；旧 JSONL 必须能一次性导入且事件 id 去重语义不变。
+- 落点：`src/features/uat/ledger.ts`（读写与派生）+ `src/features/uat/server.ts`（payload 构造），
+  以及 `src/lib/event-ledger.ts`（与 keep/UAT 共用的追加原语）。

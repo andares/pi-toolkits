@@ -1085,8 +1085,10 @@ autostart 会重放第二遍（提示出两次），permission 会把刚开启�
 
 **已验证**
 
-- `pnpm test` 61 个文件 / 1049 测试全绿（新增 `approval-log.test.ts`、`gates.audit.test.ts`、
+- `pnpm test` 61 个文件 / 1073 测试全绿（permission 157 例；新增 `approval-log.test.ts`、`gates.audit.test.ts`、
   `permission/audit.test.ts` 与 permission 的 mode/payload/session-grant 集成用例）；`pnpm typecheck` 绿。
+- 2026-12-02 第二轮日志驱动优化见下节（回放 44 → 25），新增回归 6 例（`units.test.ts` 的
+  `approval-log regressions (2026-11 → 12)`）；本轮未重跑 `pnpm check:compat`（只动 `units.ts`，无宿主 API 变化）。
 - 轮转（1000 条/8 MiB、10 文件、第 11 个删第 1 个）、崩溃尾部、双写者计数并入、脱敏、记录上限、
   单条不可序列化只跳过不关日志、不可写目录 fail-open、并行调用的 `queueMs`、
   多会话计数隔离、a/s/d/f/cancel/not-presented、临时目录直通、设备 sink 操作数、
@@ -1143,10 +1145,40 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 回归用例在 `units.test.ts` 的 `approval-log regressions`（23 例）与 `policy.test.ts` 的严格读模式
 重定向用例；另有变量遮蔽、条件赋值和 `read` 改值的反向安全用例。
 
+### 日志驱动优化（2026-12-02，第二轮）
+
+同一份日志长到 912 条 / 107 次 ask（本轮只看 2026-11-13 → 12-02 的 47 条）后重跑回放：
+**44 条仍会 ask → 19 条修掉，25 条留下且全是有意 fail-closed**（5 条 mysql heredoc 真写 SQL、
+4 条同一命令里定义的 shell 函数调用、3 条 `node -e`/`node -p` 在项目外、2 条 `docker exec`、
+2 条 `sudo` 写 `/etc/hosts`、3 条 bash 本身就写坏的引号、`python3 -c $F`、`php -l $F`、
+`playwright-cli run-code $TOKEN`、`cp t$i.png`（`$(seq)` 列表）、进程替换）。删掉的 19 类：
+
+| 类别 | 修法（`units.ts`） |
+| --- | --- |
+| `curl "${H[@]}" "$API/x"` → opaque（17 次 ask，最长的一类） | `URL_OPERAND_COMMANDS`：curl 的操作数是 URL 不是路径，带哨兵时跳过；文件侧由 `WRITE_VALUE_OPTS`（`-o`/`--output`/`--output-dir`/`-D`/`-c`）单独收集 |
+| `curl -o "$X"` 解析不了时被静默丢弃（写被算到工作目录） | 上述 write opt 遇到哨兵 → `unresolved output target`（opaque）；通用 `-o`/`--output` 同样 fail closed |
+| `find … -o -name x`、`grep -o PATTERN` 被当成输出文件（连 pattern 的 glob 都解析成目录） | `DASH_O_IS_FLAG`（find/fd/grep 家族/ps/mount/umount/ssh 家族/tar）；`docker compose config --output` 仍算写 |
+| `if`/`then`/`fi`/`{`/`}` 被当成命令名（→ 写 + 工作目录） | `STRUCTURAL_LEADING/TRAILING`：段首段尾的结构词与分组花括号剥掉；`[[` 进 `READ_COMMANDS` |
+| `rm -f /tmp/snap*.txt` 被解析成 `/tmp` → 破坏性表 | 通配解析到**字面前缀**（`/tmp/snap`），不再是所在目录；`rm -rf /tmp/*` 与 `rm -rf *` 仍命中 |
+| `PI=/opt/pi; grep … "$PI/docs"`（6 次 ask） | 字面量赋值跨段替换，但只在**纯顺序命令**里：`&&` / `\|\|` 之后、管道、子 shell、`(`/`)`、循环体、`if/case` 块、以及含 `read`/`eval`/`source`/`export`/`unset`/`declare`/`set`… 的命令整体关闭替换（`ASSIGNMENT_HOSTILE`）；非字面量值直接忘掉该变量 |
+| `ln -sfn <外部>/node_modules /tmp/x/node_modules` 源被算写 | `SOURCE_IS_READ`：`cp`/`ln`/`install`/`rsync`/`scp` 读源、只写最后的目标；`mv` 两端仍算写；`-t DIR` 是写目标 |
+| `scp -P 2158 -o BatchMode=yes src host:/tmp/x` | `WRITE_COMMAND_VALUE_OPTS`（scp/sftp/rsync 的取值 flag）+ `isRemotePath`：`host:path` 是远端路径，不是本地目标 |
+
+回归用例在 `units.test.ts` 的 `approval-log regressions (2026-11 → 12)`（6 例，覆盖上面每一类，
+外加 `cp -t`、`sort -o`、`docker compose config --output` 的正向断言）。
+
+第三方复核（同日）补掉五处边界：curl 的 `--opt=value` / `-ovalue` 与本地文件选项
+（`--cacert`、`--config`、`--upload-file`、`--trace`、`--stderr` 等）不再落入 URL 豁免；
+`rsync --remove-source-files` 的源恢复为写；`install -d` 的所有操作数均为写；`cp -tDIR` 与
+`--target-directory=DIR` 正确识别目标；赋值替换在 `printf -v` 与算术展开（可能改变量）后
+继续 fail-closed。原窗口回放仍为 47 → 25，permission 增至 157 例，全量 61 文件 / 1073 测试绿。
+
 ### 已知边界（有意为之，README 已声明）
 
 - 读命令的**裸文件名参数**不判定（`cat notes.txt`）：默认模式下无影响，
   但把 `out-read` 调成 ask/deny 时绝对路径以外的读目标不会被问。这是「读盲区」，不是写盲区。
+- 同类读盲区（2026-12-02 明确）：`curl` 的 URL 从不被当成文件打开（只判 `-o`/`-D`/`-c`）、
+  `host:path` 是远端路径、拷贝的源只算读。写侧不受影响。
 - 启发式，不是沙箱：进程替换走 opaque、相对 Windows 路径拼写（`dir\\file`）落进读盲区
   （绝对盘符/UNC 仍识别；实测目标是 POSIX）、PowerShell 不拆解、子代理会话不继承父会话状态。
 - 项目内的破坏性操作靠固定表兜，不靠沙箱。
@@ -1417,12 +1449,17 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `item` | `uat_item` | 验收项（2–3 句摘要 + 步骤 + 证据记录） |
 | `link` | `uat_item` | 新证据挂到已有项（N:M 的桥） |
 | `check` / `uncheck` | 页面 | 验收决定，即时落盘 |
-| `amend` / `merge` / `drop` | `uat_item` | 修订 / 合并 / 作废 |
+| `amend` / `merge` / `drop` | `uat_item` | 修订 / 合并 / 作废（`drop` 可只读记录 id 而不建项） |
 
 派生（`deriveState`，纯函数）：
-- `pending` = 磁盘上未被任何存活项引用的记录。**目录是兜底索引**，手写的记录也算待验收；
+- `pending` = 磁盘上未被任何存活项引用、且未被退休的记录。**目录是兜底索引**，手写的记录也算待验收；
   `record_change` 只是补上行为句与测试提示，不是闸门。
-- `reopened` = 项内最新证据时间 > 最后一次 `check`。「已验收」= 按当前证据集验过。
+- `hasBehavior` 把 pending 分成两段：有 `candidate.behavior` 的新记录（默认聚类对象）与
+  只有文件的旧记录（`/ask-uat legacy` 才纳入）；`counts` 给 `pendingNew` / `pendingLegacy` / `retired` 三个数。
+- `reopened` = 项内**最新证据记录自身的时间**（分钟对齐）不早于最后一次 `check` 所在分钟。
+  `evidenceUpdatedAt` 只记录「最后一次挂证据」，不参与判定——否则补挂历史证据会误重开。
+- 退休两条通道：`drop` 事件的 `reports`（不建项）与 `candidate.hint` 以 `none:` 开头的派生过滤（不写账本）。
+  两者都不回队列，但都在 `state.retired` 里可见。
 - `merge` 把源项的记录并入目标并隐藏源；`drop` 只标记，事件不删。
 
 ### 决策（崔总 2026-11-12 定）
@@ -1437,6 +1474,17 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
    读取端宽容（旧文件名 / 秒级首行照读），审计对 14 天内不合规记录报 `W-REC-01`。
 8. **每轮上限**：默认 40 条候选 / 12 个新项（`MAX_*_PER_RUN`），超出的留在 pending；
    页面顶部常显「还有 N 条未归类」。
+
+### 决策（崔总 2026-12-02 定，覆盖前三条旧口径）
+
+1. **`_` 前缀与 `README.md` 不是记录**：`listRecords` 跳过它们（约定前缀是 `__`，单下划线一并跳过以兼容旧草稿）。
+2. **`none:` 在派生层过滤**，不写账本、随时可逆；只有 `record_change` 写过 candidate 的记录才有这个信息。
+3. **队列分两段**：无 behaviour 的旧记录默认不聚类（聚类它们要逐个读文件），`/ask-uat legacy` 显式纳入一轮；
+   页面 banner 分两行显示，避免「再跑一遍就清空」的误解。
+4. **按记录退休**：`uat_item op="drop"` 接受 `reports`，不必先建项再收回。
+5. **重开按证据时间**：`reopened` 只看记录自身 epochMs（分钟对齐）与 `checkedAt` 的关系，`link` 不再一律重开。
+6. **账本存储先进 JSONL**：数据量上来（单仓上千记录 / 上万事件，或需要聚合查询）再迁 SQLite，
+   见 `.agents/memory/FUTURE.md` F7。
 
 ### 落位
 
@@ -1455,10 +1503,12 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证
 
-- `pnpm test` 61 文件 / 1049 测试全绿；`pnpm typecheck`、`pnpm ui:typecheck` 绿。
+- 本轮 UAT 测试 4 文件 / 60 测试全绿；评审时全量 `pnpm test`、`pnpm typecheck`、`pnpm ui:typecheck`、`pnpm ui:build` 均绿。
 - 真实 pi 1.7.0 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`、无 Extension 警告。
-- 覆盖：记录解析/命名/同分钟防覆盖、账本坏行与重复 id、自愈换行、N:M、link 重开、
-  merge/drop/amend、命令开页与聚类派发、页面勾选往返、未知项 404。
+- 覆盖：记录解析/命名/同分钟防覆盖、目录过滤（README / `_` 前缀）、`none:` 过滤与 `retired` 计数、
+  pending 分段、`drop` 按记录退休、`/ask-uat legacy` 工作单（含「先读文件」）、账本坏行与重复 id、自愈换行、
+  N:M、minutes 对齐的重开判定（同分钟重开 / 补挂旧记录不重开 / 新记录重开）、merge/drop/amend、
+  命令开页与聚类派发、页面勾选往返、未知项 404。
 
 ### 已知边界
 
@@ -1466,6 +1516,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 - 关页面不关服（`/ask-uat off` 或 2h 空闲才关）；`/reload` 后需重开。
 - `record_change` 只在框架完备的项目激活（`state.toml` + `AGENTS.md` + 记忆合同 + `.agents/implementations/`）；缺失时 `/ask-uat` 直接拒绝并列出缺失项。
 - 聚类质量由实施侧行为句决定；`hint` 允许写 `none: <理由>`，让「这次不用测」也是明确记录。
+- 无 behaviour 的旧记录默认不聚类：它们留在 pending 段（页面显示 unlabeled），要清就得跑
+  `/ask-uat legacy`，或用 `uat_item drop reports` 按记录退休。
 
 ## Feature: whats-new（升级后首次启动的版本变更提示，2026-11-12 实现）
 

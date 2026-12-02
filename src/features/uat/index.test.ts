@@ -123,6 +123,17 @@ function harness(): Harness {
 	};
 }
 
+async function recordChange(h: Harness, title: string, behavior: string): Promise<string> {
+	const result = await h.tools.get(RECORD_CHANGE_TOOL)!.execute(
+		"t",
+		{ title, body: "body", behavior },
+		undefined,
+		undefined,
+		h.ctx,
+	);
+	return (result.details as { id: string }).id;
+}
+
 /** POST JSON the way the page does. */
 async function post(url: string, path: string, body: unknown): Promise<{ status: number; body: any }> {
 	const parsed = new URL(url);
@@ -202,8 +213,8 @@ describe("ask-uat command", () => {
 	});
 
 	it("opens the page and dispatches clustering only when records are pending", async () => {
-		createRecord(root, { title: "alpha change", body: "body", now: new Date(2026, 10, 12, 9, 0) });
 		const h = harness();
+		await recordChange(h, "alpha change", "The operator sees alpha.");
 		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
 
 		expect(h.openBrowser).toHaveBeenCalledTimes(1);
@@ -222,7 +233,7 @@ describe("ask-uat command", () => {
 		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
 		expect(h.openBrowser).toHaveBeenCalledTimes(1);
 		expect(h.sendUserMessage).not.toHaveBeenCalled();
-		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("0 pending"), "info");
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("0 new"), "info");
 		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
 		h.shutdown();
 	});
@@ -240,9 +251,35 @@ describe("ask-uat command", () => {
 		const h = harness();
 		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
 		expect(h.sendUserMessage).not.toHaveBeenCalled();
-		createRecord(root, { title: "later change", body: "body", now: new Date(2026, 10, 13, 20, 0) });
+		await recordChange(h, "later change", "The operator sees the later thing.");
 		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
 		expect(h.sendUserMessage).toHaveBeenCalledWith(expect.stringContaining("later change"));
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		h.shutdown();
+	});
+
+	it("leaves records without a behaviour line out of a default run and points at legacy", async () => {
+		const h = harness();
+		await recordChange(h, "new change", "The operator sees the new thing.");
+		createRecord(root, { title: "old file", body: "body", now: new Date(2026, 10, 1, 9, 0) });
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		const kickoff = h.sendUserMessage.mock.calls[0][0] as string;
+		expect(kickoff).toContain("new change");
+		expect(kickoff).not.toContain("old file");
+		expect(kickoff).toContain("/ask-uat legacy");
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		h.shutdown();
+	});
+
+	it("/ask-uat legacy puts records without a behaviour line into the work order", async () => {
+		const h = harness();
+		createRecord(root, { title: "old file", body: "body", now: new Date(2026, 10, 1, 9, 0) });
+		await h.commands.get(UAT_COMMAND)!.handler("legacy", h.ctx);
+		expect(h.sendUserMessage).toHaveBeenCalledTimes(1);
+		const kickoff = h.sendUserMessage.mock.calls[0][0] as string;
+		expect(kickoff).toContain("old file");
+		expect(kickoff).toContain("read the record");
+		expect(kickoff).toContain("Open each file before you cluster it");
 		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
 		h.shutdown();
 	});
@@ -334,6 +371,62 @@ describe("record_change", () => {
 		);
 		expect(result.isError).toBe(true);
 		expect(result.content[0].text).toContain("/ask-init");
+		h.shutdown();
+	});
+});
+
+describe("uat_item drop", () => {
+	it("retires records by id without creating an item", async () => {
+		const first = createRecord(root, { title: "docs only", body: "body", now: new Date(2026, 10, 12, 9, 0) });
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		const result = await h.tools.get(UAT_ITEM_TOOL)!.execute(
+			"t",
+			{ op: "drop", reports: [first.entry.id], reason: "documentation only" },
+			undefined,
+			undefined,
+			h.ctx,
+		);
+		expect(result.isError).toBeFalsy();
+		expect(result.content[0].text).toContain("Retired 1 record");
+		const state = uatSummary(root);
+		expect(state.items).toEqual([]);
+		expect(state.pending).toEqual([]);
+		expect(state.counts.retired).toBe(1);
+		expect(state.retired[0]).toMatchObject({ id: first.entry.id, reason: "dropped" });
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		h.shutdown();
+	});
+
+	it("rejects a drop that names nothing", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		const result = await h.tools.get(UAT_ITEM_TOOL)!.execute(
+			"t",
+			{ op: "drop" },
+			undefined,
+			undefined,
+			h.ctx,
+		);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain("needs `item` or `reports`");
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		h.shutdown();
+	});
+
+	it("rejects a drop naming an unknown record", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		const result = await h.tools.get(UAT_ITEM_TOOL)!.execute(
+			"t",
+			{ op: "drop", reports: ["2099-01-01_0000_ghost"] },
+			undefined,
+			undefined,
+			h.ctx,
+		);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain("Unknown change record");
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
 		h.shutdown();
 	});
 });

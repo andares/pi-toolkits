@@ -140,9 +140,11 @@ Repeating the argument form with the modes already in force is a **no-op**: no s
 
 - **bash** is decomposed into simple commands — `&&`, `||`, `;`, pipes, `$(…)`, backticks, `bash -c`, `eval`, the common indirection wrappers (`sudo`, `env`, `xargs`, `find -exec`, …), heredocs — and judged per command. `cd` folds into the commands after it; the strictest result wins, so `cd /tmp && rm x` cannot ride on the first segment.
 - **path-bearing tools** (`read` / `write` / `edit` / `grep` / `find` / `ls`) are judged by their own path; every other tool is judged by the working directory.
-- **unresolvable input** — a non-literal `cd` or `git -C`, an unknown shell variable in a path, an unterminated heredoc or substitution — is asked about regardless of mode (fail closed), never guessed.
-- **literal for-loops** — `for f in a b; do grep x "$f"; done` is expanded with the literal words, because that is what bash does. Ordinary assignments are not persisted across commands without control-flow analysis; an unresolved loop, a value from `$(…)`, or a reassigned/mutated loop variable stays fail-closed. Newlines separate commands (`ls⏎rm x` is two commands, not one), and a backslash-newline is a line continuation.
-- **patterns are not paths** — the first positional operand of `grep`/`rg`/`ag` is the pattern (`grep -n '</div>\s*$' file` asks nothing), and `$` at the end of a quoted string is literal, not a variable.
+- **unresolvable input** — a non-literal `cd` or `git -C`, an unknown shell variable in a path, an unterminated heredoc or substitution — is asked about regardless of mode (fail closed), never guessed. Two shapes are *not* paths: a `curl` operand is a URL (`curl "$API/list"` asks nothing) and `host:path` on `scp`/`sftp`/`rsync` is a path on the other machine. A file flag is still a target, and an unresolved one is fail-closed (`curl -o "$X"`, `sort -o "$X"`).
+- **literal assignments and for-loops** — `PI=/opt/pi; grep x "$PI/docs"` and `for f in a b; do grep x "$f"; done` are expanded with the literal values, because that is what bash does. An assignment is only substituted inside a plain sequential command: one behind `&&`/`||`, inside a pipeline, a subshell, a loop body, an `if`/`case` block, or a command that calls `read`/`eval`/`source`/`export`/`unset`/… keeps every `$VAR` fail-closed, as does a non-literal value (`$(…)`, globs with whitespace). Newlines separate commands (`ls⏎rm x` is two commands, not one), and a backslash-newline is a line continuation.
+- **shell structure is not a command** — `if`/`then`/`fi`, `while`, `!`, `[[ ]]` and the grouping braces `{` `}` are stripped at segment edges, so a read-only `if [ -d "$d/x" ]; then echo "$d"; fi` inside a loop no longer parses as a write named `if`.
+- **patterns and flags are not paths** — the first positional operand of `grep`/`rg`/`ag` is the pattern (`grep -n '</div>\s*$' file` asks nothing), `$` at the end of a quoted string is literal, and `-o` means "output file" only for the commands that define it that way: `find … -o -name x` and `grep -o PATTERN` are reads, `sort -o out.txt` and `docker compose config --output f` are writes.
+- **globs and copies** — a glob resolves to its literal prefix (`/tmp/snap*.txt` → `/tmp/snap`), not to the containing directory, so an ordinary `rm -f /tmp/snap*.txt` is not "deleting a temp root" while `rm -rf /tmp/*` still is. A copy reads its sources and writes one destination (`cp`/`ln`/`install`/`rsync`/`scp`, `-t DIR` included); `mv` stays a write on both ends because it removes the source, as do `rsync --remove-source-files` and every operand of `install -d`.
 - **`git -C <dir>`** is resolved like a local `cd`: relative path arguments (and the repository) are judged against `<dir>`, not the working directory.
 - **device sinks and data arguments** — `/dev/null`, `/dev/stdout` and `/dev/stderr` are never boundary targets, whether written as a redirect (`cmd > /dev/null`) or an operand (`curl -o /dev/null`); the arguments of `echo` / `printf` are data, not paths, as are declared data flags such as `curl -w` / `-H` / `-d`. Unresolved input and output redirects both stay fail-closed.
 - **container inspection** — `docker`/`podman` subcommands that only inspect (`ps`, `logs`, `inspect`, `images`, `compose ps/logs/config`, …) are reads; `exec`, `run`, `rm`, `build` and everything unlisted stay writes.
@@ -191,7 +193,7 @@ See the repository's `pnpm approval-report` for a read-only summary (answer mix,
 run = ["/ask-perm allow allow allow ask"]
 ```
 
-> **Implementation notes**: a new session resets the state on `session_start` (a repeated emission for the same session keeps it); the footer shows `perm i:A/A o:A/ask` while on (`A` allow, `a` ask, `D` deny). Subagent sessions start with their own state and do not inherit the parent's mode — when child sessions must be gated too, enable it through the project's autostart file. The approval log is appended by the gate bus (asks/blocks/session summaries) and by the permission gate (mode changes and session-grant allows); the writer is lazy, keeps no state across processes, and never participates in a decision. POSIX hosts (Linux / macOS / WSL) are the tested target; native Windows Git-Bash path spellings are approximated, not verified. bash decomposition uses `shell-quote`; unknown variables expand to a sentinel that makes the unit ask instead of silently becoming an empty path. Added directories are read from pi-add-dir's session entry (`add-dir:state`). Heuristic, not a sandbox: project-internal destructive commands are covered by the fixed table, not by a sandbox. One known blind spot: a *read* command's bare filename operand (`cat notes.txt`) is not collected as a target, so with `out read = ask` only absolute-path-shaped read operands are questioned — reads never write, so the four modes' write side is unaffected.
+> **Implementation notes**: a new session resets the state on `session_start` (a repeated emission for the same session keeps it); the footer shows `perm i:A/A o:A/ask` while on (`A` allow, `a` ask, `D` deny). Subagent sessions start with their own state and do not inherit the parent's mode — when child sessions must be gated too, enable it through the project's autostart file. The approval log is appended by the gate bus (asks/blocks/session summaries) and by the permission gate (mode changes and session-grant allows); the writer is lazy, keeps no state across processes, and never participates in a decision. POSIX hosts (Linux / macOS / WSL) are the tested target; native Windows Git-Bash path spellings are approximated, not verified. bash decomposition uses `shell-quote`; unknown variables expand to a sentinel that makes the unit ask instead of silently becoming an empty path. Added directories are read from pi-add-dir's session entry (`add-dir:state`). Heuristic, not a sandbox: project-internal destructive commands are covered by the fixed table, not by a sandbox. Known blind spots, all on the **read** side (reads never write, so the four modes' write side is unaffected): a read command's bare filename operand (`cat notes.txt`) is not a target, so with `out read = ask` only absolute-path-shaped operands are questioned; a `curl` URL is never opened as a file, so only its `-o`/`-D`/`-c` flags are judged; and a remote `host:path` is somebody else's filesystem.
 
 ---
 
@@ -371,27 +373,40 @@ record_change (implementation)  →  /ask-uat (cluster)  →  browser (tick)  �
 
 | Command | What it does |
 | --- | --- |
-| `/ask-uat` | cluster pending change records into acceptance items, then open the page |
+| `/ask-uat` | cluster new change records into acceptance items, then open the page |
+| `/ask-uat legacy` | same, but also cluster records that have no behaviour line (clustering those means reading them) |
 | `/ask-uat open` | reopen the page without a model turn |
 | `/ask-uat off` | stop the page server |
 
-**The page** lists open items newest-first. Each item carries a 2-3 sentence summary and an
-expandable test plan (steps, edge cases, what not to test). Ticking an item appends a `check`
-event immediately — there is no submit, and closing the page cannot lose a decision. Accepted
-items fold into a section you can expand to undo a tick; the evidence records are one click
-away in a drawer.
+**The page** opens with a progress head (`verified / total` plus how many records are still
+unclustered), then lists open items newest-first. Each item carries a 2-3 sentence summary and an
+expandable test plan (steps, edge cases, what not to test) with the evidence records one click
+away in a drawer. Ticking an item appends a `check` event immediately — there is no submit, and
+closing the page cannot lose a decision. Accepted items fold into a section you can expand to
+undo a tick; a side rail shows the current batch, the queue commands, what was accepted last and
+which records were retired.
 
 **The rules that keep it honest**:
 
 - **Append-only ledger, no submit.** `.agents/uat/ledger.jsonl` is an event stream (`candidate`,
   `batch`, `item`, `link`, `check`, `uncheck`, `amend`, `merge`, `drop`), committed to git,
   deduplicated by event id, and safe for two processes appending at once (no lock, no merge).
-- **New evidence reopens an item.** If a change record lands after the tick, the item shows
-  `reopened`: "accepted" means "accepted against the current evidence set".
-- **The ledger belongs to the main checkout.** A session running in a linked git worktree writes
-  its records and events to the main checkout, so acceptance history never splits.
+- **Newer evidence reopens an item.** An item counts as accepted only against the evidence it was
+  ticked with: attaching a record whose own timestamp is newer than the tick shows it as
+  `reopened`. Attaching an older record (backfilling history) leaves it accepted.
+- **Retiring is a first-class exit.** `uat_item op="drop"` takes an item id, a list of record ids,
+  or both — the record-only form retires records without inventing an item for them. Records whose
+  `record_change` hint starts with `none:` never enter the queue at all (the filter is derived, the
+  ledger is not written). Both appear under "retired" on the page, so a shrinking queue never looks
+  like lost work.
+- **The queue has two lanes.** Records written by `record_change` carry a behaviour sentence and a
+  normal `/ask-uat` run clusters them. Records that exist only as files (no behaviour line) stay
+  pending but out of the run, because clustering them means reading every file — `/ask-uat legacy`
+  includes them explicitly. One run clusters at most 12 items from 40 records either way.
 - **The directory is the fallback index.** A change record written by hand still shows up as
   pending; `record_change` adds the behaviour sentence and the test hint, but it is not a gate.
+- **The ledger belongs to the main checkout.** A session running in a linked git worktree writes
+  its records and events to the main checkout, so acceptance history never splits.
 - **Nothing else.** No editing, no ordering, no comments, no assignment. If clustering is wrong,
   ask the agent in chat — it has `uat_item` (link / amend / merge / drop) while the page is open.
 

@@ -140,9 +140,11 @@ ask 是独立的（不需要 `/ask-init`）。规格评审或 UAT 页面开着�
 
 - **bash** 先拆成简单命令 —— `&&`、`||`、`;`、管道、`$(…)`、反引号、`bash -c`、`eval`、常见间接包装(`sudo`、`env`、`xargs`、`find -exec`…)、heredoc —— 再逐条判定;`cd` 向前折叠,取最严格的结果,所以 `cd /tmp && rm x` 不会靠第一段蒙混过关
 - **带路径的工具**(`read` / `write` / `edit` / `grep` / `find` / `ls`)按自己的路径判定;其它工具按工作目录判定
-- **无法解析的输入** —— 非字面量 `cd` 或 `git -C`、路径里的未知 shell 变量、未闭合的 heredoc/命令替换 —— 一律询问,不看模式(fail closed),绝不猜测
-- **字面量 for 循环** —— `for f in a b; do grep x "$f"; done` 按字面量展开(这正是 bash 的行为);普通赋值不跨命令持久化(缺少控制流分析时不能安全替换),值来自 `$(…)`、循环列表不可知、循环变量被重赋值/修改时仍按 fail-closed 处理。换行是命令分隔符(`ls⏎rm x` 是两条命令,不是一条),反斜杠+换行是续行
-- **模式不是路径** —— `grep`/`rg`/`ag` 的第一个位置参数是模式(`grep -n '</div>\s*$' file` 不会询问);引号内的结尾 `$` 是字面字符,不是变量
+- **无法解析的输入** —— 非字面量 `cd` 或 `git -C`、路径里的未知 shell 变量、未闭合的 heredoc/命令替换 —— 一律询问,不看模式(fail closed),绝不猜测。有两种形状**不是**路径:`curl` 的操作数是 URL(`curl "$API/list"` 不询问),`scp`/`sftp`/`rsync` 的 `host:path` 是对方机器上的路径。文件 flag 仍是目标,且解析不了时 fail closed(`curl -o "$X"`、`sort -o "$X"`)
+- **字面量赋值与 for 循环** —— `PI=/opt/pi; grep x "$PI/docs"` 与 `for f in a b; do grep x "$f"; done` 都按字面量展开(这正是 bash 的行为)。赋值只在**纯顺序命令**里被替换:`&&`/`||` 之后、管道或子 shell 里、循环体内、`if`/`case` 块里、以及调用 `read`/`eval`/`source`/`export`/`unset`… 的命令,所有 `$VAR` 仍按 fail-closed 处理;值非字面量(`$(…)`、含空白的通配)同样不替换。换行是命令分隔符(`ls⏎rm x` 是两条命令,不是一条),反斜杠+换行是续行
+- **shell 结构不是命令** —— `if`/`then`/`fi`、`while`、`!`、`[[ ]]` 与分组花括号 `{` `}` 在段首段尾被剥掉,循环里 `if [ -d "$d/x" ]; then echo "$d"; fi` 不会再被当成一条叫 `if` 的写命令
+- **模式与 flag 不是路径** —— `grep`/`rg`/`ag` 的第一个位置参数是模式(`grep -n '</div>\s*$' file` 不会询问),引号内的结尾 `$` 是字面字符;`-o` 只在定义如此的命令里是输出文件:`find … -o -name x`、`grep -o PATTERN` 是读,`sort -o out.txt`、`docker compose config --output f` 是写
+- **通配与拷贝** —— 通配解析到字面前缀(`/tmp/snap*.txt` → `/tmp/snap`)而不是所在目录,所以 `rm -f /tmp/snap*.txt` 不算「删除临时根」,而 `rm -rf /tmp/*` 仍然算。拷贝读源、只写一个目标(`cp`/`ln`/`install`/`rsync`/`scp`,含 `-t DIR`);`mv` 两端都算写,因为它会删掉源;`rsync --remove-source-files` 的源与 `install -d` 的每个操作数同样算写
 - **`git -C <dir>`** 按局部 `cd` 处理:相对路径参数(和仓库本身)按 `<dir>` 判定,而不是工作目录
 - **设备 sink 与数据参数** —— `/dev/null`、`/dev/stdout`、`/dev/stderr` 无论是重定向(`cmd > /dev/null`)还是普通操作数(`curl -o /dev/null`),都不算边界目标;`echo` / `printf` 的参数是数据,`curl -w` / `-H` / `-d` 这类已声明的 data flag 同理。未解析的输入与输出重定向都保持 fail closed
 - **容器只读子命令** —— `docker`/`podman` 的只读子命令(`ps`、`logs`、`inspect`、`images`、`compose ps/logs/config` 等)算读;`exec`、`run`、`rm`、`build` 以及未列出的子命令算写
@@ -191,7 +193,7 @@ jq -r 'select(.event=="ask") | .units[] | select(.opaque) | [.command,.note] | @
 run = ["/ask-perm allow allow allow ask"]
 ```
 
-> **实现说明**:新会话在 `session_start` 重置状态(同一会话的重复 emission 保持状态);开启时 footer 显示 `perm i:A/A o:A/ask`(`A` allow、`a` ask、`D` deny)。子代理会话有自己的状态、不继承父会话的模式;需要子会话也受控时,通过项目 autostart 再开启一次。审批日志由闸门总线(弹窗/拦截/会话摘要)与 permission 闸门(模式切换、会话授权放行)追加;写入器懒初始化、不跨进程保存状态,也从不参与判定。实测目标是 POSIX 宿主(Linux/macOS/WSL);原生 Windows Git-Bash 的路径拼写只做了近似,未验证。bash 拆解使用 `shell-quote`;未知变量会展开成哨兵而不是空字符串,使该命令转为询问而不是被悄悄当成空路径。add-dir 目录从 pi-add-dir 的会话条目 `add-dir:state` 读取。启发式,不是沙箱:项目内的破坏性操作由固定表兜底,而不是靠沙箱。已知盲区一处:**读命令的裸文件名参数**(`cat notes.txt`)不被收集为目标,所以把 `out read` 调成 `ask` 时只有绝对路径形状的读目标会被问——读本身不会写,四格模式的写侧不受影响。
+> **实现说明**:新会话在 `session_start` 重置状态(同一会话的重复 emission 保持状态);开启时 footer 显示 `perm i:A/A o:A/ask`(`A` allow、`a` ask、`D` deny)。子代理会话有自己的状态、不继承父会话的模式;需要子会话也受控时,通过项目 autostart 再开启一次。审批日志由闸门总线(弹窗/拦截/会话摘要)与 permission 闸门(模式切换、会话授权放行)追加;写入器懒初始化、不跨进程保存状态,也从不参与判定。实测目标是 POSIX 宿主(Linux/macOS/WSL);原生 Windows Git-Bash 的路径拼写只做了近似,未验证。bash 拆解使用 `shell-quote`;未知变量会展开成哨兵而不是空字符串,使该命令转为询问而不是被悄悄当成空路径。add-dir 目录从 pi-add-dir 的会话条目 `add-dir:state` 读取。启发式,不是沙箱:项目内的破坏性操作由固定表兜底,而不是靠沙箱。已知盲区都在**读**侧(读不会写,四格模式的写侧不受影响):读命令的裸文件名参数(`cat notes.txt`)不被收集为目标,所以把 `out read` 调成 `ask` 时只有绝对路径形状的目标会被问;`curl` 的 URL 从不被当作本地文件打开,只判它的 `-o`/`-D`/`-c`;远端 `host:path` 是别人的文件系统。
 
 ---
 
@@ -368,20 +370,28 @@ record_change（实施）→ /ask-uat（聚类）→ 浏览器（勾选）→ �
 
 | 命令 | 做什么 |
 | --- | --- |
-| `/ask-uat` | 把待归类的实施记录聚成验收项，然后打开页面 |
+| `/ask-uat` | 把有新行为句的待归类记录聚成验收项，然后打开页面 |
+| `/ask-uat legacy` | 同上，并把没有行为句的旧记录也纳入一轮（聚类它们意味着逐个读文件） |
 | `/ask-uat open` | 只重开页面，不走模型回合 |
 | `/ask-uat off` | 关掉页面服务 |
 
-**页面**按时间倒序列出未验收项：每条 2–3 句摘要，可展开测试方案（步骤、边界、
-「这次不用测什么」）。勾选即写一条 `check` 事件——**没有提交**，关页不会丢决定。
-已验收项折叠在底部，展开可反选；证据记录点一下就能看原文。
+**页面**顶部是验收进度（已验收 / 总数，以及还有多少记录未归类），下面按时间倒序列出未验收项：
+每条 2–3 句摘要，可展开测试方案（步骤、边界、「这次不用测什么」），证据记录点一下就在底部抽屉里看原文。
+勾选即写一条 `check` 事件——**没有提交**，关页不会丢决定。已验收项折叠在底部，展开可反选；
+右侧栏显示本批次、队列命令、最近验收与已退休记录。
 
 **它靠这几条站得住**：
 
 - **只追加的台账，没有提交。** `.agents/uat/ledger.jsonl` 是事件流（`candidate`、`batch`、`item`、
   `link`、`check`、`uncheck`、`amend`、`merge`、`drop`），进 git，按事件 id 去重，两个进程同时追加也不丢事件。
-- **新证据会重开验收项。** 勾选之后又有新记录落到同一项，页面标 `reopened`：
-  「已验收」的含义是「按当前证据集验过」。
+- **更新的证据会重开验收项。** 「已验收」只对勾选当时的证据成立：挂上一条时间比勾选更新的记录，
+  页面标 `reopened`；补挂更早的历史记录不会重开。
+- **退休是一条正经出口。** `uat_item op="drop"` 可以给验收项 id、记录 id 列表，或两者都给——
+  只给记录时直接退休，不必先建一个项。`record_change` 的 hint 以 `none:` 开头的记录根本不进队列
+  （过滤在派生层，不写台账）。两者都会在页面的「已退休」里列出来，队列变短不等于记录丢了。
+- **队列分两条车道。** `record_change` 写的记录带行为句，普通 `/ask-uat` 就能聚类；只有文件、
+  没有行为句的旧记录留在 pending 但不进这一轮，因为聚类它们要逐个读文件——
+  `/ask-uat legacy` 才显式纳入。两种情况下一轮都最多 12 个项、40 条记录。
 - **台账只属于主仓。** 在 git worktree 里跑的会话，实施记录与事件都写主仓，验收历史不会被分裂。
 - **目录本身就是兜底索引。** 手写的实施记录同样会出现在待验收列表；`record_change` 只是补上
   行为句与测试提示，不是闸门。

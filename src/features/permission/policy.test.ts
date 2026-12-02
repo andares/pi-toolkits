@@ -58,6 +58,17 @@ describe("four-mode policy", () => {
 		expect(decision.reason).toContain("outside-project write");
 	});
 
+	it("treats an rsync source as a write when rsync removes it", () => {
+		const ctx = makeContext(project());
+		expect(decide("rsync /outside/a /tmp/pi-perm-rsync", ctx).action).toBe("allow");
+		const decision = decide(
+			"rsync --remove-source-files /outside/a /tmp/pi-perm-rsync",
+			ctx,
+		);
+		expect(decision.action).toBe("ask");
+		expect(decision.target).toMatchObject({ path: "/outside/a", effect: "write" });
+	});
+
 	it("honours ask for in-project writes", () => {
 		const cwd = project();
 		const ctx = makeContext(cwd, { ...DEFAULT_MODES, inWrite: "ask" });

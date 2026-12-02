@@ -156,7 +156,9 @@ describe("read/write classification", () => {
 describe("paths", () => {
 	it("treats rm/mv/cp operands as targets even when bare", () => {
 		expect(summary("rm notes.txt")[0]?.targets).toEqual(["write:/proj/notes.txt"]);
-		expect(summary("cp a b")[0]?.targets).toEqual(["write:/proj/a", "write:/proj/b"]);
+		// A copy reads its source and writes its destination; `mv` removes both.
+		expect(summary("cp a b")[0]?.targets).toEqual(["read:/proj/a", "write:/proj/b"]);
+		expect(summary("mv a b")[0]?.targets).toEqual(["write:/proj/a", "write:/proj/b"]);
 	});
 
 	it("resolves git -C against the -C directory, not the base", () => {
@@ -266,14 +268,28 @@ describe("approval-log regressions", () => {
 		expect(parseCommandUnits("f=2026-10-29.jsonl", CWD)).toEqual([]);
 	});
 
-	it("leaves ordinary assignments unresolved without control-flow analysis", () => {
-		const units = summary('f=notes.md; grep -n x "src/$f"');
+	it("resolves a literal assignment for the commands that follow it", () => {
+		const units = summary('PI=/opt/pi; grep -n x "$PI/docs/a.md"');
 		expect(units).toHaveLength(1);
-		expect(units[0]).toMatchObject({ command: "grep", effect: "write", opaque: true });
-		expect(units[0]?.targets).toEqual([]);
+		expect(units[0]).toMatchObject({ command: "grep", effect: "read", opaque: false });
+		expect(units[0]?.targets).toEqual(["read:/opt/pi/docs/a.md"]);
 	});
 
-	it("does not substitute a non-literal assignment", () => {
+	it("keeps a conditional assignment unresolved", () => {
+		// `&&` may skip the assignment, and the substitution would then answer for
+		// a path the command never touches.
+		for (const command of [
+			'false && d=/safe; rm -rf "$d/x"',
+			'if [ -d x ]; then d=/safe; fi; rm -rf "$d/x"',
+			'd=/safe; d=$(mktemp); rm -rf "$d/x"',
+			'f() { d=/safe; }; d=/etc; f; rm -rf "$d/x"',
+		]) {
+			const rm = summary(command).filter((unit) => unit.command === "rm");
+			expect(rm[0]?.opaque).toBe(true);
+		}
+	});
+
+	it("keeps a non-literal assignment unresolved", () => {
 		const units = summary('f=$(date); sed -n 1p "d/$f"');
 		expect(units.find((unit) => unit.command === "sed")?.opaque).toBe(true);
 	});
@@ -366,6 +382,16 @@ describe("approval-log regressions", () => {
 		expect(unit).toMatchObject({ command: "rm", opaque: true });
 	});
 
+	it("does not reuse an assignment after printf or arithmetic can change it", () => {
+		for (const command of [
+			'D=/tmp; printf -v D /etc; rm "$D/x"',
+			'D=/tmp; echo $((D=2)); rm "$D/x"',
+		]) {
+			const unit = summary(command).find((entry) => entry.command === "rm");
+			expect(unit).toMatchObject({ command: "rm", opaque: true });
+		}
+	});
+
 	it("keeps container output options as writes", () => {
 		const unit = first("docker compose config --output /tmp/compose.yml");
 		expect(unit.effect).toBe("write");
@@ -374,5 +400,141 @@ describe("approval-log regressions", () => {
 			effect: "write",
 			source: "operand",
 		});
+	});
+});
+
+/**
+ * Regressions from the 2026-11-13 → 2026-12-02 approval log (46 asks, 12 of
+ * them `unresolved path argument`). Replaying every logged command against the
+ * parser took the still-asking count from 44 to 25; the cases below are the
+ * false-positive classes that log exposed. The 25 that still ask are counted
+ * in the record: SQL heredocs, shell-function calls, `node -e` / `python3 -c`,
+ * `docker exec` outside the project, broken quoting, process substitution.
+ */
+describe("approval-log regressions (2026-11 → 12)", () => {
+	it("treats an unresolved curl operand as an unknown URL, not a path", () => {
+		for (const command of [
+			`curl -s --max-time 20 "\${H[@]}" http://zzd.local:26080/adminapi/project/list?page=1`,
+			'API=http://zzd.local:26080/adminapi; curl -s "$API/project/list"',
+		]) {
+			const unit = first(command);
+			expect(unit).toMatchObject({ command: "curl", effect: "read", opaque: false });
+			expect(unit.targets).toEqual([]);
+		}
+	});
+
+	it("fails closed on an unresolved curl output flag", () => {
+		// The old behaviour dropped the target silently, so the write was judged
+		// against the working directory instead of wherever `$X` points.
+		for (const command of [
+			'curl -s -o "$X" http://example.com/x',
+			'curl -s -o"$X/out" http://example.com/x',
+			'curl -s --output="$X/out" http://example.com/x',
+			'curl -s --output-dir "$X" -O http://example.com/x',
+			'curl -s --output-dir="$X/out" -O http://example.com/x',
+			'curl -s -D "$X" http://example.com/x',
+			'curl --trace="$X/trace" http://example.com/x',
+		]) {
+			expect(first(command)).toMatchObject({
+				command: "curl",
+				opaque: true,
+				note: "unresolved output target",
+			});
+		}
+		expect(summary("curl -s -o /tmp/a.json http://example.com/x")[0]?.targets).toEqual([
+			"write:/tmp/a.json",
+		]);
+		expect(summary("curl --output=/tmp/b.json http://example.com/x")[0]?.targets).toEqual([
+			"write:/tmp/b.json",
+		]);
+		expect(summary("curl --stderr /tmp/curl.err http://example.com/x")[0]?.targets).toEqual([
+			"write:/tmp/curl.err",
+		]);
+		expect(summary("curl --output-dir - -O http://example.com/x")[0]?.targets).toEqual([
+			"write:/proj/-",
+		]);
+	});
+
+	it("does not mistake curl's local file options for URL operands", () => {
+		for (const command of [
+			'curl --upload-file "$X/file" http://example.com/x',
+			'curl --cacert "$X/ca.pem" http://example.com/x',
+			'curl --config="$X/curlrc"',
+		]) {
+			expect(first(command)).toMatchObject({
+				command: "curl",
+				opaque: true,
+				note: "unresolved path argument",
+			});
+		}
+		expect(first("curl --cacert /tmp/ca.pem http://example.com/x").targets).toEqual([
+			{ path: "/tmp/ca.pem", effect: "read", source: "operand" },
+		]);
+	});
+
+	it("keeps `-o` a flag for the commands that define it that way", () => {
+		// Both used to become a write to the next word (and its glob directory).
+		const find = first("find . -maxdepth 2 -name '*.ptr' -o -name '*.pen'");
+		expect(find).toMatchObject({ command: "find", effect: "read" });
+		expect(find.targets.map((target) => target.effect)).toEqual(["read"]);
+		const grep = first(String.raw`grep -o "not clustered yet[^\"]*" assets/index.js`);
+		expect(grep).toMatchObject({ command: "grep", effect: "read" });
+		expect(grep.targets.map((target) => `${target.effect}:${target.path}`)).toEqual([
+			"read:/proj/assets/index.js",
+		]);
+	});
+
+	it("treats shell keywords and grouping braces as structure", () => {
+		const loop = summary(
+			'for d in /a /b; do if [ -d "$d/node_modules" ]; then echo "$d"; fi; done',
+		);
+		expect(loop.map((unit) => unit.command).sort()).toEqual(["[", "[", "echo", "echo"]);
+		expect(loop.every((unit) => unit.effect === "read")).toBe(true);
+		const block = summary('[ -n "$r" ] && { echo "== $d =="; echo "$r"; }');
+		expect(block.map((unit) => unit.command)).toEqual(["[", "echo", "echo"]);
+		expect(first("[[ -d /tmp/x ]] && echo ok")).toMatchObject({
+			command: "[[",
+			effect: "read",
+		});
+	});
+
+	it("resolves a glob to its literal prefix, not to the containing directory", () => {
+		// `/tmp/snap*.txt` used to resolve to `/tmp` and hit the destructive
+		// table as a "recursive delete of a temp root".
+		expect(summary("rm -f /tmp/snap*.txt")[0]?.targets).toEqual(["write:/tmp/snap"]);
+		expect(summary("rm -f *.log")[0]?.targets).toEqual(["write:/proj"]);
+	});
+
+	it("collects only the destination of a copy as a write", () => {
+		const ln = summary("ln -sfn /opt/tool/node_modules /tmp/smoke/node_modules");
+		expect(ln[0]?.targets).toEqual([
+			"read:/opt/tool/node_modules",
+			"write:/tmp/smoke/node_modules",
+		]);
+		// The only local operand is the source; the destination is remote.
+		const scp = summary("scp -P 2158 -o BatchMode=yes /tmp/a.php andares@mix.zzdcn.com:/tmp/a.php");
+		expect(scp[0]?.targets).toEqual(["read:/tmp/a.php"]);
+		expect(summary("cp -t /tmp/out a b")[0]?.targets).toEqual([
+			"write:/tmp/out",
+			"read:/proj/a",
+			"read:/proj/b",
+		]);
+		expect(summary("cp --target-directory=/outside /tmp/a")[0]?.targets).toEqual([
+			"write:/outside",
+			"read:/tmp/a",
+		]);
+		expect(summary("cp -t/outside /tmp/a")[0]?.targets).toEqual([
+			"write:/outside",
+			"read:/tmp/a",
+		]);
+		expect(summary("install -d /outside/a /tmp/out")[0]?.targets).toEqual([
+			"write:/outside/a",
+			"write:/tmp/out",
+		]);
+		// rsync can be a move, not just a copy.
+		expect(summary("rsync --remove-source-files /outside/a /tmp/out")[0]?.targets).toEqual([
+			"write:/outside/a",
+			"write:/tmp/out",
+		]);
 	});
 });

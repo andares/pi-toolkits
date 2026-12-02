@@ -1,0 +1,1965 @@
+{
+  "version": "2.22",
+  "fileToken": "8e25deea-571b-4f8e-918f-84531d3f5999",
+  "variables": {},
+  "children": [
+    {
+      "type": "frame",
+      "id": "AotYK",
+      "name": "Acceptance — items",
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 1590,
+      "layout": "none",
+      "gap": 0,
+      "padding": 0,
+      "fill": {
+        "type": "gradient",
+        "gradientType": "linear",
+        "rotation": 180,
+        "colors": [
+          {
+            "color": "$color-mint-paper",
+            "position": 0
+          },
+          {
+            "color": "$color-mint-paper-deep",
+            "position": 1
+          }
+        ]
+      },
+      "clip": true,
+      "children": [
+        {
+          "type": "frame",
+          "id": "bg",
+          "name": "background",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 1590,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "effect": [
+                {
+                  "radius": 130,
+                  "type": "blur"
+                }
+              ],
+              "fill": "#BFE7CD",
+              "height": 660,
+              "id": "glow-leaf",
+              "opacity": 0.5,
+              "type": "ellipse",
+              "width": 660,
+              "x": -200,
+              "y": -220
+            },
+            {
+              "effect": [
+                {
+                  "radius": 130,
+                  "type": "blur"
+                }
+              ],
+              "fill": "#E4F6C6",
+              "height": 580,
+              "id": "glow-lime",
+              "opacity": 0.45,
+              "type": "ellipse",
+              "width": 580,
+              "x": 1050,
+              "y": 200
+            },
+            {
+              "effect": [
+                {
+                  "radius": 130,
+                  "type": "blur"
+                }
+              ],
+              "fill": "#CDEAF0",
+              "height": 540,
+              "id": "glow-sky",
+              "opacity": 0.26,
+              "type": "ellipse",
+              "width": 540,
+              "x": 120,
+              "y": 860
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "header",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 220,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "children": [
+                {
+                  "fill": "#FFFFFF",
+                  "height": 14,
+                  "icon": "check",
+                  "id": "brand-check",
+                  "library": "lucide",
+                  "type": "icon",
+                  "width": 14,
+                  "x": 9,
+                  "y": 9
+                }
+              ],
+              "cornerRadius": 10,
+              "fill": {
+                "colors": [
+                  {
+                    "color": "$color-leaf",
+                    "position": 0
+                  },
+                  {
+                    "color": "#7BC96F",
+                    "position": 1
+                  }
+                ],
+                "gradientType": "linear",
+                "rotation": 135,
+                "type": "gradient"
+              },
+              "height": 32,
+              "id": "brand-mark",
+              "layout": "none",
+              "type": "frame",
+              "width": 32,
+              "x": 140,
+              "y": 52
+            },
+            {
+              "content": "ACCEPTANCE · UAT",
+              "fill": "$color-mint-muted",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fontWeight": "700",
+              "height": 16,
+              "id": "brand-text",
+              "letterSpacing": 1.6,
+              "type": "text",
+              "width": 320,
+              "x": 184,
+              "y": 58
+            },
+            {
+              "content": "Acceptance",
+              "fill": "$color-mint-ink",
+              "fontFamily": "$font-display",
+              "fontSize": 40,
+              "height": 52,
+              "id": "page-title",
+              "lineHeight": 1.1,
+              "type": "text",
+              "width": 720,
+              "x": 140,
+              "y": 80
+            },
+            {
+              "alignItems": "center",
+              "children": [
+                {
+                  "content": "vue-admin",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12,
+                  "height": 16,
+                  "id": "meta-path",
+                  "type": "text",
+                  "width": 80
+                },
+                {
+                  "fill": "#C3D6C9",
+                  "height": 4,
+                  "id": "meta-dot-1",
+                  "type": "ellipse",
+                  "width": 4
+                },
+                {
+                  "content": "8 open",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "height": 16,
+                  "id": "meta-open",
+                  "type": "text",
+                  "width": 52
+                },
+                {
+                  "fill": "#C3D6C9",
+                  "height": 4,
+                  "id": "meta-dot-2",
+                  "type": "ellipse",
+                  "width": 4
+                },
+                {
+                  "content": "4 accepted",
+                  "fill": "$color-leaf-deep",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fontWeight": "700",
+                  "height": 16,
+                  "id": "meta-accepted",
+                  "type": "text",
+                  "width": 82
+                },
+                {
+                  "fill": "#C3D6C9",
+                  "height": 4,
+                  "id": "meta-dot-3",
+                  "type": "ellipse",
+                  "width": 4
+                },
+                {
+                  "content": "70 records waiting",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "height": 16,
+                  "id": "meta-waiting",
+                  "type": "text",
+                  "width": 140
+                }
+              ],
+              "gap": 10,
+              "height": 20,
+              "id": "meta-row",
+              "layout": "horizontal",
+              "type": "frame",
+              "width": 760,
+              "x": 140,
+              "y": 138
+            },
+            {
+              "alignItems": "center",
+              "children": [
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "fill": "$color-mint-muted",
+                      "height": 13,
+                      "icon": "refresh-cw",
+                      "id": "refresh-icon",
+                      "library": "lucide",
+                      "type": "icon",
+                      "width": 13
+                    },
+                    {
+                      "content": "refresh",
+                      "fill": "$color-mint-ink",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 16,
+                      "id": "refresh-label",
+                      "type": "text",
+                      "width": 46
+                    }
+                  ],
+                  "cornerRadius": 10,
+                  "fill": "$color-surface",
+                  "gap": 7,
+                  "height": 36,
+                  "id": "action-refresh",
+                  "justifyContent": "center",
+                  "layout": "horizontal",
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "stroke": "$color-mint-border",
+                  "strokeWidth": 1,
+                  "type": "frame",
+                  "width": 104
+                }
+              ],
+              "gap": 10,
+              "height": 40,
+              "id": "actions",
+              "justifyContent": "end",
+              "layout": "horizontal",
+              "type": "frame",
+              "width": 424,
+              "x": 876,
+              "y": 46
+            },
+            {
+              "fill": "$color-mint-border",
+              "height": 1,
+              "id": "header-rule",
+              "type": "frame",
+              "width": 1160,
+              "x": 140,
+              "y": 204
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "progress-card",
+          "x": 140,
+          "y": 240,
+          "width": 1160,
+          "height": 148,
+          "layout": "horizontal",
+          "gap": 36,
+          "padding": [
+            24,
+            28
+          ],
+          "alignItems": "center",
+          "fill": "$color-surface",
+          "stroke": "$color-mint-border",
+          "strokeWidth": 1,
+          "effect": [
+            {
+              "type": "shadow",
+              "shadowType": "outer",
+              "offset": {
+                "x": 0,
+                "y": 10
+              },
+              "blur": 32,
+              "color": "rgba(22, 58, 38, 0.07)"
+            }
+          ],
+          "cornerRadius": "$radius-16",
+          "children": [
+            {
+              "children": [
+                {
+                  "content": "4",
+                  "fill": "$color-leaf-deep",
+                  "fontFamily": "$font-display",
+                  "fontSize": 40,
+                  "height": 40,
+                  "id": "score-num",
+                  "lineHeight": 1,
+                  "type": "text",
+                  "width": 140
+                },
+                {
+                  "content": "of 12 verified",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "height": 16,
+                  "id": "score-label",
+                  "type": "text",
+                  "width": 140
+                }
+              ],
+              "gap": 2,
+              "id": "score",
+              "layout": "vertical",
+              "type": "frame",
+              "width": 140
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "cornerRadius": "$radius-full",
+                      "fill": "$color-leaf",
+                      "height": 10,
+                      "id": "track-fill",
+                      "type": "frame",
+                      "width": 260
+                    }
+                  ],
+                  "cornerRadius": "$radius-full",
+                  "fill": "$color-mint-paper-deep",
+                  "height": 10,
+                  "id": "track",
+                  "layout": "none",
+                  "type": "frame",
+                  "width": 782
+                },
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "fill": "$color-mint-muted",
+                          "height": 6,
+                          "id": "legend-dot-open",
+                          "type": "ellipse",
+                          "width": 6
+                        },
+                        {
+                          "content": "8 still open",
+                          "fill": "$color-mint-muted",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "height": 16,
+                          "id": "legend-open",
+                          "type": "text",
+                          "width": 74
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "legend-open-grp",
+                      "layout": "horizontal",
+                      "type": "frame"
+                    },
+                    {
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "fill": "$color-leaf",
+                          "height": 6,
+                          "id": "legend-dot-done",
+                          "type": "ellipse",
+                          "width": 6
+                        },
+                        {
+                          "content": "4 accepted",
+                          "fill": "$color-leaf-deep",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "fontWeight": "700",
+                          "height": 16,
+                          "id": "legend-done",
+                          "type": "text",
+                          "width": 74
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "legend-done-grp",
+                      "layout": "horizontal",
+                      "type": "frame"
+                    },
+                    {
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "fill": "$color-warning",
+                          "height": 6,
+                          "id": "legend-dot-wait",
+                          "type": "ellipse",
+                          "width": 6
+                        },
+                        {
+                          "content": "70 not clustered",
+                          "fill": "$color-mint-muted",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "height": 16,
+                          "id": "legend-wait",
+                          "type": "text",
+                          "width": 100
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "legend-wait-grp",
+                      "layout": "horizontal",
+                      "type": "frame"
+                    }
+                  ],
+                  "gap": 20,
+                  "height": 16,
+                  "id": "legend",
+                  "layout": "horizontal",
+                  "type": "frame",
+                  "width": 782
+                }
+              ],
+              "gap": 12,
+              "id": "track-wrap",
+              "layout": "vertical",
+              "type": "frame",
+              "width": "fill_container"
+            },
+            {
+              "children": [
+                {
+                  "content": "SSE",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fontWeight": "700",
+                  "height": 16,
+                  "id": "live-label",
+                  "letterSpacing": 1.2,
+                  "type": "text",
+                  "width": 110
+                },
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "fill": "$color-leaf",
+                      "height": 6,
+                      "id": "live-dot",
+                      "type": "ellipse",
+                      "width": 6
+                    },
+                    {
+                      "content": "live",
+                      "fill": "$color-leaf-deep",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fontWeight": "700",
+                      "height": 16,
+                      "id": "live-text",
+                      "type": "text",
+                      "width": 40
+                    }
+                  ],
+                  "gap": 5,
+                  "height": 16,
+                  "id": "live-grp",
+                  "layout": "horizontal",
+                  "type": "frame",
+                  "width": 110
+                }
+              ],
+              "gap": 4,
+              "id": "live",
+              "layout": "vertical",
+              "type": "frame",
+              "width": 110
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "left-col",
+          "x": 140,
+          "y": 424,
+          "width": 784,
+          "height": 1300,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "alignItems": "center",
+              "children": [
+                {
+                  "cornerRadius": "$radius-full",
+                  "fill": "$color-warning",
+                  "height": 32,
+                  "id": "banner-accent",
+                  "type": "frame",
+                  "width": 3
+                },
+                {
+                  "fill": "$color-warning",
+                  "height": 16,
+                  "icon": "circle-alert",
+                  "id": "banner-icon",
+                  "library": "lucide",
+                  "type": "icon",
+                  "width": 16
+                },
+                {
+                  "content": "70 change records are waiting — run /ask-uat for the next batch.",
+                  "fill": "$color-mint-ink",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 14,
+                  "height": 20,
+                  "id": "banner-text",
+                  "type": "text",
+                  "width": 660
+                }
+              ],
+              "cornerRadius": "$radius-12",
+              "fill": "$color-surface",
+              "gap": 12,
+              "height": 64,
+              "id": "banner-pending",
+              "layout": "horizontal",
+              "padding": [
+                0,
+                18
+              ],
+              "stroke": "$color-warning",
+              "strokeWidth": 1,
+              "type": "frame",
+              "width": 784,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "alignItems": "center",
+              "children": [
+                {
+                  "content": "NEEDS VERIFICATION",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fontWeight": "700",
+                  "height": 16,
+                  "id": "list-head-label",
+                  "letterSpacing": 1.4,
+                  "type": "text",
+                  "width": 200
+                },
+                {
+                  "content": "8 items",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "height": 16,
+                  "id": "list-head-count",
+                  "type": "text",
+                  "width": 60
+                }
+              ],
+              "height": 16,
+              "id": "list-head",
+              "justifyContent": "space_between",
+              "layout": "horizontal",
+              "type": "frame",
+              "width": 784,
+              "x": 0,
+              "y": 78
+            },
+            {
+              "alignItems": "start",
+              "children": [
+                {
+                  "cornerRadius": 8,
+                  "fill": "$color-surface",
+                  "height": 22,
+                  "id": "item1-check",
+                  "stroke": "$color-mint-border",
+                  "strokeWidth": 1.5,
+                  "type": "frame",
+                  "width": 22
+                },
+                {
+                  "children": [
+                    {
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "content": "采购结算：价差、税额与能否结算一张单说清",
+                          "fill": "$color-mint-ink",
+                          "fontFamily": "$font-display",
+                          "fontSize": 20,
+                          "height": 28,
+                          "id": "item1-title",
+                          "type": "text",
+                          "width": 470
+                        },
+                        {
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "children": [
+                                {
+                                  "content": "17 records",
+                                  "fill": "$color-mint-muted",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "height": 16,
+                                  "id": "item1-badge-records-text",
+                                  "type": "text",
+                                  "width": 64
+                                }
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-mint-paper-deep",
+                              "id": "item1-badge-records",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "type": "frame"
+                            },
+                            {
+                              "children": [
+                                {
+                                  "content": "采购",
+                                  "fill": "$color-leaf-deep",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "height": 16,
+                                  "id": "item1-badge-area-text",
+                                  "type": "text",
+                                  "width": 28
+                                }
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-leaf-soft",
+                              "id": "item1-badge-area",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "type": "frame"
+                            },
+                            {
+                              "children": [
+                                {
+                                  "content": "12-02",
+                                  "fill": "$color-mint-muted",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "height": 16,
+                                  "id": "item1-badge-date-text",
+                                  "type": "text",
+                                  "width": 34
+                                }
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-mint-paper-deep",
+                              "id": "item1-badge-date",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "type": "frame"
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "item1-badges",
+                          "layout": "horizontal",
+                          "type": "frame"
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "item1-row",
+                      "justifyContent": "space_between",
+                      "layout": "horizontal",
+                      "type": "frame",
+                      "width": "fill_container"
+                    },
+                    {
+                      "content": "价差、税额与结算状态并列在同一张采购单上，三项校验直接给出能不能结算的结论。",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 14,
+                      "height": 44,
+                      "id": "item1-summary",
+                      "lineHeight": 1.6,
+                      "type": "text",
+                      "width": 660
+                    },
+                    {
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "content": "show test plan",
+                          "fill": "$color-leaf-deep",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "fontWeight": "700",
+                          "height": 16,
+                          "id": "item1-toggle",
+                          "type": "text",
+                          "width": 92
+                        },
+                        {
+                          "content": "· 5 steps",
+                          "fill": "$color-mint-muted",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "height": 16,
+                          "id": "item1-steps",
+                          "type": "text",
+                          "width": 60
+                        }
+                      ],
+                      "gap": 10,
+                      "id": "item1-foot",
+                      "layout": "horizontal",
+                      "type": "frame"
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "item1-body",
+                  "layout": "vertical",
+                  "type": "frame",
+                  "width": "fill_container"
+                }
+              ],
+              "cornerRadius": "$radius-16",
+              "effect": [
+                {
+                  "blur": 32,
+                  "color": "rgba(22, 58, 38, 0.07)",
+                  "offset": {
+                    "x": 0,
+                    "y": 10
+                  },
+                  "shadowType": "outer",
+                  "type": "shadow"
+                }
+              ],
+              "fill": "$color-surface",
+              "gap": 14,
+              "height": 148,
+              "id": "item1",
+              "layout": "horizontal",
+              "padding": [
+                18,
+                22
+              ],
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "type": "frame",
+              "width": 784,
+              "x": 0,
+              "y": 108
+            },
+            {
+              "type": "frame",
+              "id": "item2",
+              "x": 0,
+              "y": 272,
+              "width": 784,
+              "height": 385,
+              "layout": "horizontal",
+              "gap": 14,
+              "padding": [
+                18,
+                22
+              ],
+              "alignItems": "start",
+              "fill": "$color-surface",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "effect": [
+                {
+                  "type": "shadow",
+                  "shadowType": "outer",
+                  "offset": {
+                    "x": 0,
+                    "y": 10
+                  },
+                  "blur": 32,
+                  "color": "rgba(22, 58, 38, 0.07)"
+                }
+              ],
+              "cornerRadius": "$radius-16",
+              "children": [
+                {
+                  "cornerRadius": 8,
+                  "fill": "$color-surface",
+                  "height": 22,
+                  "id": "item2-check",
+                  "stroke": "$color-mint-border",
+                  "strokeWidth": 1.5,
+                  "type": "frame",
+                  "width": 22
+                },
+                {
+                  "children": [
+                    {
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "content": "销售列表：模式切换、先锋投标与迁移采购单",
+                          "fill": "$color-mint-ink",
+                          "fontFamily": "$font-display",
+                          "fontSize": 20,
+                          "height": 28,
+                          "id": "item2-title",
+                          "type": "text",
+                          "width": 440
+                        },
+                        {
+                          "children": [
+                            {
+                              "children": [
+                                {
+                                  "content": "5 records",
+                                  "fill": "$color-mint-muted",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "height": 16,
+                                  "id": "item2-badge-records-text",
+                                  "type": "text",
+                                  "width": 58
+                                }
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-mint-paper-deep",
+                              "id": "item2-badge-records",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "type": "frame"
+                            },
+                            {
+                              "children": [
+                                {
+                                  "content": "销售",
+                                  "fill": "$color-leaf-deep",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "height": 16,
+                                  "id": "item2-badge-area-text",
+                                  "type": "text",
+                                  "width": 28
+                                }
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-leaf-soft",
+                              "id": "item2-badge-area",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "type": "frame"
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "item2-badges",
+                          "layout": "horizontal",
+                          "type": "frame"
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "item2-row",
+                      "justifyContent": "space_between",
+                      "layout": "horizontal",
+                      "type": "frame",
+                      "width": "fill_container"
+                    },
+                    {
+                      "content": "投标入口挪进销售列表的先锋投标模式，迁移后项目自动锁定；审查发现的闸门与刷新问题一并修好。",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 14,
+                      "height": 44,
+                      "id": "item2-summary",
+                      "lineHeight": 1.6,
+                      "type": "text",
+                      "width": 660
+                    },
+                    {
+                      "fill": "$color-mint-border",
+                      "height": 1,
+                      "id": "item2-divider",
+                      "type": "frame",
+                      "width": "fill_container"
+                    },
+                    {
+                      "content": "TEST PLAN",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fontWeight": "700",
+                      "height": 16,
+                      "id": "item2-plan-label",
+                      "letterSpacing": 1.4,
+                      "type": "text",
+                      "width": 200
+                    },
+                    {
+                      "children": [
+                        {
+                          "alignItems": "start",
+                          "children": [
+                            {
+                              "content": "1",
+                              "fill": "$color-leaf-deep",
+                              "fontFamily": "$font-mono",
+                              "fontSize": 12,
+                              "height": 20,
+                              "id": "item2-step1-n",
+                              "type": "text",
+                              "width": 14
+                            },
+                            {
+                              "content": "打开销售列表，切到「先锋投标」模式，确认入口只在投标模式里出现。",
+                              "fill": "$color-mint-ink",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 14,
+                              "height": 22,
+                              "id": "item2-step1-t",
+                              "lineHeight": 1.5,
+                              "type": "text",
+                              "width": 640
+                            }
+                          ],
+                          "gap": 10,
+                          "id": "item2-step1",
+                          "layout": "horizontal",
+                          "type": "frame",
+                          "width": "fill_container"
+                        },
+                        {
+                          "alignItems": "start",
+                          "children": [
+                            {
+                              "content": "2",
+                              "fill": "$color-leaf-deep",
+                              "fontFamily": "$font-mono",
+                              "fontSize": 12,
+                              "height": 20,
+                              "id": "item2-step2-n",
+                              "type": "text",
+                              "width": 14
+                            },
+                            {
+                              "content": "选中一条记录点「迁移采购单」，在弹窗里确认项目与供应商后保存。",
+                              "fill": "$color-mint-ink",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 14,
+                              "height": 22,
+                              "id": "item2-step2-t",
+                              "lineHeight": 1.5,
+                              "type": "text",
+                              "width": 640
+                            }
+                          ],
+                          "gap": 10,
+                          "id": "item2-step2",
+                          "layout": "horizontal",
+                          "type": "frame",
+                          "width": "fill_container"
+                        },
+                        {
+                          "alignItems": "start",
+                          "children": [
+                            {
+                              "content": "3",
+                              "fill": "$color-leaf-deep",
+                              "fontFamily": "$font-mono",
+                              "fontSize": 12,
+                              "height": 20,
+                              "id": "item2-step3-n",
+                              "type": "text",
+                              "width": 14
+                            },
+                            {
+                              "content": "回到列表，确认状态变成已迁移、不再出现在待迁移列表，刷新后仍保持。",
+                              "fill": "$color-mint-ink",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 14,
+                              "height": 22,
+                              "id": "item2-step3-t",
+                              "lineHeight": 1.5,
+                              "type": "text",
+                              "width": 640
+                            }
+                          ],
+                          "gap": 10,
+                          "id": "item2-step3",
+                          "layout": "horizontal",
+                          "type": "frame",
+                          "width": "fill_container"
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "item2-steps",
+                      "layout": "vertical",
+                      "type": "frame",
+                      "width": "fill_container"
+                    },
+                    {
+                      "content": "EDGE CASES",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fontWeight": "700",
+                      "height": 16,
+                      "id": "item2-edge-label",
+                      "letterSpacing": 1.4,
+                      "type": "text",
+                      "width": 200
+                    },
+                    {
+                      "alignItems": "start",
+                      "children": [
+                        {
+                          "fill": "#C3D6C9",
+                          "height": 4,
+                          "id": "item2-edge-dot",
+                          "type": "ellipse",
+                          "width": 4,
+                          "y": 8
+                        },
+                        {
+                          "content": "项目已锁定或供应商为空时，弹窗要给出具体原因，而不是静默失败。",
+                          "fill": "$color-mint-muted",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 14,
+                          "height": 22,
+                          "id": "item2-edge",
+                          "lineHeight": 1.5,
+                          "type": "text",
+                          "width": 640
+                        }
+                      ],
+                      "gap": 10,
+                      "id": "item2-edge-row",
+                      "layout": "horizontal",
+                      "type": "frame",
+                      "width": "fill_container"
+                    },
+                    {
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "content": "EVIDENCE",
+                          "fill": "$color-mint-muted",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "fontWeight": "700",
+                          "height": 16,
+                          "id": "item2-evidence-label",
+                          "letterSpacing": 1.4,
+                          "type": "text",
+                          "width": 120
+                        },
+                        {
+                          "content": "click a record to read it",
+                          "fill": "$color-mint-muted",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "height": 16,
+                          "id": "item2-evidence-hint",
+                          "type": "text",
+                          "width": 160
+                        }
+                      ],
+                      "gap": 10,
+                      "id": "item2-evidence-head",
+                      "layout": "horizontal",
+                      "type": "frame"
+                    },
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "content": "11-28_1042",
+                              "fill": "$color-mint-muted",
+                              "fontFamily": "$font-mono",
+                              "fontSize": 12,
+                              "height": 16,
+                              "id": "chip1-t",
+                              "type": "text",
+                              "width": 76
+                            }
+                          ],
+                          "cornerRadius": "$radius-8",
+                          "fill": "$color-mint-paper-deep",
+                          "id": "chip1",
+                          "layout": "horizontal",
+                          "padding": [
+                            5,
+                            9
+                          ],
+                          "type": "frame"
+                        },
+                        {
+                          "children": [
+                            {
+                              "content": "11-29_1615",
+                              "fill": "$color-mint-muted",
+                              "fontFamily": "$font-mono",
+                              "fontSize": 12,
+                              "height": 16,
+                              "id": "chip2-t",
+                              "type": "text",
+                              "width": 76
+                            }
+                          ],
+                          "cornerRadius": "$radius-8",
+                          "fill": "$color-mint-paper-deep",
+                          "id": "chip2",
+                          "layout": "horizontal",
+                          "padding": [
+                            5,
+                            9
+                          ],
+                          "type": "frame"
+                        },
+                        {
+                          "children": [
+                            {
+                              "content": "12-01_0930",
+                              "fill": "$color-mint-muted",
+                              "fontFamily": "$font-mono",
+                              "fontSize": 12,
+                              "height": 16,
+                              "id": "chip3-t",
+                              "type": "text",
+                              "width": 76
+                            }
+                          ],
+                          "cornerRadius": "$radius-8",
+                          "fill": "$color-mint-paper-deep",
+                          "id": "chip3",
+                          "layout": "horizontal",
+                          "padding": [
+                            5,
+                            9
+                          ],
+                          "type": "frame"
+                        },
+                        {
+                          "children": [
+                            {
+                              "content": "+2",
+                              "fill": "$color-leaf-deep",
+                              "fontFamily": "$font-mono",
+                              "fontSize": 12,
+                              "height": 16,
+                              "id": "chip-more-t",
+                              "type": "text",
+                              "width": 20
+                            }
+                          ],
+                          "cornerRadius": "$radius-8",
+                          "fill": "$color-leaf-soft",
+                          "id": "chip-more",
+                          "layout": "horizontal",
+                          "padding": [
+                            5,
+                            9
+                          ],
+                          "type": "frame"
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "item2-chips",
+                      "layout": "horizontal",
+                      "type": "frame"
+                    },
+                    {
+                      "content": "hide test plan",
+                      "fill": "$color-leaf-deep",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fontWeight": "700",
+                      "height": 16,
+                      "id": "item2-toggle",
+                      "type": "text",
+                      "width": 92
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "item2-body",
+                  "layout": "vertical",
+                  "type": "frame",
+                  "width": "fill_container"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "accepted",
+              "x": 0,
+              "y": 673,
+              "width": 784,
+              "height": 56,
+              "layout": "horizontal",
+              "padding": [
+                0,
+                20
+              ],
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "fill": "$color-mint-paper",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "cornerRadius": "$radius-12",
+              "children": [
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "icon": "circle-check",
+                      "id": "accepted-icon",
+                      "library": "lucide",
+                      "type": "icon",
+                      "width": 16
+                    },
+                    {
+                      "content": "4 accepted",
+                      "fill": "$color-mint-ink",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 14,
+                      "fontWeight": "700",
+                      "height": 20,
+                      "id": "accepted-label",
+                      "type": "text",
+                      "width": 82
+                    },
+                    {
+                      "content": "— expand to undo a tick",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 16,
+                      "id": "accepted-hint",
+                      "type": "text",
+                      "width": 160
+                    }
+                  ],
+                  "gap": 10,
+                  "id": "accepted-left",
+                  "layout": "horizontal",
+                  "type": "frame"
+                },
+                {
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "icon": "chevron-down",
+                  "id": "accepted-chevron",
+                  "library": "lucide",
+                  "type": "icon",
+                  "width": 16
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rail",
+          "x": 956,
+          "y": 424,
+          "width": 344,
+          "height": 680,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "children": [
+                {
+                  "content": "THIS BATCH",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fontWeight": "700",
+                  "height": 16,
+                  "id": "batch-label",
+                  "letterSpacing": 1.4,
+                  "type": "text",
+                  "width": 304
+                },
+                {
+                  "content": "B-20261202-1331",
+                  "fill": "$color-mint-ink",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12,
+                  "height": 16,
+                  "id": "batch-id",
+                  "type": "text",
+                  "width": 304
+                },
+                {
+                  "fill": "$color-mint-border",
+                  "height": 1,
+                  "id": "batch-divider",
+                  "type": "frame",
+                  "width": 304
+                },
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "content": "Items",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 16,
+                      "id": "batch-items-k",
+                      "type": "text",
+                      "width": 140
+                    },
+                    {
+                      "content": "12",
+                      "fill": "$color-mint-ink",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fontWeight": "700",
+                      "height": 16,
+                      "id": "batch-items-v",
+                      "textAlign": "right",
+                      "type": "text",
+                      "width": 164
+                    }
+                  ],
+                  "id": "batch-items-row",
+                  "layout": "horizontal",
+                  "type": "frame",
+                  "width": 304
+                },
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "content": "Records linked",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 16,
+                      "id": "batch-records-k",
+                      "type": "text",
+                      "width": 140
+                    },
+                    {
+                      "content": "108",
+                      "fill": "$color-mint-ink",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fontWeight": "700",
+                      "height": 16,
+                      "id": "batch-records-v",
+                      "textAlign": "right",
+                      "type": "text",
+                      "width": 164
+                    }
+                  ],
+                  "id": "batch-records-row",
+                  "layout": "horizontal",
+                  "type": "frame",
+                  "width": 304
+                },
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "content": "Clustered in",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 16,
+                      "id": "batch-time-k",
+                      "type": "text",
+                      "width": 140
+                    },
+                    {
+                      "content": "5 min",
+                      "fill": "$color-mint-ink",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fontWeight": "700",
+                      "height": 16,
+                      "id": "batch-time-v",
+                      "textAlign": "right",
+                      "type": "text",
+                      "width": 164
+                    }
+                  ],
+                  "id": "batch-time-row",
+                  "layout": "horizontal",
+                  "type": "frame",
+                  "width": 304
+                },
+                {
+                  "content": "Items stream in while the agent clusters; this page never needs a reload.",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "height": 36,
+                  "id": "batch-note",
+                  "lineHeight": 1.5,
+                  "type": "text",
+                  "width": 304
+                }
+              ],
+              "cornerRadius": "$radius-16",
+              "effect": [
+                {
+                  "blur": 32,
+                  "color": "rgba(22, 58, 38, 0.07)",
+                  "offset": {
+                    "x": 0,
+                    "y": 10
+                  },
+                  "shadowType": "outer",
+                  "type": "shadow"
+                }
+              ],
+              "fill": "$color-surface",
+              "gap": 10,
+              "id": "card-batch",
+              "layout": "vertical",
+              "padding": 20,
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "type": "frame",
+              "width": 344,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "children": [
+                {
+                  "content": "HOW THIS WORKS",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fontWeight": "700",
+                  "height": 16,
+                  "id": "how-label",
+                  "letterSpacing": 1.4,
+                  "type": "text",
+                  "width": 304
+                },
+                {
+                  "alignItems": "start",
+                  "children": [
+                    {
+                      "fill": "$color-leaf",
+                      "height": 5,
+                      "id": "how-dot-1",
+                      "type": "ellipse",
+                      "width": 5,
+                      "y": 7
+                    },
+                    {
+                      "content": "A tick writes the ledger immediately — there is no submit step.",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 36,
+                      "id": "how-1",
+                      "lineHeight": 1.5,
+                      "type": "text",
+                      "width": 284
+                    }
+                  ],
+                  "gap": 10,
+                  "id": "how-row-1",
+                  "layout": "horizontal",
+                  "type": "frame",
+                  "width": 304
+                },
+                {
+                  "alignItems": "start",
+                  "children": [
+                    {
+                      "fill": "$color-leaf",
+                      "height": 5,
+                      "id": "how-dot-2",
+                      "type": "ellipse",
+                      "width": 5,
+                      "y": 7
+                    },
+                    {
+                      "content": "Closing the page keeps every decision.",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 18,
+                      "id": "how-2",
+                      "lineHeight": 1.5,
+                      "type": "text",
+                      "width": 284
+                    }
+                  ],
+                  "gap": 10,
+                  "id": "how-row-2",
+                  "layout": "horizontal",
+                  "type": "frame",
+                  "width": 304
+                },
+                {
+                  "alignItems": "start",
+                  "children": [
+                    {
+                      "fill": "$color-leaf",
+                      "height": 5,
+                      "id": "how-dot-3",
+                      "type": "ellipse",
+                      "width": 5,
+                      "y": 7
+                    },
+                    {
+                      "content": "A ticked item can be unticked — the ledger just gets another event.",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 36,
+                      "id": "how-3",
+                      "lineHeight": 1.5,
+                      "type": "text",
+                      "width": 284
+                    }
+                  ],
+                  "gap": 10,
+                  "id": "how-row-3",
+                  "layout": "horizontal",
+                  "type": "frame",
+                  "width": 304
+                }
+              ],
+              "cornerRadius": "$radius-16",
+              "effect": [
+                {
+                  "blur": 32,
+                  "color": "rgba(22, 58, 38, 0.07)",
+                  "offset": {
+                    "x": 0,
+                    "y": 10
+                  },
+                  "shadowType": "outer",
+                  "type": "shadow"
+                }
+              ],
+              "fill": "$color-surface",
+              "gap": 10,
+              "id": "card-how",
+              "layout": "vertical",
+              "padding": 20,
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "type": "frame",
+              "width": 344,
+              "x": 0,
+              "y": 232
+            },
+            {
+              "children": [
+                {
+                  "content": "70 RECORDS WAITING",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fontWeight": "700",
+                  "height": 16,
+                  "id": "wait-label",
+                  "letterSpacing": 1.4,
+                  "type": "text",
+                  "width": 304
+                },
+                {
+                  "content": "The next run clusters up to 12 items from 40 records; the rest stay pending.",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "height": 36,
+                  "id": "wait-note",
+                  "lineHeight": 1.5,
+                  "type": "text",
+                  "width": 304
+                },
+                {
+                  "children": [
+                    {
+                      "content": "/ask-uat",
+                      "fill": "$color-leaf-deep",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "height": 16,
+                      "id": "wait-cmd-t",
+                      "type": "text",
+                      "width": 60
+                    }
+                  ],
+                  "cornerRadius": "$radius-8",
+                  "fill": "$color-leaf-soft",
+                  "id": "wait-cmd",
+                  "layout": "horizontal",
+                  "padding": [
+                    6,
+                    10
+                  ],
+                  "type": "frame"
+                }
+              ],
+              "cornerRadius": "$radius-16",
+              "fill": "$color-mint-paper",
+              "gap": 10,
+              "id": "card-waiting",
+              "layout": "vertical",
+              "padding": 20,
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "type": "frame",
+              "width": 344,
+              "x": 0,
+              "y": 440
+            },
+            {
+              "content": "/home/andares/repos/zzd/vue-admin",
+              "fill": "$color-mint-muted",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "height": 16,
+              "id": "root-path",
+              "type": "text",
+              "width": 344,
+              "x": 0,
+              "y": 766
+            },
+            {
+              "type": "frame",
+              "id": "card-recent",
+              "x": 0,
+              "y": 634,
+              "width": 344,
+              "height": 112,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": 20,
+              "fill": "$color-surface",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "cornerRadius": "$radius-16",
+              "children": [
+                {
+                  "content": "RECENTLY ACCEPTED",
+                  "fill": "$color-mint-muted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fontWeight": "700",
+                  "height": 16,
+                  "id": "recent-label",
+                  "letterSpacing": 1.4,
+                  "type": "text",
+                  "width": 304
+                },
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "fill": "$color-leaf-deep",
+                      "height": 12,
+                      "icon": "circle-check",
+                      "id": "recent-icon-1",
+                      "library": "lucide",
+                      "type": "icon",
+                      "width": 12
+                    },
+                    {
+                      "content": "表格基线：冻结列不跑、列宽不撑开",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 16,
+                      "id": "recent-1",
+                      "type": "text",
+                      "width": 280
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "recent-row-1",
+                  "layout": "horizontal",
+                  "type": "frame",
+                  "width": 304
+                },
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "fill": "$color-leaf-deep",
+                      "height": 12,
+                      "icon": "circle-check",
+                      "id": "recent-icon-2",
+                      "library": "lucide",
+                      "type": "icon",
+                      "width": 12
+                    },
+                    {
+                      "content": "进项收票：先勾付款再收票，票种分栏",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 16,
+                      "id": "recent-2",
+                      "type": "text",
+                      "width": 280
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "recent-row-2",
+                  "layout": "horizontal",
+                  "type": "frame",
+                  "width": 304
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "drawer",
+          "x": 0,
+          "y": 1290,
+          "width": 1440,
+          "height": 300,
+          "layout": "none",
+          "fill": "$color-surface",
+          "stroke": "$color-mint-border",
+          "strokeWidth": 1,
+          "effect": [
+            {
+              "type": "shadow",
+              "shadowType": "outer",
+              "offset": {
+                "x": 0,
+                "y": -18
+              },
+              "blur": 48,
+              "color": "rgba(22, 58, 38, 0.12)"
+            }
+          ],
+          "cornerRadius": "$radius-20",
+          "children": [
+            {
+              "alignItems": "center",
+              "children": [
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "fill": "$color-leaf-deep",
+                      "height": 14,
+                      "icon": "file-text",
+                      "id": "drawer-icon",
+                      "library": "lucide",
+                      "type": "icon",
+                      "width": 14
+                    },
+                    {
+                      "content": "EVIDENCE · 2026-11-28_1042_sales-list-mode.md",
+                      "fill": "$color-mint-ink",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fontWeight": "700",
+                      "height": 16,
+                      "id": "drawer-title",
+                      "type": "text",
+                      "width": 700
+                    }
+                  ],
+                  "gap": 10,
+                  "id": "drawer-head-left",
+                  "layout": "horizontal",
+                  "type": "frame"
+                },
+                {
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "content": "close",
+                      "fill": "$color-mint-muted",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "height": 16,
+                      "id": "drawer-close-t",
+                      "type": "text",
+                      "width": 36
+                    },
+                    {
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "icon": "x",
+                      "id": "drawer-close-icon",
+                      "library": "lucide",
+                      "type": "icon",
+                      "width": 14
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "drawer-close",
+                  "layout": "horizontal",
+                  "type": "frame"
+                }
+              ],
+              "height": 24,
+              "id": "drawer-head",
+              "justifyContent": "space_between",
+              "layout": "horizontal",
+              "type": "frame",
+              "width": 1160,
+              "x": 140,
+              "y": 24
+            },
+            {
+              "fill": "$color-mint-border",
+              "height": 1,
+              "id": "drawer-rule",
+              "type": "frame",
+              "width": 1160,
+              "x": 140,
+              "y": 64
+            },
+            {
+              "content": "# 2026-11-28T10:42+08:00 — 销售列表业务模式切换改为单行弹性布局并精简文案",
+              "fill": "$color-mint-ink",
+              "fontFamily": "$font-mono",
+              "fontSize": 13,
+              "height": 20,
+              "id": "drawer-line-1",
+              "lineHeight": 1.6,
+              "type": "text",
+              "width": 1160,
+              "x": 140,
+              "y": 84
+            },
+            {
+              "content": "本版把模式切换从两行压成一行；窄屏下按钮组不再换行，文案缩到四个字。",
+              "fill": "$color-mint-muted",
+              "fontFamily": "$font-mono",
+              "fontSize": 13,
+              "height": 20,
+              "id": "drawer-line-2",
+              "lineHeight": 1.6,
+              "type": "text",
+              "width": 1160,
+              "x": 140,
+              "y": 110
+            },
+            {
+              "content": "Evidence: pnpm test — 61 files / 1049 tests green.",
+              "fill": "$color-mint-muted",
+              "fontFamily": "$font-mono",
+              "fontSize": 13,
+              "height": 20,
+              "id": "drawer-line-3",
+              "lineHeight": 1.6,
+              "type": "text",
+              "width": 1160,
+              "x": 140,
+              "y": 136
+            },
+            {
+              "content": "Read-only evidence — ticking happens on the item above, not here.",
+              "fill": "$color-mint-muted",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "height": 16,
+              "id": "drawer-note",
+              "type": "text",
+              "width": 1160,
+              "x": 140,
+              "y": 172
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "x-paintress": {
+    "spec": "1",
+    "generator": "paintress/0.9.2",
+    "updated_at": "2026-12-02T06:16:14.737Z",
+    "created_at": "2026-12-02T06:05:44.147Z"
+  }
+}

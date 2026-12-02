@@ -8,14 +8,24 @@
  * The work order is a *contract about shape*, not a template to fill in. The
  * number that matters is the ratio: many change records collapse into few
  * acceptance items, because the operator verifies behaviour, not commits.
+ *
+ * The queue has two lanes. Records written by `record_change` carry a behaviour
+ * sentence and cluster cheaply; older files have only a title, so clustering
+ * them means opening every file. Only an explicit `/ask-uat legacy` pays that
+ * cost — a default run stays in the cheap lane and says how much it left out.
  */
 import type { PendingCandidate, UatItemView, UatState } from "./ledger.js";
 
 export interface KickoffInput {
+	/** The records this run may cluster (already selected by the caller). */
 	pending: readonly PendingCandidate[];
 	openItems: readonly UatItemView[];
 	maxCandidates: number;
 	maxItems: number;
+	/** The caller included historical (no-behaviour) records. */
+	legacy?: boolean;
+	/** Historical records this run still leaves out. */
+	legacyRemaining?: number;
 }
 
 function describeCandidate(candidate: PendingCandidate): string {
@@ -30,8 +40,10 @@ function describeCandidate(candidate: PendingCandidate): string {
 }
 
 export function buildUatKickoff(input: KickoffInput): string {
-	const shown = input.pending.slice(0, input.maxCandidates);
-	const hidden = input.pending.length - shown.length;
+	const fresh = input.pending.filter((candidate) => candidate.hasBehavior);
+	const historical = input.pending.filter((candidate) => !candidate.hasBehavior);
+	const shownFresh = fresh.slice(0, input.maxCandidates);
+	const shownHistorical = historical.slice(0, Math.max(0, input.maxCandidates - shownFresh.length));
 	const existing =
 		input.openItems.length === 0
 			? "- (none)"
@@ -40,20 +52,32 @@ export function buildUatKickoff(input: KickoffInput): string {
 					.map((item) => `- ${item.id} | ${item.title} | ${item.summary}`)
 					.join("\n");
 
-	return [
+	const lines = [
 		"UAT clustering run.",
 		"",
 		"The operator is about to accept user-visible behaviour in the browser page that is now open.",
 		"Turn the pending change records into a small number of acceptance items — not one item per record.",
 		"",
-		`Pending change records (${input.pending.length}, showing ${shown.length}${hidden > 0 ? `, ${hidden} left for the next run` : ""}):`,
-		...shown.map(describeCandidate),
+		`Pending change records (${shownFresh.length}${fresh.length > shownFresh.length ? ` of ${fresh.length}` : ""}):`,
+		...(shownFresh.length > 0 ? shownFresh.map(describeCandidate) : ["- (none)"]),
+	];
+
+	if (shownHistorical.length > 0) {
+		lines.push(
+			"",
+			`Records without a behaviour line (${shownHistorical.length}${historical.length > shownHistorical.length ? ` of ${historical.length}` : ""}).`,
+			"Open each file before you cluster it: the title alone is not a behaviour, and guessing one puts a wrong test in front of the operator.",
+			...shownHistorical.map(describeCandidate),
+		);
+	}
+
+	lines.push(
 		"",
 		"Already open acceptance items (link new evidence here instead of duplicating):",
 		existing,
 		"",
 		"Rules:",
-		`- One item is one behaviour a person can verify by hand. If two records land on the same screen or the same command, they are one item unless the operator must test them separately.`,
+		"- One item is one behaviour a person can verify by hand. If two records land on the same screen or the same command, they are one item unless the operator must test them separately.",
 		"- summary: 2-3 sentences, user-facing. What can the operator now do, see, or stop worrying about. No file names, no function names, no implementation detail.",
 		"- steps: 3-6 concrete steps (what to open, click, type, run) and the expected result of each.",
 		"- edge: optional corner cases worth one quick try (empty input, wrong order, offline, permission denied).",
@@ -62,7 +86,16 @@ export function buildUatKickoff(input: KickoffInput): string {
 		`- Create at most ${input.maxItems} new items in this run; leftovers stay pending and show up next time.`,
 		"- Call `uat_item` once per item (or per link). Do not edit the ledger by hand, and do not change code in this phase.",
 		"- When you are done, reply with one line: how many items and links you recorded.",
-	].join("\n");
+	);
+
+	if (input.legacy !== true && (input.legacyRemaining ?? 0) > 0) {
+		lines.push(
+			"",
+			`${input.legacyRemaining} record${input.legacyRemaining === 1 ? "" : "s"} without a behaviour line ${input.legacyRemaining === 1 ? "is" : "are"} not part of this run; \`/ask-uat legacy\` includes them.`,
+		);
+	}
+
+	return lines.join("\n");
 }
 
 export const UAT_MODE_BANNER = [
@@ -74,5 +107,5 @@ export const UAT_MODE_BANNER = [
 
 /** One-line status for the command notice. */
 export function describeCounts(state: UatState): string {
-	return `${state.counts.open} open · ${state.counts.checked} accepted · ${state.counts.pending} pending`;
+	return `${state.counts.open} open · ${state.counts.checked} accepted · ${state.counts.pendingNew} new · ${state.counts.pendingLegacy} unlabeled`;
 }

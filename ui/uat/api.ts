@@ -29,6 +29,26 @@ export interface PendingRecord {
 	behavior?: string;
 	hint?: string;
 	area?: string;
+	/** A `candidate` event supplied a behaviour sentence. */
+	hasBehavior: boolean;
+}
+
+export interface RetiredRecord {
+	id: string;
+	title: string;
+	reason: "none" | "dropped";
+	at?: string;
+}
+
+export interface UatCounts {
+	items: number;
+	open: number;
+	checked: number;
+	pending: number;
+	pendingNew: number;
+	pendingLegacy: number;
+	retired: number;
+	totalRecords: number;
 }
 
 export interface UatPayload {
@@ -38,15 +58,10 @@ export interface UatPayload {
 	open: UatItem[];
 	checked: UatItem[];
 	pending: PendingRecord[];
+	retired: RetiredRecord[];
 	batches: Array<{ id: string; at: string; candidates: number }>;
 	lastEventTs?: string;
-	counts: {
-		items: number;
-		open: number;
-		checked: number;
-		pending: number;
-		totalRecords: number;
-	};
+	counts: UatCounts;
 	records: Array<{ id: string; title: string; at?: string }>;
 }
 
@@ -83,9 +98,17 @@ export function fetchReport(id: string): Promise<{ id: string; text: string }> {
 	return request<{ id: string; text: string }>(`/api/report?id=${encodeURIComponent(id)}`);
 }
 
-export function subscribe(onState: () => void, onError: (message: string) => void): () => void {
+export function subscribe(
+	onState: () => void,
+	onError: (message: string) => void,
+	onStatus?: (connected: boolean) => void,
+): () => void {
 	const source = new EventSource(`/api/events?t=${encodeURIComponent(token)}`);
 	source.addEventListener("state", () => onState());
-	source.onerror = () => onError("connection lost — reopen the page from the extension");
+	source.onopen = () => onStatus?.(true);
+	source.onerror = () => {
+		onStatus?.(false);
+		onError("connection lost — the page stops updating; reopen it from the extension");
+	};
 	return () => source.close();
 }

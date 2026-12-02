@@ -41,7 +41,8 @@ const PARAMS = Type.Object({
 	),
 	item: Type.Optional(
 		Type.String({
-			description: "Target item id (link/amend/merge/drop). Omit for create — the id is generated.",
+			description:
+				"Target item id (link/amend/merge/drop). Omit for create — the id is generated. On drop it may be omitted when `reports` names the records to retire.",
 		}),
 	),
 	title: Type.Optional(Type.String({ description: "Short user-facing title (create/amend)." })),
@@ -69,7 +70,8 @@ const PARAMS = Type.Object({
 	area: Type.Optional(Type.String({ description: "Short area label used for grouping." })),
 	reports: Type.Optional(
 		Type.Array(Type.String({ description: "Change-record id, e.g. 2026-11-13_2107_ask-uat." }), {
-			description: "Change records that are evidence for this item (create/link).",
+			description:
+				"Change records that are evidence for this item (create/link). On drop, records to retire without creating an item.",
 		}),
 	),
 	sources: Type.Optional(
@@ -92,6 +94,7 @@ const GUIDELINES = [
 	"Write `summary` in 2-3 sentences from the operator's point of view; never mention file names or functions there.",
 	"Use op=\"link\" when the new evidence belongs to an already-open item; create a new item only for a distinct behaviour.",
 	"Use op=\"drop\" with a reason for work that shipped but never became user-visible, or that was abandoned.",
+	"To retire records that should never be tested, pass op=\"drop\" with `reports` (and no item) instead of creating an item just to drop it.",
 ];
 
 function errorResult(text: string) {
@@ -210,7 +213,7 @@ export function registerUatItemTool(pi: ExtensionAPI, options: UatItemToolOption
 						content: [
 							{
 								type: "text" as const,
-								text: `Linked ${fresh.length} record${fresh.length === 1 ? "" : "s"} to ${summarize(item)}. If it was accepted, the page now shows it as reopened.`,
+								text: `Linked ${fresh.length} record${fresh.length === 1 ? "" : "s"} to ${summarize(item)}. The page updates immediately; only evidence newer than the last tick reopens an accepted item.`,
 							},
 						],
 						details: { item: item.id },
@@ -259,17 +262,42 @@ export function registerUatItemTool(pi: ExtensionAPI, options: UatItemToolOption
 					};
 				}
 				case "drop": {
-					const item = findItem((params.item ?? "").trim());
-					if (!item) return errorResult("uat_item: `item` must be an existing open item id.");
+					const itemId = (params.item ?? "").trim();
+					const requested = (params.reports ?? []).map((value) => value.trim()).filter(Boolean);
+					if (itemId === "" && requested.length === 0) {
+						return errorResult("uat_item: drop needs `item` or `reports`.");
+					}
+					let reports: string[] = [];
+					if (requested.length > 0) {
+						const checked = checkReports(requested);
+						if (typeof checked === "string") return errorResult(`uat_item: ${checked}`);
+						reports = checked;
+					}
+					if (itemId !== "") {
+						const item = findItem(itemId);
+						if (!item) return errorResult("uat_item: `item` must be an existing open item id.");
+					}
 					append({
 						...base,
 						type: "drop",
-						item: item.id,
+						...(itemId !== "" ? { item: itemId } : {}),
+						...(reports.length > 0 ? { reports } : {}),
 						reason: params.reason?.trim() || undefined,
 					});
+					const counts = [
+						itemId !== "" ? `item ${itemId}` : "",
+						reports.length > 0
+							? `${reports.length} record${reports.length === 1 ? "" : "s"}`
+							: "",
+					].filter(Boolean);
 					return {
-						content: [{ type: "text" as const, text: `Dropped ${item.id}.` }],
-						details: { item: item.id },
+						content: [
+							{
+								type: "text" as const,
+								text: `Retired ${counts.join(" and ")}. Retired records leave the pending queue; nothing was deleted.`,
+							},
+						],
+						details: { item: itemId !== "" ? itemId : undefined, reports },
 					};
 				}
 				default:

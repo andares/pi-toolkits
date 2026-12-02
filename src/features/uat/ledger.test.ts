@@ -27,9 +27,28 @@ afterEach(() => {
 });
 
 let counter = 0;
+
+/**
+ * Local ISO timestamp with seconds and the machine's own offset.
+ *
+ * Tests must not hardcode `+08:00`: records are written in local time, and a
+ * fixed offset silently shifts every comparison by the machine's timezone.
+ */
+function isoSeconds(date: Date): string {
+	const pad = (value: number): string => String(value).padStart(2, "0");
+	const offset = -date.getTimezoneOffset();
+	const sign = offset >= 0 ? "+" : "-";
+	const absolute = Math.abs(offset);
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+		date.getHours(),
+	)}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${sign}${pad(
+		Math.floor(absolute / 60),
+	)}:${pad(absolute % 60)}`;
+}
+
 function event<T extends Omit<UatEvent, "v" | "id" | "ts">>(
 	body: T,
-	ts = "2026-11-13T21:00+08:00",
+	ts = isoSeconds(new Date(2026, 10, 13, 21, 0)),
 ): UatEvent {
 	counter += 1;
 	return { v: 1, id: `e-test-${counter}`, ts, ...body } as unknown as UatEvent;
@@ -43,7 +62,11 @@ function candidate(report: string, behavior = "operator sees it"): CandidateEven
 	return event({ type: "candidate", report, title: report, behavior }) as CandidateEvent;
 }
 
-function item(id: string, reports: string[], ts = "2026-11-13T21:00+08:00"): ItemEvent {
+function item(
+	id: string,
+	reports: string[],
+	ts = isoSeconds(new Date(2026, 10, 13, 21, 0)),
+): ItemEvent {
 	return event(
 		{ type: "item", item: id, title: id, summary: "summary", reports },
 		ts,
@@ -140,13 +163,16 @@ describe("derivation", () => {
 		const state = deriveState(
 			[a, b],
 			[
-				item("U-1", [a.id], "2026-11-13T20:00+08:00"),
-				check("U-1", "2026-11-13T21:00+08:00"),
-				event({ type: "link", item: "U-1", reports: [b.id] }, "2026-11-14T10:00+08:00"),
+				item("U-1", [a.id], isoSeconds(new Date(2026, 10, 13, 20, 0))),
+				check("U-1", isoSeconds(new Date(2026, 10, 13, 21, 0))),
+				event(
+					{ type: "link", item: "U-1", reports: [b.id] },
+					isoSeconds(new Date(2026, 10, 14, 10, 0)),
+				),
 			],
 		);
 		const entry = state.items.find((candidateItem) => candidateItem.id === "U-1");
-		expect(entry?.checkedAt).toBe("2026-11-13T21:00+08:00");
+		expect(entry?.checkedAt).toBe(isoSeconds(new Date(2026, 10, 13, 21, 0)));
 		expect(entry?.reopened).toBe(true);
 		expect(state.open.map((candidateItem) => candidateItem.id)).toEqual(["U-1"]);
 		expect(state.checked).toEqual([]);
@@ -158,11 +184,11 @@ describe("derivation", () => {
 		const state = deriveState(
 			[a, b],
 			[
-				item("U-1", [a.id], "2026-11-13T21:06:00+08:00"),
-				check("U-1", "2026-11-13T21:07:10+08:00"),
+				item("U-1", [a.id], isoSeconds(new Date(2026, 10, 13, 21, 6, 0))),
+				check("U-1", isoSeconds(new Date(2026, 10, 13, 21, 7, 10))),
 				event(
 					{ type: "link", item: "U-1", reports: [b.id] },
-					"2026-11-13T21:07:50+08:00",
+					isoSeconds(new Date(2026, 10, 13, 21, 7, 50)),
 				),
 			],
 		);
@@ -172,7 +198,13 @@ describe("derivation", () => {
 
 	it("keeps a checked item checked when no newer evidence exists", () => {
 		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
-		const state = deriveState([a], [item("U-1", [a.id], "2026-11-13T20:00+08:00"), check("U-1", "2026-11-13T21:00+08:00")]);
+		const state = deriveState(
+			[a],
+			[
+				item("U-1", [a.id], isoSeconds(new Date(2026, 10, 13, 20, 0))),
+				check("U-1", isoSeconds(new Date(2026, 10, 13, 21, 0))),
+			],
+		);
 		expect(state.checked.map((entry) => entry.id)).toEqual(["U-1"]);
 		expect(state.open).toEqual([]);
 	});
@@ -221,10 +253,13 @@ describe("derivation", () => {
 		const state = deriveState(
 			[a, b],
 			[
-				item("U-target", [a.id], "2026-11-13T10:00+08:00"),
-				item("U-source", [b.id], "2026-11-12T10:00+08:00"),
-				check("U-target", "2026-11-13T11:00+08:00"),
-				event({ type: "merge", item: "U-target", sources: ["U-source"] }, "2026-11-13T12:00+08:00"),
+				item("U-target", [a.id], isoSeconds(new Date(2026, 10, 13, 10, 0))),
+				item("U-source", [b.id], isoSeconds(new Date(2026, 10, 12, 10, 0))),
+				check("U-target", isoSeconds(new Date(2026, 10, 13, 11, 0))),
+				event(
+					{ type: "merge", item: "U-target", sources: ["U-source"] },
+					isoSeconds(new Date(2026, 10, 13, 12, 0)),
+				),
 			],
 		);
 		expect(state.open.map((entry) => entry.id)).toEqual(["U-target"]);
@@ -245,5 +280,126 @@ describe("derivation", () => {
 	it("reports evidence ids that no longer exist on disk", () => {
 		const state = deriveState([], [item("U-1", ["gone"])]);
 		expect(state.items[0]?.missingReports).toEqual(["gone"]);
+	});
+
+	it("keeps a none: hint record out of the queue and counts it as retired", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const b = record("beta", new Date(2026, 10, 13, 10, 0));
+		const state = deriveState(
+			[a, b],
+			[
+				candidate(a.id, "alpha behaviour"),
+				event({
+					type: "candidate",
+					report: b.id,
+					title: b.id,
+					behavior: "docs only",
+					hint: "  None：internal docs, nothing to test  ",
+				}),
+			],
+		);
+		expect(state.pending.map((entry) => entry.id)).toEqual([a.id]);
+		expect(state.counts.retired).toBe(1);
+		expect(state.retired[0]).toMatchObject({ id: b.id, reason: "none" });
+	});
+
+	it("does not treat a hint that merely mentions none as a retirement", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[a],
+			[
+				event({
+					type: "candidate",
+					report: a.id,
+					title: a.id,
+					behavior: "operator sees it",
+					hint: "open the list, nothing none-ish about it",
+				}),
+			],
+		);
+		expect(state.pending.map((entry) => entry.id)).toEqual([a.id]);
+		expect(state.counts.retired).toBe(0);
+	});
+
+	it("splits pending into new records and legacy files", () => {
+		const fresh = record("fresh", new Date(2026, 10, 13, 9, 0));
+		const legacy = record("legacy", new Date(2026, 10, 12, 9, 0));
+		const state = deriveState([fresh, legacy], [candidate(fresh.id, "fresh behaviour")]);
+		const byId = new Map(state.pending.map((entry) => [entry.id, entry]));
+		expect(byId.get(fresh.id)?.hasBehavior).toBe(true);
+		expect(byId.get(legacy.id)?.hasBehavior).toBe(false);
+		expect(state.counts.pendingNew).toBe(1);
+		expect(state.counts.pendingLegacy).toBe(1);
+		expect(state.counts.pending).toBe(2);
+	});
+
+	it("retires records by drop even when no item exists", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[a],
+			[
+				event(
+					{ type: "drop", reports: [a.id], reason: "absorbed by a later item" },
+					"2026-11-13T22:00+08:00",
+				),
+			],
+		);
+		expect(state.items).toEqual([]);
+		expect(state.pending).toEqual([]);
+		expect(state.counts.retired).toBe(1);
+		expect(state.retired[0]).toMatchObject({ id: a.id, reason: "dropped" });
+	});
+
+	it("keeps an accepted item accepted when an older record is attached", () => {
+		const recent = record("recent", new Date(2026, 10, 10, 9, 0));
+		const old = record("old", new Date(2026, 10, 5, 9, 0));
+		const state = deriveState(
+			[recent, old],
+			[
+				item("U-1", [recent.id], isoSeconds(new Date(2026, 10, 10, 20, 0))),
+				check("U-1", isoSeconds(new Date(2026, 10, 12, 21, 0))),
+				event(
+					{ type: "link", item: "U-1", reports: [old.id] },
+					isoSeconds(new Date(2026, 10, 13, 9, 0)),
+				),
+			],
+		);
+		expect(state.checked.map((entry) => entry.id)).toEqual(["U-1"]);
+		expect(state.items[0]?.reopened).toBe(false);
+	});
+
+	it("does not reopen when the attached record predates the check's minute", () => {
+		const recent = record("recent", new Date(2026, 10, 13, 21, 5));
+		const earlier = record("earlier", new Date(2026, 10, 13, 21, 6));
+		const state = deriveState(
+			[recent, earlier],
+			[
+				item("U-1", [recent.id], isoSeconds(new Date(2026, 10, 13, 21, 5, 30))),
+				check("U-1", isoSeconds(new Date(2026, 10, 13, 21, 7, 40))),
+				event(
+					{ type: "link", item: "U-1", reports: [earlier.id] },
+					isoSeconds(new Date(2026, 10, 13, 23, 0)),
+				),
+			],
+		);
+		expect(state.checked.map((entry) => entry.id)).toEqual(["U-1"]);
+	});
+
+	it("reopens when a record newer than the check lands later", () => {
+		const recent = record("recent", new Date(2026, 10, 13, 21, 5));
+		const newer = record("newer", new Date(2026, 10, 14, 8, 0));
+		const state = deriveState(
+			[recent, newer],
+			[
+				item("U-1", [recent.id], isoSeconds(new Date(2026, 10, 13, 21, 5, 30))),
+				check("U-1", isoSeconds(new Date(2026, 10, 13, 21, 7, 40))),
+				event(
+					{ type: "link", item: "U-1", reports: [newer.id] },
+					isoSeconds(new Date(2026, 10, 14, 10, 0)),
+				),
+			],
+		);
+		expect(state.open.map((entry) => entry.id)).toEqual(["U-1"]);
+		expect(state.items[0]?.reopened).toBe(true);
 	});
 });
