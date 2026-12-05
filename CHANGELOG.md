@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+## 1.4.0 — 2026-12-05
+
 - **ask-uat** — the acceptance page now has an exit: `Close & exit` (top right) closes the page and leaves `/ask-uat` without sending anything, so you no longer have to run `/ask-uat off` in the terminal.
 - **ask-uat** — every item can be sent back: `Send back` marks it rejected and opens a note that grows as you type (saved to the ledger as you type, at most 2000 characters). Rejected items show their note, whether it was delivered, and offer `Edit note` and `Reopen`.
 - **ask-uat** — `Send feedback & continue` in the footer bar delivers every rejected note to the agent as one compact message (title, evidence records, your note; accepted/undecided counts only), then closes the page and leaves `/ask-uat`. A rejection without a note blocks Continue until text is added.
@@ -117,6 +119,7 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
 
