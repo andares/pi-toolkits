@@ -10,12 +10,12 @@
 [![Pi package gallery](https://img.shields.io/badge/pi.dev-package%20gallery-6f42c1)](https://pi.dev/packages/@andares/pi-toolkits)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Package Manager](https://img.shields.io/badge/package%20manager-pnpm-orange?logo=pnpm)](https://pnpm.io)
-[![pi >= 1.0](https://img.shields.io/badge/pi-%3E%3D1.0.0-blueviolet)](https://github.com/earendil-works/pi)
+[![pi >= 1.1](https://img.shields.io/badge/pi-%3E%3D1.1.0-blueviolet)](https://github.com/earendil-works/pi)
 [![GitHub](https://img.shields.io/badge/github-andares%2Fpi--toolkits-181717?logo=github)](https://github.com/andares/pi-toolkits)
 
 一句话介绍:目前包含十三个开箱即用的功能——**只读咨询模式** `ask`、**会话级边界权限** `ask-perm`、**模型收藏** `favorites`、**提示词暂存** `stash`、**第三方代码评审** `ask-review`、**独立压缩模型** `compact-model`、**会话启动自动化** `autostart`、**agent 记忆框架** `ask-init`、**浏览器内规格评审** `ask-spec`、**回复批注** `ask-talk`、**验收台账与浏览器页面** `ask-uat`、**并行任务的会话暂存** `keep`、**升级后首次启动的版本变更提示** `whats-new`,后续持续追加。
 
-**版本要求**:pi `>=1.0.0`。1.0.0 到 1.7.0 的每一个已发布版本都用完整门禁实测过(install → `tsc --noEmit` → 全量测试 → 键位审计 → 对 patch 目标宿主文件做哈希比对),每个版本都在沙箱中把整个 `@earendil-works/*` 家族钉在同一版本。没有上界:更新的版本随发布逐个验证,下限只在实测结果允许时移动;`pnpm check:compat` 可复现该结论。注:pi ≥ 0.99 的宿主要求「宿主提供的包」一律声明为 peerDependencies `"*"` —— `@earendil-works/pi-tui` 与 `typebox`(ask 的 `scratchpad` 用它构造参数 schema)都按此声明;若放进 `dependencies`,pi 会告警。
+**版本要求**:pi `>=1.1.0`。1.1.0 到 1.8.0 的每一个已发布版本都用完整门禁实测过(install → `tsc --noEmit` → 全量测试 → 键位审计 → 对 patch 目标宿主文件做哈希比对),每个版本都在沙箱中把整个 `@earendil-works/*` 家族钉在同一版本。没有上界:更新的版本随发布逐个验证,下限只在实测结果允许时移动;`pnpm check:compat` 可复现该结论。注:pi ≥ 0.99 的宿主要求「宿主提供的包」一律声明为 peerDependencies `"*"` —— `@earendil-works/pi-tui` 与 `typebox`(ask 的 `scratchpad` 用它构造参数 schema)都按此声明;若放进 `dependencies`,pi 会告警。
 
 ---
 
@@ -375,15 +375,19 @@ record_change（实施）→ /ask-uat（聚类）→ 浏览器（勾选）→ �
 | `/ask-uat open` | 只重开页面，不走模型回合 |
 | `/ask-uat off` | 关掉页面服务 |
 
-**页面**顶部是验收进度（已验收 / 总数，以及还有多少记录未归类），下面按时间倒序列出未验收项：
+**页面**顶部是验收进度（已验收 / 已打回 / 总数，以及还有多少记录未归类），下面按时间倒序列出未验收项与打回项：
 每条 2–3 句摘要，可展开测试方案（步骤、边界、「这次不用测什么」），证据记录点一下就在底部抽屉里看原文。
-勾选即写一条 `check` 事件——**没有提交**，关页不会丢决定。已验收项折叠在底部，展开可反选；
-右侧栏显示本批次、队列命令、最近验收与已退休记录。
+勾选即写一条 `check` 事件；**Send back** 把它判为打回并展开整改备注——备注随输入增高、边打边存，关页不会丢决定。
+底部操作条的 **Continue** 是唯一的交付步骤：把所有打回备注打包成一条简短消息发给 agent，关页并退出 `/ask-uat`
+（空备注会挡住 Continue，直到补上文字）；**Close & exit** 什么都不发，未交付的备注留在账本里。
+已验收项折叠在底部，展开可反选；右侧栏显示本批次、队列命令、最近验收与已退休记录。
 
 **它靠这几条站得住**：
 
-- **只追加的台账，没有提交。** `.agents/uat/ledger.jsonl` 是事件流（`candidate`、`batch`、`item`、
-  `link`、`check`、`uncheck`、`amend`、`merge`、`drop`），进 git，按事件 id 去重，两个进程同时追加也不丢事件。
+- **只追加的台账，决定即时写入。** `.agents/uat/ledger.jsonl` 是事件流（`candidate`、`batch`、`item`、
+  `link`、`check`、`uncheck`、`reject`、`unreject`、`send`、`amend`、`merge`、`drop`），进 git，
+  按事件 id 去重，两个进程同时追加也不丢事件。勾选与打回当场落账；`Continue` 只负责交付并记一条 `send`。
+  打回清掉勾选，勾选清掉打回，新备注会清掉「已交付」标记。
 - **更新的证据会重开验收项。** 「已验收」只对勾选当时的证据成立：挂上一条时间比勾选更新的记录，
   页面标 `reopened`；补挂更早的历史记录不会重开。
 - **退休是一条正经出口。** `uat_item op="drop"` 可以给验收项 id、记录 id 列表，或两者都给——

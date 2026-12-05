@@ -1954,12 +1954,2167 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "dec-page",
+      "name": "Acceptance — decisions",
+      "x": 1560,
+      "y": 0,
+      "width": 1440,
+      "height": 1120,
+      "layout": "none",
+      "gap": 0,
+      "padding": 0,
+      "fill": {
+        "type": "gradient",
+        "gradientType": "linear",
+        "rotation": 180,
+        "colors": [
+          {
+            "color": "$color-mint-paper",
+            "position": 0
+          },
+          {
+            "color": "$color-mint-paper-deep",
+            "position": 1
+          }
+        ]
+      },
+      "clip": true,
+      "children": [
+        {
+          "type": "frame",
+          "id": "dec-bg",
+          "name": "background",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 1120,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "type": "ellipse",
+              "id": "dec-glow-leaf",
+              "width": 660,
+              "height": 660,
+              "x": -200,
+              "y": -220,
+              "fill": "#BFE7CD",
+              "opacity": 0.5,
+              "effect": [
+                {
+                  "type": "blur",
+                  "radius": 130
+                }
+              ]
+            },
+            {
+              "type": "ellipse",
+              "id": "dec-glow-lime",
+              "width": 580,
+              "height": 580,
+              "x": 1050,
+              "y": 200,
+              "fill": "#E4F6C6",
+              "opacity": 0.45,
+              "effect": [
+                {
+                  "type": "blur",
+                  "radius": 130
+                }
+              ]
+            },
+            {
+              "type": "ellipse",
+              "id": "dec-glow-sky",
+              "width": 540,
+              "height": 540,
+              "x": 120,
+              "y": 700,
+              "fill": "#CDEAF0",
+              "opacity": 0.26,
+              "effect": [
+                {
+                  "type": "blur",
+                  "radius": 130
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dec-header",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 176,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dec-brand-mark",
+              "x": 140,
+              "y": 44,
+              "width": 32,
+              "height": 32,
+              "cornerRadius": 10,
+              "layout": "none",
+              "fill": {
+                "type": "gradient",
+                "gradientType": "linear",
+                "rotation": 135,
+                "colors": [
+                  {
+                    "color": "$color-leaf",
+                    "position": 0
+                  },
+                  {
+                    "color": "#7BC96F",
+                    "position": 1
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "dec-brand-check",
+                  "icon": "check",
+                  "library": "lucide",
+                  "width": 14,
+                  "height": 14,
+                  "x": 9,
+                  "y": 9,
+                  "fill": "#FFFFFF"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "dec-brand-text",
+              "content": "ACCEPTANCE · UAT",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 184,
+              "y": 50,
+              "width": 320,
+              "fontWeight": "700",
+              "letterSpacing": 1.6
+            },
+            {
+              "type": "text",
+              "id": "dec-page-title",
+              "content": "Acceptance",
+              "fontFamily": "$font-display",
+              "fontSize": 40,
+              "fill": "$color-mint-ink",
+              "height": 52,
+              "x": 140,
+              "y": 72,
+              "width": 720,
+              "lineHeight": 1.1
+            },
+            {
+              "type": "frame",
+              "id": "dec-meta-row",
+              "x": 140,
+              "y": 132,
+              "width": 820,
+              "height": 20,
+              "layout": "horizontal",
+              "alignItems": "center",
+              "gap": 10,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dec-meta-path",
+                  "content": "vue-admin",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 80
+                },
+                {
+                  "type": "ellipse",
+                  "id": "dec-meta-dot-1",
+                  "width": 4,
+                  "height": 4,
+                  "fill": "#C3D6C9"
+                },
+                {
+                  "type": "text",
+                  "id": "dec-meta-open",
+                  "content": "5 open",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 52
+                },
+                {
+                  "type": "ellipse",
+                  "id": "dec-meta-dot-2",
+                  "width": 4,
+                  "height": 4,
+                  "fill": "#C3D6C9"
+                },
+                {
+                  "type": "text",
+                  "id": "dec-meta-sent",
+                  "content": "2 rejected",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-danger",
+                  "height": 16,
+                  "width": 88,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "ellipse",
+                  "id": "dec-meta-dot-3",
+                  "width": 4,
+                  "height": 4,
+                  "fill": "#C3D6C9"
+                },
+                {
+                  "type": "text",
+                  "id": "dec-meta-accepted",
+                  "content": "4 accepted",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-leaf-deep",
+                  "height": 16,
+                  "width": 82,
+                  "fontWeight": "700"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dec-actions",
+              "x": 1024,
+              "y": 38,
+              "width": 276,
+              "height": 40,
+              "layout": "horizontal",
+              "alignItems": "center",
+              "justifyContent": "end",
+              "gap": 10,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dec-action-refresh",
+                  "width": 104,
+                  "height": 36,
+                  "layout": "horizontal",
+                  "alignItems": "center",
+                  "justifyContent": "center",
+                  "gap": 7,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "cornerRadius": 10,
+                  "fill": "$color-surface",
+                  "stroke": "$color-mint-border",
+                  "strokeWidth": 1,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "dec-refresh-icon",
+                      "icon": "refresh-cw",
+                      "library": "lucide",
+                      "width": 14,
+                      "height": 14,
+                      "fill": "$color-mint-muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-refresh-text",
+                      "content": "refresh",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-ink",
+                      "height": 16,
+                      "width": 58
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-actions-divider",
+                  "width": 1,
+                  "height": 20,
+                  "fill": "$color-mint-border"
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-action-exit",
+                  "width": 150,
+                  "height": 36,
+                  "layout": "horizontal",
+                  "alignItems": "center",
+                  "justifyContent": "center",
+                  "gap": 7,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "cornerRadius": 10,
+                  "fill": "$color-surface",
+                  "stroke": "$color-mint-border",
+                  "strokeWidth": 1,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "dec-exit-icon",
+                      "icon": "x",
+                      "library": "lucide",
+                      "width": 14,
+                      "height": 14,
+                      "fill": "$color-danger"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-exit-text",
+                      "content": "Close & exit",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-ink",
+                      "height": 16,
+                      "width": 100
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dec-header-rule",
+              "x": 140,
+              "y": 160,
+              "width": 1160,
+              "height": 1,
+              "fill": "$color-mint-border"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dec-progress",
+          "x": 140,
+          "y": 190,
+          "width": 1160,
+          "height": 96,
+          "layout": "horizontal",
+          "gap": 36,
+          "padding": [
+            18,
+            28
+          ],
+          "alignItems": "center",
+          "fill": "$color-surface",
+          "stroke": "$color-mint-border",
+          "strokeWidth": 1,
+          "effect": [
+            {
+              "type": "shadow",
+              "shadowType": "outer",
+              "offset": {
+                "x": 0,
+                "y": 10
+              },
+              "blur": 32,
+              "color": "rgba(22, 58, 38, 0.07)"
+            }
+          ],
+          "cornerRadius": "$radius-16",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dec-score",
+              "width": 140,
+              "layout": "vertical",
+              "gap": 2,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dec-score-num",
+                  "content": "4",
+                  "fontFamily": "$font-display",
+                  "fontSize": 40,
+                  "fill": "$color-leaf-deep",
+                  "height": 40,
+                  "width": 140,
+                  "lineHeight": 1
+                },
+                {
+                  "type": "text",
+                  "id": "dec-score-label",
+                  "content": "of 11 verified",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 140
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dec-track-wrap",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 10,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dec-track",
+                  "width": 750,
+                  "height": 10,
+                  "cornerRadius": "$radius-full",
+                  "fill": "$color-mint-paper-deep",
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dec-track-fill",
+                      "width": 273,
+                      "height": 10,
+                      "cornerRadius": "$radius-full",
+                      "fill": "$color-leaf"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dec-track-sent",
+                      "x": 277,
+                      "width": 136,
+                      "height": 10,
+                      "cornerRadius": "$radius-full",
+                      "fill": "$color-danger"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-legend",
+                  "width": 750,
+                  "height": 16,
+                  "layout": "horizontal",
+                  "gap": 18,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dec-legend-open",
+                      "layout": "horizontal",
+                      "alignItems": "center",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "dec-legend-open-dot",
+                          "width": 6,
+                          "height": 6,
+                          "fill": "$color-mint-muted"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dec-legend-open-t",
+                          "content": "5 still open",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "fill": "$color-mint-muted",
+                          "height": 16,
+                          "width": 74
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dec-legend-sent",
+                      "layout": "horizontal",
+                      "alignItems": "center",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "dec-legend-sent-dot",
+                          "width": 6,
+                          "height": 6,
+                          "fill": "$color-danger"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dec-legend-sent-t",
+                          "content": "2 rejected",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "fill": "$color-danger",
+                          "height": 16,
+                          "width": 80,
+                          "fontWeight": "700"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dec-legend-done",
+                      "layout": "horizontal",
+                      "alignItems": "center",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "dec-legend-done-dot",
+                          "width": 6,
+                          "height": 6,
+                          "fill": "$color-leaf"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dec-legend-done-t",
+                          "content": "4 accepted",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "fill": "$color-leaf-deep",
+                          "height": 16,
+                          "width": 74,
+                          "fontWeight": "700"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dec-legend-wait",
+                      "layout": "horizontal",
+                      "alignItems": "center",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "dec-legend-wait-dot",
+                          "width": 6,
+                          "height": 6,
+                          "fill": "$color-warning"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dec-legend-wait-t",
+                          "content": "70 not clustered",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "fill": "$color-mint-muted",
+                          "height": 16,
+                          "width": 104
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dec-live",
+              "width": 110,
+              "layout": "vertical",
+              "gap": 4,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dec-live-label",
+                  "content": "SSE",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 110,
+                  "fontWeight": "700",
+                  "letterSpacing": 1.2
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-live-state",
+                  "width": 110,
+                  "layout": "horizontal",
+                  "alignItems": "center",
+                  "gap": 5,
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "dec-live-dot",
+                      "width": 6,
+                      "height": 6,
+                      "fill": "$color-leaf"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-live-text",
+                      "content": "live",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "width": 40,
+                      "fontWeight": "700"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dec-left",
+          "x": 140,
+          "y": 312,
+          "width": 784,
+          "height": 700,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dec-list-head-open",
+              "x": 0,
+              "y": 0,
+              "width": 784,
+              "height": 16,
+              "layout": "horizontal",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dec-list-head-open-label",
+                  "content": "NEEDS VERIFICATION",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 260,
+                  "fontWeight": "700",
+                  "letterSpacing": 1.4
+                },
+                {
+                  "type": "text",
+                  "id": "dec-list-head-open-count",
+                  "content": "7 items",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 80,
+                  "textAlign": "right"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dec-item-editor-card",
+              "x": 0,
+              "y": 24,
+              "width": 784,
+              "height": 320,
+              "layout": "horizontal",
+              "gap": 14,
+              "padding": [
+                18,
+                22
+              ],
+              "alignItems": "start",
+              "fill": "$color-surface",
+              "stroke": "#D23B4E40",
+              "strokeWidth": 1,
+              "effect": [
+                {
+                  "type": "shadow",
+                  "shadowType": "outer",
+                  "offset": {
+                    "x": 0,
+                    "y": 10
+                  },
+                  "blur": 32,
+                  "color": "rgba(22, 58, 38, 0.07)"
+                }
+              ],
+              "cornerRadius": "$radius-16",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dec-item-editor-check",
+                  "width": 22,
+                  "height": 22,
+                  "cornerRadius": 8,
+                  "fill": "$color-surface",
+                  "stroke": "$color-mint-border",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-item-editor-body",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "width": "fill_container",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dec-item-editor-row",
+                      "layout": "horizontal",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "gap": 12,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dec-item-editor-title",
+                          "content": "销售列表：模式切换、先锋投标与迁移采购单",
+                          "fontFamily": "$font-display",
+                          "fontSize": 20,
+                          "fill": "$color-mint-ink",
+                          "height": 28,
+                          "width": 420
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dec-item-editor-badges",
+                          "layout": "horizontal",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "dec-item-editor-b-state",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "fill": "#D23B4E14",
+                              "stroke": "#D23B4E40",
+                              "strokeWidth": 1,
+                              "cornerRadius": "$radius-full",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-item-editor-b-state-t",
+                                  "content": "Rejected",
+                                  "width": 56,
+                                  "height": 16,
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-danger",
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dec-item-editor-b-records",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-mint-paper-deep",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-item-editor-b-records-t",
+                                  "content": "5 records",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-mint-muted",
+                                  "height": 16,
+                                  "width": 64
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dec-item-editor-b-area",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-leaf-soft",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-item-editor-b-area-t",
+                                  "content": "销售",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-leaf-deep",
+                                  "height": 16,
+                                  "width": 28
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dec-item-editor-b-date",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-mint-paper-deep",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-item-editor-b-date-t",
+                                  "content": "12-02",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-mint-muted",
+                                  "height": 16,
+                                  "width": 34
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-item-editor-summary",
+                      "content": "投标入口挪进销售列表的先锋投标模式；迁移后项目自动锁定。",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 14,
+                      "fill": "$color-mint-muted",
+                      "height": 24,
+                      "width": 660,
+                      "lineHeight": 1.6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dec-item-editor-foot",
+                      "width": "fill_container",
+                      "height": 24,
+                      "layout": "horizontal",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dec-item-editor-plan",
+                          "layout": "horizontal",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dec-item-editor-toggle",
+                              "content": "show test plan",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 12,
+                              "fill": "$color-leaf-deep",
+                              "height": 16,
+                              "width": 92,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "text",
+                              "id": "dec-item-editor-steps",
+                              "content": "· 5 steps",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 12,
+                              "fill": "$color-mint-muted",
+                              "height": 16,
+                              "width": 60
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "dec-item-editor-state",
+                          "content": "editing the note",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "fill": "$color-danger",
+                          "height": 16,
+                          "width": 190,
+                          "textAlign": "right"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dec-item-editor",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": 14,
+                      "cornerRadius": 12,
+                      "fill": "#D23B4E14",
+                      "stroke": "#D23B4E40",
+                      "strokeWidth": 1,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dec-editor-head",
+                          "width": "fill_container",
+                          "layout": "horizontal",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dec-editor-label",
+                              "content": "SEND BACK · WHAT MUST CHANGE",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 11,
+                              "fill": "$color-danger",
+                              "height": 16,
+                              "width": 320,
+                              "fontWeight": "700",
+                              "letterSpacing": 1.2
+                            },
+                            {
+                              "type": "text",
+                              "id": "dec-editor-required",
+                              "content": "saved · just now",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 11,
+                              "fill": "$color-leaf-deep",
+                              "height": 16,
+                              "width": 110,
+                              "textAlign": "right"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dec-editor-field",
+                          "width": "fill_container",
+                          "height": 86,
+                          "layout": "none",
+                          "fill": "#FFFFFF",
+                          "stroke": "#D23B4E40",
+                          "strokeWidth": 1,
+                          "cornerRadius": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dec-editor-text",
+                              "content": "刷新后日期列丢了年份，导出的 PDF 也跟着缺。补回年份，并加一条刷新后的回归步骤。",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 14,
+                              "fill": "$color-mint-ink",
+                              "height": 44,
+                              "x": 14,
+                              "y": 12,
+                              "width": 620,
+                              "lineHeight": 1.6
+                            },
+                            {
+                              "type": "text",
+                              "id": "dec-editor-caret",
+                              "content": "|",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 14,
+                              "fill": "$color-leaf-deep",
+                              "height": 20,
+                              "x": 14,
+                              "y": 58,
+                              "width": 8
+                            },
+                            {
+                              "type": "text",
+                              "id": "dec-editor-counter",
+                              "content": "38 / 2000",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 10,
+                              "fill": "$color-mint-muted",
+                              "height": 14,
+                              "x": 600,
+                              "y": 60,
+                              "width": 54,
+                              "textAlign": "right"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dec-editor-foot",
+                          "width": "fill_container",
+                          "layout": "horizontal",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dec-editor-hint",
+                              "content": "Saved as you type · delivered by Continue",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 11,
+                              "fill": "$color-mint-muted",
+                              "height": 16,
+                              "width": 380
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dec-editor-buttons",
+                              "layout": "horizontal",
+                              "alignItems": "center",
+                              "gap": 8,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-editor-cancel",
+                                  "content": "Undo rejection",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-danger",
+                                  "height": 16,
+                                  "width": 100,
+                                  "fontWeight": "700"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "dec-editor-confirm",
+                                  "width": 104,
+                                  "height": 32,
+                                  "layout": "horizontal",
+                                  "alignItems": "center",
+                                  "justifyContent": "center",
+                                  "gap": 6,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "cornerRadius": 8,
+                                  "fill": "$color-mint-ink",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "dec-editor-confirm-icon",
+                                      "icon": "chevron-up",
+                                      "library": "lucide",
+                                      "width": 13,
+                                      "height": 13,
+                                      "fill": "#FFFFFF"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dec-editor-confirm-text",
+                                      "content": "Hide note",
+                                      "fontFamily": "$font-sans",
+                                      "fontSize": 12,
+                                      "fill": "#FFFFFF",
+                                      "height": 16,
+                                      "width": 62,
+                                      "fontWeight": "700"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dec-item-open",
+              "x": 0,
+              "y": 356,
+              "width": 784,
+              "height": 140,
+              "layout": "horizontal",
+              "gap": 14,
+              "padding": [
+                18,
+                22
+              ],
+              "alignItems": "start",
+              "fill": "$color-surface",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "effect": [
+                {
+                  "type": "shadow",
+                  "shadowType": "outer",
+                  "offset": {
+                    "x": 0,
+                    "y": 10
+                  },
+                  "blur": 32,
+                  "color": "rgba(22, 58, 38, 0.07)"
+                }
+              ],
+              "cornerRadius": "$radius-16",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dec-item-open-check",
+                  "width": 22,
+                  "height": 22,
+                  "cornerRadius": 8,
+                  "fill": "$color-surface",
+                  "stroke": "$color-mint-border",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-item-open-body",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "width": "fill_container",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dec-item-open-row",
+                      "layout": "horizontal",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "gap": 12,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dec-item-open-title",
+                          "content": "采购结算：价差、税额与能否结算一张单说清",
+                          "fontFamily": "$font-display",
+                          "fontSize": 20,
+                          "fill": "$color-mint-ink",
+                          "height": 28,
+                          "width": 420
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dec-item-open-badges",
+                          "layout": "horizontal",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "dec-item-open-b-records",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-mint-paper-deep",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-item-open-b-records-t",
+                                  "content": "17 records",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-mint-muted",
+                                  "height": 16,
+                                  "width": 70
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dec-item-open-b-area",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-leaf-soft",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-item-open-b-area-t",
+                                  "content": "采购",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-leaf-deep",
+                                  "height": 16,
+                                  "width": 28
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dec-item-open-b-date",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-mint-paper-deep",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-item-open-b-date-t",
+                                  "content": "12-02",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-mint-muted",
+                                  "height": 16,
+                                  "width": 34
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-item-open-summary",
+                      "content": "价差、税额与结算状态并列在同一张采购单上，三项校验直接给出结论。",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 14,
+                      "fill": "$color-mint-muted",
+                      "height": 24,
+                      "width": 660,
+                      "lineHeight": 1.6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dec-item-open-foot",
+                      "width": "fill_container",
+                      "height": 30,
+                      "layout": "horizontal",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dec-item-open-plan",
+                          "layout": "horizontal",
+                          "alignItems": "center",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dec-item-open-toggle",
+                              "content": "show test plan",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 12,
+                              "fill": "$color-leaf-deep",
+                              "height": 16,
+                              "width": 92,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "text",
+                              "id": "dec-item-open-steps",
+                              "content": "· 4 steps",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 12,
+                              "fill": "$color-mint-muted",
+                              "height": 16,
+                              "width": 60
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dec-item-open-reject",
+                          "width": 100,
+                          "height": 30,
+                          "layout": "horizontal",
+                          "alignItems": "center",
+                          "justifyContent": "center",
+                          "gap": 6,
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "cornerRadius": 8,
+                          "fill": "$color-surface",
+                          "stroke": "#D23B4E40",
+                          "strokeWidth": 1,
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "dec-item-open-reject-i",
+                              "icon": "undo-2",
+                              "library": "lucide",
+                              "width": 13,
+                              "height": 13,
+                              "fill": "$color-danger"
+                            },
+                            {
+                              "type": "text",
+                              "id": "dec-item-open-reject-t",
+                              "content": "Send back",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 12,
+                              "fill": "$color-danger",
+                              "height": 16,
+                              "width": 58,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dec-item-sent",
+              "x": 0,
+              "y": 508,
+              "width": 784,
+              "height": 136,
+              "layout": "horizontal",
+              "gap": 14,
+              "padding": [
+                18,
+                22
+              ],
+              "alignItems": "start",
+              "fill": "#FFFBF9",
+              "stroke": "#D23B4E40",
+              "strokeWidth": 1,
+              "effect": [
+                {
+                  "type": "shadow",
+                  "shadowType": "outer",
+                  "offset": {
+                    "x": 0,
+                    "y": 10
+                  },
+                  "blur": 32,
+                  "color": "rgba(22, 58, 38, 0.07)"
+                }
+              ],
+              "cornerRadius": "$radius-16",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dec-item-sent-check",
+                  "width": 22,
+                  "height": 22,
+                  "cornerRadius": 8,
+                  "fill": "$color-surface",
+                  "stroke": "#D23B4E40",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-item-sent-body",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "width": "fill_container",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dec-item-sent-row",
+                      "layout": "horizontal",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "gap": 12,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dec-item-sent-title",
+                          "content": "报表导出：列顺序与合计行",
+                          "fontFamily": "$font-display",
+                          "fontSize": 20,
+                          "fill": "$color-mint-ink",
+                          "height": 28,
+                          "width": 420
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dec-item-sent-badges",
+                          "layout": "horizontal",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "dec-item-sent-b-state",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "#D23B4E14",
+                              "stroke": "#D23B4E40",
+                              "strokeWidth": 1,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-item-sent-b-state-t",
+                                  "content": "Rejected",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-danger",
+                                  "height": 16,
+                                  "width": 56,
+                                  "fontWeight": "700"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dec-item-sent-b-records",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-mint-paper-deep",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-item-sent-b-records-t",
+                                  "content": "3 records",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-mint-muted",
+                                  "height": 16,
+                                  "width": 64
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dec-item-sent-b-date",
+                              "layout": "horizontal",
+                              "padding": [
+                                3,
+                                9
+                              ],
+                              "cornerRadius": "$radius-full",
+                              "fill": "$color-mint-paper-deep",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "dec-item-sent-b-date-t",
+                                  "content": "12-02",
+                                  "fontFamily": "$font-sans",
+                                  "fontSize": 12,
+                                  "fill": "$color-mint-muted",
+                                  "height": 16,
+                                  "width": 34
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dec-item-sent-note",
+                      "width": "fill_container",
+                      "padding": [
+                        7,
+                        12
+                      ],
+                      "cornerRadius": 8,
+                      "fill": "#D23B4E14",
+                      "layout": "horizontal",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dec-item-sent-note-label",
+                          "content": "Note",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 11,
+                          "fill": "$color-danger",
+                          "height": 16,
+                          "width": 36,
+                          "fontWeight": "700"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dec-item-sent-note-text",
+                          "content": "合计行被排到表头；导出后要保留表头顺序，并补一条回归。",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 13,
+                          "fill": "$color-mint-ink",
+                          "height": 18,
+                          "width": 570
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dec-item-sent-foot",
+                      "width": "fill_container",
+                      "height": 16,
+                      "layout": "horizontal",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dec-item-sent-when",
+                          "content": "rejected 2 min ago · not delivered",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 12,
+                          "fill": "$color-warning",
+                          "height": 16,
+                          "width": 250
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dec-item-sent-actions",
+                          "layout": "horizontal",
+                          "gap": 6,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dec-item-sent-edit",
+                              "content": "Edit note",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 12,
+                              "fill": "$color-leaf-deep",
+                              "height": 16,
+                              "width": 60,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "ellipse",
+                              "id": "dec-item-sent-dot",
+                              "width": 4,
+                              "height": 4,
+                              "fill": "#C3D6C9"
+                            },
+                            {
+                              "type": "text",
+                              "id": "dec-item-sent-reopen",
+                              "content": "Reopen",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 12,
+                              "fill": "$color-mint-muted",
+                              "height": 16,
+                              "width": 50,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dec-rail",
+          "x": 956,
+          "y": 312,
+          "width": 344,
+          "height": 700,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dec-card-batch",
+              "x": 0,
+              "y": 0,
+              "width": 344,
+              "height": 176,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": 20,
+              "fill": "$color-surface",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "cornerRadius": "$radius-16",
+              "effect": [
+                {
+                  "type": "shadow",
+                  "shadowType": "outer",
+                  "offset": {
+                    "x": 0,
+                    "y": 10
+                  },
+                  "blur": 32,
+                  "color": "rgba(22, 58, 38, 0.07)"
+                }
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dec-batch-label",
+                  "content": "THIS BATCH",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 304,
+                  "fontWeight": "700",
+                  "letterSpacing": 1.4
+                },
+                {
+                  "type": "text",
+                  "id": "dec-batch-id",
+                  "content": "B-20261202-1331",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12,
+                  "fill": "$color-mint-ink",
+                  "height": 16,
+                  "width": 304
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-batch-divider",
+                  "width": 304,
+                  "height": 1,
+                  "fill": "$color-mint-border"
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-batch-items",
+                  "width": 304,
+                  "layout": "horizontal",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dec-batch-items-k",
+                      "content": "Items",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-muted",
+                      "height": 16,
+                      "width": 140
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-batch-items-v",
+                      "content": "11",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-ink",
+                      "height": 16,
+                      "width": 164,
+                      "textAlign": "right",
+                      "fontWeight": "700"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-batch-records",
+                  "width": 304,
+                  "layout": "horizontal",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dec-batch-records-k",
+                      "content": "Records linked",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-muted",
+                      "height": 16,
+                      "width": 140
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-batch-records-v",
+                      "content": "108",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-ink",
+                      "height": 16,
+                      "width": 164,
+                      "textAlign": "right",
+                      "fontWeight": "700"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-batch-time",
+                  "width": 304,
+                  "layout": "horizontal",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dec-batch-time-k",
+                      "content": "Clustered in",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-muted",
+                      "height": 16,
+                      "width": 140
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-batch-time-v",
+                      "content": "5 min",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-ink",
+                      "height": 16,
+                      "width": 164,
+                      "textAlign": "right",
+                      "fontWeight": "700"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dec-card-how",
+              "x": 0,
+              "y": 192,
+              "width": 344,
+              "height": 272,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": 20,
+              "fill": "$color-surface",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "cornerRadius": "$radius-16",
+              "effect": [
+                {
+                  "type": "shadow",
+                  "shadowType": "outer",
+                  "offset": {
+                    "x": 0,
+                    "y": 10
+                  },
+                  "blur": 32,
+                  "color": "rgba(22, 58, 38, 0.07)"
+                }
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dec-how-label",
+                  "content": "HOW THIS WORKS",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 304,
+                  "fontWeight": "700",
+                  "letterSpacing": 1.4
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-how-1",
+                  "width": 304,
+                  "layout": "horizontal",
+                  "gap": 10,
+                  "alignItems": "start",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "dec-how-1-dot",
+                      "width": 5,
+                      "height": 5,
+                      "y": 7,
+                      "fill": "$color-leaf"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-how-1-t",
+                      "content": "A tick writes the ledger immediately — there is still no submit step.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-muted",
+                      "height": 36,
+                      "width": 284,
+                      "lineHeight": 1.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-how-2",
+                  "width": 304,
+                  "layout": "horizontal",
+                  "gap": 10,
+                  "alignItems": "start",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "dec-how-2-dot",
+                      "width": 5,
+                      "height": 5,
+                      "y": 7,
+                      "fill": "$color-danger"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-how-2-t",
+                      "content": "Send back marks the item rejected; the note saves as you type.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-muted",
+                      "height": 36,
+                      "width": 284,
+                      "lineHeight": 1.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-how-3",
+                  "width": 304,
+                  "layout": "horizontal",
+                  "gap": 10,
+                  "alignItems": "start",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "dec-how-3-dot",
+                      "width": 5,
+                      "height": 5,
+                      "y": 7,
+                      "fill": "$color-leaf"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-how-3-t",
+                      "content": "Continue delivers every rejected note, then leaves /ask-uat.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-muted",
+                      "height": 36,
+                      "width": 284,
+                      "lineHeight": 1.5
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-how-4",
+                  "width": 304,
+                  "layout": "horizontal",
+                  "gap": 10,
+                  "alignItems": "start",
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "dec-how-4-dot",
+                      "width": 5,
+                      "height": 5,
+                      "y": 7,
+                      "fill": "$color-leaf"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-how-4-t",
+                      "content": "Close & exit leaves without sending; saved notes stay for the next run.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "$color-mint-muted",
+                      "height": 36,
+                      "width": 284,
+                      "lineHeight": 1.5
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dec-card-wait",
+              "x": 0,
+              "y": 480,
+              "width": 344,
+              "height": 136,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": 20,
+              "fill": "$color-mint-paper",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "cornerRadius": "$radius-16",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dec-wait-label",
+                  "content": "70 RECORDS WAITING",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 304,
+                  "fontWeight": "700",
+                  "letterSpacing": 1.4
+                },
+                {
+                  "type": "text",
+                  "id": "dec-wait-note",
+                  "content": "The next run clusters up to 12 items from 40 records; the rest stay pending.",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 36,
+                  "width": 304,
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-wait-cmd",
+                  "width": 84,
+                  "layout": "horizontal",
+                  "padding": [
+                    6,
+                    10
+                  ],
+                  "cornerRadius": "$radius-8",
+                  "fill": "$color-leaf-soft",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dec-wait-cmd-t",
+                      "content": "/ask-uat",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "width": 64
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dec-footer",
+          "x": 0,
+          "y": 1032,
+          "width": 1440,
+          "height": 88,
+          "layout": "none",
+          "fill": "$color-surface",
+          "stroke": "$color-mint-border",
+          "strokeWidth": 1,
+          "effect": [
+            {
+              "type": "shadow",
+              "shadowType": "outer",
+              "offset": {
+                "x": 0,
+                "y": -10
+              },
+              "blur": 32,
+              "color": "rgba(22, 58, 38, 0.08)"
+            }
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "dec-footer-inner",
+              "x": 140,
+              "y": 0,
+              "width": 1160,
+              "height": 88,
+              "layout": "horizontal",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dec-footer-left",
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dec-footer-pills",
+                      "layout": "horizontal",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dec-pill-accepted",
+                          "height": 24,
+                          "layout": "horizontal",
+                          "alignItems": "center",
+                          "gap": 6,
+                          "padding": [
+                            4,
+                            10
+                          ],
+                          "cornerRadius": "$radius-full",
+                          "fill": "$color-leaf-soft",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dec-pill-accepted-t",
+                              "content": "4 accepted",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 12,
+                              "fill": "$color-leaf-deep",
+                              "height": 16,
+                              "width": 72,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dec-pill-sent",
+                          "height": 24,
+                          "layout": "horizontal",
+                          "alignItems": "center",
+                          "gap": 6,
+                          "padding": [
+                            4,
+                            10
+                          ],
+                          "cornerRadius": "$radius-full",
+                          "fill": "#D23B4E14",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dec-pill-sent-t",
+                              "content": "2 rejected",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 12,
+                              "fill": "$color-danger",
+                              "height": 16,
+                              "width": 74,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dec-pill-open",
+                          "height": 24,
+                          "layout": "horizontal",
+                          "alignItems": "center",
+                          "gap": 6,
+                          "padding": [
+                            4,
+                            10
+                          ],
+                          "cornerRadius": "$radius-full",
+                          "fill": "$color-mint-paper-deep",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dec-pill-open-t",
+                              "content": "5 open",
+                              "fontFamily": "$font-sans",
+                              "fontSize": 12,
+                              "fill": "$color-mint-muted",
+                              "height": 16,
+                              "width": 48,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "dec-footer-hint",
+                      "content": "Rejected notes are saved immediately; Continue delivers them.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 16,
+                      "width": 480
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dec-footer-right",
+                  "layout": "horizontal",
+                  "alignItems": "center",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dec-footer-note",
+                      "content": "Continue closes this page, leaves /ask-uat, and sends 2 notes.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 34,
+                      "width": 240,
+                      "lineHeight": 1.5,
+                      "textAlign": "right"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dec-continue",
+                      "width": 232,
+                      "height": 44,
+                      "layout": "horizontal",
+                      "alignItems": "center",
+                      "justifyContent": "center",
+                      "gap": 8,
+                      "cornerRadius": 12,
+                      "fill": "$color-leaf-deep",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "dec-continue-icon",
+                          "icon": "arrow-right",
+                          "library": "lucide",
+                          "width": 15,
+                          "height": 15,
+                          "fill": "#FFFFFF"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dec-continue-text",
+                          "content": "Send feedback & continue",
+                          "fontFamily": "$font-sans",
+                          "fontSize": 14,
+                          "fill": "#FFFFFF",
+                          "height": 18,
+                          "width": 180,
+                          "fontWeight": "700"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "x-paintress": {
     "spec": "1",
-    "generator": "paintress/0.9.2",
-    "updated_at": "2026-12-02T06:16:14.737Z",
+    "generator": "paintress/0.11.0",
+    "updated_at": "2026-12-03T03:15:10.720Z",
     "created_at": "2026-12-02T06:05:44.147Z"
   }
 }

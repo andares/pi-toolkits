@@ -73,7 +73,7 @@ export function buildUatKickoff(input: KickoffInput): string {
 
 	lines.push(
 		"",
-		"Already open acceptance items (link new evidence here instead of duplicating):",
+		"Already open acceptance items, including sent-back ones (link rework evidence here instead of duplicating):",
 		existing,
 		"",
 		"Rules:",
@@ -102,10 +102,11 @@ export const UAT_MODE_BANNER = [
 	"[ASK-UAT — ACCEPTANCE]",
 	"The operator is accepting behaviour on the page that is open in their browser.",
 	"`uat_item` is active: create, link, amend, merge or drop acceptance items when asked.",
-	"Do not write the ledger or edit code by hand — the page writes check events itself.",
+	"An item the operator sent back stays in the queue with their note — do not recreate it; link the rework evidence to it.",
+	"Do not write the ledger or edit code by hand — the page writes check, reject and send events itself.",
 ].join("\n");
 
 /** One-line status for the command notice. */
 export function describeCounts(state: UatState): string {
-	return `${state.counts.open} open · ${state.counts.checked} accepted · ${state.counts.pendingNew} new · ${state.counts.pendingLegacy} unlabeled`;
+	return `${state.counts.open} open · ${state.counts.sentBack} rejected · ${state.counts.checked} accepted · ${state.counts.pendingNew} new · ${state.counts.pendingLegacy} unlabeled`;
 }

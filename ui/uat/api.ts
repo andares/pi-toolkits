@@ -1,9 +1,14 @@
 /**
  * Typed access to the UAT server.
  *
- * Same contract as the plan page: the token comes from the URL the extension
+ * Same contract as the review pages: the token comes from the URL the extension
  * opened, every API call echoes it, and SSE is how the page learns that
  * something changed (including changes written by another pi session).
+ *
+ * `reject` is called both when the operator presses Send back and on every
+ * autosave of the note; the server appends an event each time and derivation
+ * keeps the latest. `continue`/`exit` are terminal: the server replies first
+ * and closes on the next tick.
  */
 export interface UatItem {
 	id: string;
@@ -20,6 +25,9 @@ export interface UatItem {
 	checkedAt?: string;
 	reopened: boolean;
 	missingReports: string[];
+	rejectedAt?: string;
+	rejectNote?: string;
+	deliveredAt?: string;
 }
 
 export interface PendingRecord {
@@ -43,6 +51,7 @@ export interface RetiredRecord {
 export interface UatCounts {
 	items: number;
 	open: number;
+	sentBack: number;
 	checked: number;
 	pending: number;
 	pendingNew: number;
@@ -56,6 +65,8 @@ export interface UatPayload {
 	skipped: number;
 	items: UatItem[];
 	open: UatItem[];
+	sentBack: UatItem[];
+	review: UatItem[];
 	checked: UatItem[];
 	pending: PendingRecord[];
 	retired: RetiredRecord[];
@@ -63,6 +74,17 @@ export interface UatPayload {
 	lastEventTs?: string;
 	counts: UatCounts;
 	records: Array<{ id: string; title: string; at?: string }>;
+}
+
+/** An HTTP response the server answered; the page can stay open and show it. */
+export class ApiError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+	) {
+		super(message);
+		this.name = "ApiError";
+	}
 }
 
 const token = new URLSearchParams(window.location.search).get("t") ?? "";
@@ -77,9 +99,24 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 		},
 	});
 	if (!response.ok) {
-		throw new Error(`${init.method ?? "GET"} ${path} → HTTP ${response.status}`);
+		const text = await response.text();
+		let message = `${init.method ?? "GET"} ${path} → HTTP ${response.status}`;
+		try {
+			const parsed = JSON.parse(text) as { error?: unknown };
+			if (typeof parsed.error === "string") message = parsed.error;
+		} catch {
+			// A non-JSON error body keeps the status-based message.
+		}
+		throw new ApiError(message, response.status);
 	}
 	return (await response.json()) as T;
+}
+
+/** Terminal requests must not strand the tab when the host is unreachable. */
+function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), 3_000);
+	return run(controller.signal).finally(() => clearTimeout(timer));
 }
 
 export function fetchState(): Promise<UatPayload> {
@@ -94,6 +131,32 @@ export async function toggle(item: string, checked: boolean): Promise<UatPayload
 	return response.state;
 }
 
+export async function reject(item: string, note: string): Promise<UatPayload> {
+	const response = await request<{ ok: boolean; state: UatPayload }>("/api/reject", {
+		method: "POST",
+		body: JSON.stringify({ item, note }),
+	});
+	return response.state;
+}
+
+export async function unreject(item: string): Promise<UatPayload> {
+	const response = await request<{ ok: boolean; state: UatPayload }>("/api/unreject", {
+		method: "POST",
+		body: JSON.stringify({ item }),
+	});
+	return response.state;
+}
+
+export function continueUat(): Promise<{ ok: true; rejected: number }> {
+	return withTimeout((signal) =>
+		request<{ ok: true; rejected: number }>("/api/continue", { method: "POST", signal }),
+	);
+}
+
+export function exitUat(): Promise<{ ok: true }> {
+	return withTimeout((signal) => request<{ ok: true }>("/api/exit", { method: "POST", signal }));
+}
+
 export function fetchReport(id: string): Promise<{ id: string; text: string }> {
 	return request<{ id: string; text: string }>(`/api/report?id=${encodeURIComponent(id)}`);
 }
@@ -102,9 +165,20 @@ export function subscribe(
 	onState: () => void,
 	onError: (message: string) => void,
 	onStatus?: (connected: boolean) => void,
+	onClosed?: (reason: string) => void,
 ): () => void {
 	const source = new EventSource(`/api/events?t=${encodeURIComponent(token)}`);
 	source.addEventListener("state", () => onState());
+	source.addEventListener("closed", (event) => {
+		let reason = "closed";
+		try {
+			const parsed = JSON.parse((event as MessageEvent).data) as { reason?: unknown };
+			if (typeof parsed.reason === "string") reason = parsed.reason;
+		} catch {
+			// A malformed close reason is still a close.
+		}
+		onClosed?.(reason);
+	});
 	source.onopen = () => onStatus?.(true);
 	source.onerror = () => {
 		onStatus?.(false);

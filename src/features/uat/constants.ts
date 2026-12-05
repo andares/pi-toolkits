@@ -17,6 +17,8 @@ export const MAX_ITEMS_PER_RUN = 12;
 
 /** Close the page server after this long without a request (2 hours). */
 export const UAT_IDLE_CLOSE_MS = 2 * 60 * 60 * 1000;
+/** Longest remediation note the page may store for one rejection. */
+export const MAX_REJECT_NOTE = 2000;
 /** How often the server checks the ledger for changes written by another process. */
 export const UAT_WATCH_MS = 1500;
 /** Footer/status key (not rendered today; kept for symmetry with other features). */

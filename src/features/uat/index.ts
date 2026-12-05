@@ -116,11 +116,11 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 		return current;
 	}
 
-	function closeServer(): void {
+	function closeServer(reason = "closed"): void {
 		if (!server) return;
 		const handle = server;
 		server = undefined;
-		void handle.close();
+		void handle.close(reason);
 	}
 
 	function clearIdle(): void {
@@ -132,12 +132,12 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 		lastActivity = Date.now();
 	}
 
-	function leave(ctx: ExtensionContext, reason: string): void {
+	function leave(ctx: ExtensionContext, reason: string, code = "closed"): void {
 		if (!active && !server) return;
 		active = false;
 		batch = undefined;
 		clearIdle();
-		closeServer();
+		closeServer(code);
 		pi.setActiveTools(toolsWith([], [UAT_ITEM_TOOL]));
 		ctx.ui.notify(`ask-uat: ${reason}`, "info");
 	}
@@ -149,7 +149,7 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 			if (!active || !server) return;
 			if (Date.now() - lastActivity < idleCloseMs) return;
 			const ctx = ctxRef;
-			if (ctx) leave(ctx, "page closed after inactivity.");
+			if (ctx) leave(ctx, "page closed after inactivity.", "idle");
 		}, Math.min(60_000, Math.max(1_000, Math.floor(idleCloseMs / 4))));
 		idleTimer.unref();
 	}
@@ -203,7 +203,9 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 		pi.sendUserMessage(
 			buildUatKickoff({
 				pending: planned.picked,
-				openItems: fresh.open,
+				// Rejected items are still open for acceptance and must stay in
+				// the "do not duplicate" list; the agent got their notes already.
+				openItems: fresh.review,
 				maxCandidates,
 				maxItems,
 				legacy: includeLegacy,
@@ -258,6 +260,39 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 			portAttempts: options.portAttempts,
 			now,
 			onActivity: touch,
+			isBusy: () => (ctxRef ? !ctxRef.isIdle() : true),
+			onContinue: (message, items) => {
+				const activeCtx = ctxRef;
+				if (!activeCtx) throw new Error("no active session");
+				pi.sendUserMessage(message);
+				if (!root) return;
+				try {
+					const at = now();
+					appendEvent(ledgerPath(root), {
+						v: 1,
+						id: newEventId(at),
+						ts: at.toISOString(),
+						type: "send",
+						items: [...items],
+					});
+				} catch (error) {
+					activeCtx.ui.notify(
+						`ask-uat: feedback sent, but the delivery record could not be written: ${
+							error instanceof Error ? error.message : String(error)
+						}`,
+						"warning",
+					);
+				}
+			},
+			onClose: (reason) => {
+				const activeCtx = ctxRef;
+				if (!activeCtx) return;
+				leave(
+					activeCtx,
+					reason === "continue" ? "feedback sent." : "closed.",
+					reason,
+				);
+			},
 		});
 		active = true;
 		touch();
@@ -295,7 +330,7 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 					ctx.ui.notify("ask-uat: not open.", "info");
 					return;
 				}
-				leave(ctx, "closed.");
+				leave(ctx, "closed.", "off");
 				return;
 			}
 			if (arg === "open") {
@@ -340,7 +375,7 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 		active = false;
 		batch = undefined;
 		clearIdle();
-		closeServer();
+		closeServer("session");
 		// Session state never leaks: remove the phase tool unconditionally, then
 		// recompute the record tool from the new project's framework and phase.
 		pi.setActiveTools(toolsWith([], [UAT_ITEM_TOOL]));
@@ -350,7 +385,7 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 
 	pi.on("session_shutdown", () => {
 		clearIdle();
-		closeServer();
+		closeServer("shutdown");
 		active = false;
 	});
 }

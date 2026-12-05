@@ -78,20 +78,19 @@
 CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规则是我们的工作方式，
 对使用者既无用又会被读成承诺（一旦某轮窗口因故未跑满，用户会当成毁约而不是维护节奏）。
 
-（当前：强制窗口 1.4 / 1.5 / 1.6 / 1.7，1.5 线含 1.5.0、1.5.1 与 1.5.2，1.6 线含 1.6.0 与 1.6.1；向后探针
-1.3 / 1.2 / 1.1 / 1.0 **四条线全绿**（矩阵每版 1049 项全过，无跳过），1.0 线含 1.0.0–1.0.4，已是本轮
-探针额度的最老一线；再往下的 0.99.x 在上一轮探过且全绿，只是这一轮不在探针预算里（窗口滑一格、探针也
-跟着滑一格），所以它不再进入声明——没实测过的版本不上对外文案。更老的 0.87.x 在 2026-10-23 之前的轮次
-**停在 0.87.x**——0.87 的 `ToolDefinition` 没有 `defaultActive`（`ask/scratch-tool` 与
-`init/tool` 两处），且 `ToolCallEvent` 上没有 `parentToolCallId`（2026-10-24 审批日志、
-2026-10-26 init 新增的依赖），typecheck 红属探测结论、不改代码（本轮探针额度已满，未重探）；
-**public floor = 1.0.0**，peer 写 `>=1.0.0`，实测覆盖 1.0.0 → 1.7.0。）
+（当前：强制窗口 1.5 / 1.6 / 1.7 / 1.8，1.5 线含 1.5.0、1.5.1 与 1.5.2，1.6 线含 1.6.0 与 1.6.1，
+1.7 与 1.8 各只有 .0；向后探针 1.4 / 1.3 / 1.2 / 1.1 **四条线全绿**（矩阵每版 1101 项全过，无跳过），
+1.1.0 已是本轮探针额度的最老一线；再往下的 1.0.x（含 1.0.0–1.0.4）在上一轮探过且全绿，只是这一轮
+不在探针预算里（窗口滑一格、探针也跟着滑一格），所以它不再进入声明——没实测过的版本不上对外文案。
+更老的 0.99.x / 0.87.x 结论见上文历史与停探原因（`defaultActive` / `parentToolCallId`，不改代码）；
+**public floor = 1.1.0**，peer 写 `>=1.1.0`，实测覆盖 1.1.0 → 1.8.0。）
 
 - 窗口每随一条新版本线发布向前滑一格（窗口恒定 4 条），掉出窗口的老线不是“坏了”，
   只是不再被强制保持绿色；它还在不在对外下限里，由**探针**说话：探得到就继续算兼容，
   探不到就停。历史：0.86.x → 0.87.x（2026-10-10，1.1 发布）→ 0.99.x（2026-10-13，
   1.2 发布）→ 1.0.x（2026-10-17，1.3 发布）→ 1.1.x（2026-10-23，1.4 发布）→
-  1.2.x（2026-11-04，1.5 发布）→ 1.3.x（2026-11-20，1.6 发布）→ 1.4.x（2026-11-30，1.7 发布）。
+  1.2.x（2026-11-04，1.5 发布）→ 1.3.x（2026-11-20，1.6 发布）→ 1.4.x（2026-11-30，1.7 发布）→
+  1.5.x（2026-12-05，1.8 发布）。
   README 的 Requirements 段、badge、源码注释里的「已验证区间」都随实测结果同步修改。
 - **peer 声明规则**（pi ≥ 0.99 启动时校验）：宿主提供的包（`@earendil-works/pi-*`）
   **只能**放进 `peerDependencies`，进 `dependencies` 会被 pi 告警
@@ -258,14 +257,14 @@ Windows/WSL 上解析为 `ctrl+f` —— 于是选择器永远收不到按键。
 `agent-session.js` 逐文件 diff，有变化就同步代码或改正注释里的版本声明。
 两类区间声明要分开写：**支持声明**（「supported window」等）必须与 peer 下限一致 /
 或注明是强制窗口；**逐版本事实**（某函数在哪个区间字节级一致）按实际 diff 结果写，
-不得为了对齐下限而外扩（例如 `compaction.js` 只在这里说 1.4.0 变过一次）。当前窗口 1.4.0 → 1.7.0（1.5.2、1.6.0、1.6.1 与 1.7.0 均未改 `utils.js` / `agent-session.js` / `model-selector.js`；`compaction.js` 与 `usage-totals.js` 的 1.7.0 变化见下）：
+不得为了对齐下限而外扩（例如 `compaction.js` 只在这里说 1.4.0 变过一次）。当前窗口 1.5.0 → 1.8.0（1.6.0、1.6.1、1.7.0 与 1.8.0 均未改 `utils.js` / `model-selector.js`；`agent-session.js` 的 1.8.0 变化与 `compaction.js` / `usage-totals.js` 的 1.7.0 变化见下）：
 `usage-totals.js` 在窗口内只变过一次（1.5.0 给 `cost` 加了 `totalFromProvider` 合并规则，
 已镜像；数值字段未动），`utils.js` 最后一次变化是 1.5.1（`truncateText` 换 `sliceHead`，
 只影响我们从宿主导入的序列化器），`agent-session.js` 在 1.2.0（prompt 处理
 重构成 `_prepareRun`/`_startRun`）、1.3.0（tool-restore 路径）、1.4.0（溢出恢复与
 tool-restore）、1.5.0（摘要请求的 auth 解析改走 stream 函数自带的 runtime；`_applyToolLoadout`
 按「保留顺序 + 追加新增」稳定下来，#11495）、1.5.1（五处，见下）各变一次，
-但 `cycleModel` 在 1.2.0 → 1.6.1 字节级一致，`compaction.js`
+但 `cycleModel` 在 1.2.0 → 1.8.0 字节级一致（1.8.0 重构了 `prompt()` 的排队与鉴权顺序，`cycleModel` 不在其中），`compaction.js`
 只在 1.4.0 变了一次点——摘要不再按 `reserveTokens` 设 `maxTokens` 上限（#9512），
 且 `/compact <instructions>` 也追加到 split-turn 前缀（#11058）；两处都按 1.4.0 语义
 镜像到全窗口，注释里写明了为何不做按版本分支。`model-selector.js` 在 1.5.0 变过一次
@@ -375,6 +374,33 @@ assistant thinking 写进摘要请求（thinking 可能不在模型活动上下�
   「怎么恢复这个会话」上报（`ProgramResumeReporter`）与 `--agent-dir` 参数、`models.json` 错误
   处理改写。收尾链（drainInput → stop → dispose → flushStdout → exit）未动；`resource-loader.js`
   未变，所以「宿主提供包只能用 peerDependencies」的规则不变。
+
+1.8.0（新窗口线）逐文件结论（2026-12-05 实测 diff，tarball 解包 + 逐函数提取比对）：
+
+- **我们 patch 或镜像的文件全部无需同步**：`usage-totals.js`、`compaction.js`、`compaction/utils.js`、
+  `model-selector.js`、`resource-loader.js` 与 1.7.0 字节级相同；`keybindings.js`（core）只把内联的
+  WSL 判断换成 `isWSL()` 工具函数，键位表一字未变；`extensions/runner.js` 只有一行 import 归置；
+  `agent-session.js` 里 `cycleModel` / `sendUserMessage` / `_tryExecuteExtensionCommand` /
+  `_restoreToolsFromTranscript` / `setActiveToolsByName` / `reload` / `getLastAssistantText` /
+  `_applyToolLoadout` 逐函数与 1.7.0 一致 → favorites 的两个 patch、autostart 的命令派发、
+  compact 的镜像与宿主验证上下文全部无需改动。
+- `agent-session.js` 的 8 处 hunk 都是宿主自身重构：`prompt()` 的排队与鉴权顺序重排
+  （`_preparePrompt` 只做输入钩子与模板展开、新增 `_validateModelAndAuth` / `_queuePrompt`，
+  修 #12186 的双 prompt 竞态——扩展命令早退分支的位置与语义不变）、`resolveTreeNavigationTarget`
+  抽出（树导航对 user/custom 消息的叶子落点）、`appendUsage` 通道（子代理用量入会话，配合
+  `pi.appendUsage`）。均不影响我们。
+- `extensions/types.d.ts` 全为增量：`pi.appendUsage(record)` / `UsageRecord` / `AppendUsageHandler`。我们不用。
+- `interactive-mode.js` 动了 140 行：死终端路径重构（`emergencyTerminalExit` → `handleTerminalLost`，
+  #12317——会走完 `runtimeHost.dispose()` 再 exit 129，对扩展的 `session_shutdown` 语义不变）、
+  `getCustomSessionDir()` 取代 `getSessionDir()` 决定新会话目录、llama.cpp 登录后的选择状态、
+  启动时对 `terminal_lost` 的 crash 提示。收尾链（drainInput → stop → dispose → flushStdout → exit）未动。
+- `agent-session-runtime.js`：resume/new/fork 全部改传 `getCustomSessionDir()`（自定义会话目录显式
+  传播）、fork 时保持当前 cwd。keep 的 `switchSession` 走宿主公开 API（`ctx.switchSession`），
+  不在这条内部路径上，实测矩阵 1101 项全过佐证。
+- pi-tui 1.8.0：`select-list.js`、`settings-list.js`、`tui-alt-screen.js` 一字未动；`keybindings.js`
+  只给 `tui.input.deleteLeft` / `deleteRight` 各加一个 `shift+backspace` / `shift+delete` 默认键。
+  插件三键（ctrl+a / ctrl+j / ctrl+alt+y）与 keep 的 `ctrl+r` 均重新审计通过：后者仍只是
+  `app.session.rename` 的 🔵 屏属提示，没有新增冲突。
 
 ## Release
 
@@ -631,8 +657,8 @@ pi 没有「提交注册」这一步：官方编目 https://pi.dev/packages 是�
 ### 已验证
 
 - 测试：`pnpm test` 61 个文件 / 1049 测试全绿；`pnpm check:compat` 在强制窗口
-  1.4.0–1.7.0 全绿（矩阵每版 1049 项全过），向后探针 1.3.x / 1.2.x / 1.1.x / 1.0.x 也全绿（0.87.x
-  上一轮因 `defaultActive` 停探、不改代码）—— **public floor 1.0.0**，peer `>=1.0.0`。
+  1.5.0–1.8.0 全绿（矩阵每版 1101 项全过），向后探针 1.4.x / 1.3.x / 1.2.x / 1.1.x 也全绿
+  —— **public floor 1.1.0**，peer `>=1.1.0`。
 - 真实 pi 1.7.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`）；
   历史冒烟（1.5.2 同命令回 `OK`；1.4.0 项目 autostart 派发 `/ask` → 模型调用 `scratchpad`）；
   第一轮的工具集里就含 `scratchpad`，`plan.md` 写入 `/tmp/pi-ask/<session>/` 成功。
@@ -731,6 +757,9 @@ session_start(reason 过滤)
 - `sendUserMessage` 的 "/cmd" 触发语义在 0.99–1.4 全区间成立（`_tryExecuteExtensionCommand`
   与 `sendUserMessage` 包装逐字节一致，矩阵 typecheck/test + 真实冒烟已过；
   2026-10-23 随窗口迁移复核）
+- 2026-12-05 随 1.8 迁移复验：窗口 1.5.0–1.8.0 + 探针 1.4/1.3/1.2/1.1 全绿
+  （每版 1101 项），floor 1.1.0；1.8.0 虽重排了 prompt 排队与鉴权，扩展命令早退分支
+  经 tarball diff 仍逐字节一致。
 - 与 pi-add-dir 的 session_start 顺序：命令执行时 pi-add-dir 必已完成注册
   （扩展加载先于全部 session_start）——冒烟确认无问题
 
@@ -860,8 +889,8 @@ roots；自带完整框架的 root 标记 `independent`，不接管。
 
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（init 11 个测试文件 / 122 用例）；
   `pnpm check:keybindings` 全部 ✅（未新增任何键位）。
-- `pnpm check:compat`：窗口 1.4.0–1.7.0 全绿（矩阵每版 1049 项全过），探针 1.3.x / 1.2.x / 1.1.x / 1.0.x 全绿、
-  0.87.x 停探（`defaultActive`），floor 1.0.0。
+- `pnpm check:compat`：窗口 1.5.0–1.8.0 全绿（矩阵每版 1101 项全过），探针 1.4.x / 1.3.x / 1.2.x / 1.1.x 全绿，
+  floor 1.1.0（1.0.x 上一轮探过且全绿，本轮不在探针预算内）。
 - 测试稳定性（2026-11-04）：矩阵并发四沙箱时，vitest 默认 worker 数（22 核 → 21）会因内存
   压力让**不同的**测试偶发超时（1.0.2 的 git fixture、1.0.1 的动态 import），把 floor 拖到噪声上。
   已收敛测试环境（`vitest.config.ts`：`maxWorkers: 4`、30s 超时；`detect.test.ts` 的
@@ -1012,7 +1041,7 @@ src/features/permission/
 - footer 状态 `perm i:A/A o:A/ask`（A=allow、a=ask、D=deny，按等级着色）；
   `before_agent_start` 追加系统提示横幅说明策略与「拒绝是策略决定、不要换等价命令重试」。
 - 测试：`pnpm test` 61 个文件 / 1049 测试全绿；`pnpm check:compat` 强制窗口
-  1.4.0–1.7.0 + 向后探针 1.3.x / 1.2.x / 1.1.x / 1.0.x 全绿（floor 1.0.0）；
+  1.5.0–1.8.0 + 向后探针 1.4.x / 1.3.x / 1.2.x / 1.1.x 全绿（floor 1.1.0）；
   真实 pi 1.7.0 冒烟（`pi -ne -e ./src/index.ts ... 'Reply with exactly: OK'`）回 OK 无警告。
 
 ### 补充：同一会话的 `session_start` 可能发多次
@@ -1227,6 +1256,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已实现并验证（2026-11-25）
 
+- 2026-12-05 随 1.8 迁移复验：窗口 1.5.0–1.8.0 + 探针 1.4/1.3/1.2/1.1 全绿
+  （每版 1101 项），floor 1.1.0；真实 pi 1.8.0 冒烟回 `OK`。本轮未引入新宿主 API。
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（keep 41 例：折叠/探活/补写/笔记回退/rebuild/四条拒绝理由/取消回滚/`--all` 过滤/picker 键位）。
 - 真实 pi 1.6.0 + tmux 冒烟（`-ne -e ./src/index.ts`，独立 `--session-dir`）：`/keep-quit` 后账本落 `keep`、进程退出；重开新会话
   notice `2 not loaded`；`/keep-load` 列表 `○`/`●` 两段（用 `capture-pane -e` 确认置灰色值不同）；enter 载入后注入 `[keep] Resumed …`
@@ -1270,7 +1301,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 - **默认文件名**：`specTitleFromBrief` 取第一条非空、非围栏行，去标题/列表标记，
   再经 `specSlug`（40 字符封顶）；拿不到就回落 `spec`。模型可在 `spec_submit` 的 `path` 里改。
 - **依赖**：`pi.on("input")` 与 `InputEventResult.transform` 在 1.0.4 与 1.3.0 的 `types.d.ts` 里就
-  已存在（floor 1.0.0 起可用），不靠新宿主 API。
+  已存在（两者都在当前 floor 1.1.0 之内），不靠新宿主 API。
 
 ### 不变量
 
@@ -1318,6 +1349,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证
 
+- 2026-12-05 随 1.8 迁移复验：窗口 1.5.0–1.8.0 + 探针 1.4/1.3/1.2/1.1 全绿
+  （每版 1101 项），floor 1.1.0；真实 pi 1.8.0 冒烟回 `OK`。本轮未引入新宿主 API。
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（spec 109 例）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 已更新 assets（`ui:check` 的 git-clean 断言需在提交 assets 后成立）。
 - 命令：只注册 `/ask-spec`（`/ask-plan` 别名 2026-11-27 移除）；裸命令武装等下一条消息（`specs/<slug>.md` 取需求首行），
   `spec_submit` 默认不在工具集里，进入评审期才激活；旧 `plan_submit` 仍被相位判定识别。
@@ -1408,7 +1441,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 ### 已验证（2026-11-25）
 
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（新增 talk 命令生命周期、快照刷新、Continue 时 compact 等回归）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 产物在 `src/features/review-page/assets/`。
-- `pnpm check:compat`：窗口 1.4.0–1.7.0 全绿（矩阵每版 1049 项全过），探针 1.3 / 1.2 / 1.1 / 1.0 全绿，**floor 1.0.0**、peer 声明一致（新代码只碰 `getBranch` / `buildContextEntries` / `sendUserMessage` / `isIdle`）。
+- `pnpm check:compat`：窗口 1.5.0–1.8.0 全绿（矩阵每版 1101 项全过），探针 1.4 / 1.3 / 1.2 / 1.1 全绿，**floor 1.1.0**、peer 声明一致（新代码只碰 `getBranch` / `buildContextEntries` / `sendUserMessage` / `isIdle`）。
 - 真实 pi 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`。
 - 真实会话端到端（tmux + 独立 `PI_CODING_AGENT_DIR`）：模型回答后 `/ask-talk` → 页面在 3501 打开、`/api/state` 报 `items=4 headings=[(2,Alpha),(2,Beta)]` → `POST /api/continue` 带一条 note + 一句话 → 会话里出现**逐字节符合模板**的两段式消息（`### Alpha` / `> Alpha` / `- …` / `## Operator's message`），模型据此改了标题，端口随即关闭（curl exit 7）。
 - Playwright 目检（真实 `buildTalkState` 产的 state + 构建产物）：talk 页 12 块、右栏统计与批注索引、底栏 pill + 输入框 + Continue；索引条 5 根横杠（2px/8px 间距）、悬停展开浮窗（缩进 + 当前节竖条）、点击跳到目标块（`scrollY 970`、`activeRow=2.1 The dialectic`）；回顶在 `rail.bottom=-405` 出现、`rail.bottom=165` 不出现；1024px 下索引条 `display:none`；输入框失焦 24px、聚焦四行 96px。
@@ -1449,6 +1482,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `item` | `uat_item` | 验收项（2–3 句摘要 + 步骤 + 证据记录） |
 | `link` | `uat_item` | 新证据挂到已有项（N:M 的桥） |
 | `check` / `uncheck` | 页面 | 验收决定，即时落盘 |
+| `reject` / `unreject` / `send` | 页面 | 打回（带整改备注，≤2000 字）、撤销打回、Continue 的交付标记 |
 | `amend` / `merge` / `drop` | `uat_item` | 修订 / 合并 / 作废（`drop` 可只读记录 id 而不建项） |
 
 派生（`deriveState`，纯函数）：
@@ -1458,6 +1492,10 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
   只有文件的旧记录（`/ask-uat legacy` 才纳入）；`counts` 给 `pendingNew` / `pendingLegacy` / `retired` 三个数。
 - `reopened` = 项内**最新证据记录自身的时间**（分钟对齐）不早于最后一次 `check` 所在分钟。
   `evidenceUpdatedAt` 只记录「最后一次挂证据」，不参与判定——否则补挂历史证据会误重开。
+- 项有三种状态：open / rejected（`sentBack`，带 `rejectNote` 与 `deliveredAt`）/ checked。`check` 与
+  `reject` 互斥、最新决定生效；`send` 只给当前 rejected 的项打交付标记，新 reject 清掉它。`review` =
+  open + sentBack 按证据时间合并排序（页面列表与聚类工作单的「已有开放项」都取它）；`merge` 不静默丢打回：
+  目标未接受且源有较新的 rejection 时转移到目标。旧版本读到新事件类型会跳过（计 `skipped`），不崩。
 - 退休两条通道：`drop` 事件的 `reports`（不建项）与 `candidate.hint` 以 `none:` 开头的派生过滤（不写账本）。
   两者都不回队列，但都在 `state.retired` 里可见。
 - `merge` 把源项的记录并入目标并隐藏源；`drop` 只标记，事件不删。
@@ -1486,6 +1524,18 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 6. **账本存储先进 JSONL**：数据量上来（单仓上千记录 / 上万事件，或需要聚合查询）再迁 SQLite，
    见 `.agents/memory/FUTURE.md` F7。
 
+### 决策（崔总 2026-12-03 定，`specs/按方案开干吧.md`）
+
+1. **备注边打边存，唯一提交是 Continue**（设计稿 `design/ask-uat.ptr` 第二块板已确认）：打回立即写
+   `reject`（空 note 允许），Continue 对空 note 是硬闸（按钮禁用 + 服务端 400）。
+2. **Close & exit 不发消息**：确认框报「N 条打回备注已保存但未交付」，退出相位但账本保留。
+3. **Continue / exit 都要求 `ctx.isIdle()`**：agent 跑着返回 409，页面提示等待、不关页；`closing` 之后
+   reject/unreject 同样 409，晚到的自动保存改写不了刚交付的账本。
+4. **消息只给 rejected 项写完整块**（records 最多 3 个 + `+N more`、spec 行、note 原文不截断）；
+   accepted / undecided 只报数字；已接受项先 untick 才能打回。
+5. **文档口径**从「没有提交」改为「决定即时写入；Continue 是交付步骤」（README × 2、UAT 合同、
+   init 模板、CHANGELOG 同步）。
+
 ### 落位
 
 | 文件 | 职责 |
@@ -1496,24 +1546,39 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `src/features/uat/record-tool.ts` | `record_change`（框架存在时激活） |
 | `src/features/uat/item-tool.ts` | `uat_item`（仅 `/ask-uat` 期间） |
 | `src/features/uat/prompt.ts` | 聚类工作单、阶段横幅、计数行 |
-| `src/features/uat/server.ts` | `/api/state`、`/api/toggle`、`/api/report`、ledger mtime 监听 |
-| `src/features/uat/index.ts` | 命令、相位、工具激活、空闲关服 |
+| `src/features/uat/server.ts` | `/api/state`、`/api/toggle`、`/api/reject`、`/api/unreject`、`/api/continue`、`/api/exit`、`/api/report`、closed 广播、closing/busy 锁、ledger mtime 监听 |
+| `src/features/uat/feedback.ts` | Continue 的消息构建（纯函数） |
+| `src/features/uat/index.ts` | 命令、相位、工具激活、空闲关服、Continue 发消息 + `send` 事件 |
 | `ui/uat/` + `ui/vite.config.uat.ts` | 第二套 Solid 单页（产物 `src/features/uat/assets/`） |
 | `src/lib/web-review.ts` | spec/uat 共用的 HTTP 壳（token、Host/Origin、端口池、静态文件、SSE） |
 
 ### 已验证
 
+- 2026-12-05 随 1.8 迁移复验：窗口 1.5.0–1.8.0 + 探针 1.4/1.3/1.2/1.1 全绿
+  （每版 1101 项），floor 1.1.0；真实 pi 1.8.0 冒烟回 `OK`。`server.test.ts` 去掉
+  `portAttempts: 1`，避免四个兼容沙箱并发时撞同一固定端口（EADDRINUSE flake）。
+- 2026-12-03 出口与打回轮：全量 `pnpm test` **64 文件 / 1106 测试**全绿（UAT 增至 7 文件 / 128 用例，
+  另有 `ui/uat/lifecycle.test.ts` 5 例）；`pnpm typecheck`、`pnpm ui:typecheck`、`pnpm ui:build` 绿，
+  `pnpm ui:check` 的构建通过、git-clean 断言待 assets 随本轮提交后成立。Playwright（mock state + 构建产物）：
+  Close & exit 原生确认含未交付计数 → 终态「Acceptance closed」；Send back 打开编辑器
+  （`72px→82px→180px` 封顶）；清空备注后 Continue 禁用；重新填备注 → saved → Continue → 终态
+  「Feedback sent」；Hide note 收起编辑器。第三方复核又复现并修掉两个竞态：`closed: continue/exit`
+  先于 HTTP 响应到达时终态被误显示为普通关闭；编辑项被另一会话 drop/merge 后，隐藏草稿的 404
+  同时卡住 Continue 与 Close & exit。修复后按相同顺序复测通过。真实 pi 1.7.0 冒烟回 `OK`。
 - 本轮 UAT 测试 4 文件 / 60 测试全绿；评审时全量 `pnpm test`、`pnpm typecheck`、`pnpm ui:typecheck`、`pnpm ui:build` 均绿。
 - 真实 pi 1.7.0 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`、无 Extension 警告。
 - 覆盖：记录解析/命名/同分钟防覆盖、目录过滤（README / `_` 前缀）、`none:` 过滤与 `retired` 计数、
   pending 分段、`drop` 按记录退休、`/ask-uat legacy` 工作单（含「先读文件」）、账本坏行与重复 id、自愈换行、
   N:M、minutes 对齐的重开判定（同分钟重开 / 补挂旧记录不重开 / 新记录重开）、merge/drop/amend、
-  命令开页与聚类派发、页面勾选往返、未知项 404。
+  命令开页与聚类派发、页面勾选往返、未知项 404、reject/unreject/send 派生（互斥、交付标记、merge 转移、
+  review 排序）、路由边界（空/超长 note、未知项、busy 409、closing 409、exit 不发消息）。
 
 ### 已知边界
 
 - 一个进程只有一个 UAT 页面；多进程靠端口池（7600–7699，与 spec/talk 共用）并存，页面靠 ledger mtime 轮询收敛。
-- 关页面不关服（`/ask-uat off` 或 2h 空闲才关）；`/reload` 后需重开。
+- 关页面不等于退相位：退出走页面按钮（Close & exit / Continue）或 `/ask-uat off`；两个 pi 会话各开一页
+  时 Continue 可能各发一次相同反馈（closing 锁只护单进程，已知边界、不引入跨进程锁）。
+- `send` 事件写失败只 warn（消息已发出，不把 Continue 变成失败）；已交付标记以账本为准。
 - `record_change` 只在框架完备的项目激活（`state.toml` + `AGENTS.md` + 记忆合同 + `.agents/implementations/`）；缺失时 `/ask-uat` 直接拒绝并列出缺失项。
 - 聚类质量由实施侧行为句决定；`hint` 允许写 `none: <理由>`，让「这次不用测」也是明确记录。
 - 无 behaviour 的旧记录默认不聚类：它们留在 pending 段（页面显示 unlabeled），要清就得跑
@@ -1573,6 +1638,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证与边界
 
+- 2026-12-05 随 1.8 迁移复验：窗口 1.5.0–1.8.0 + 探针 1.4/1.3/1.2/1.1 全绿
+  （每版 1101 项），floor 1.1.0；真实 pi 1.8.0 冒烟回 `OK`。本轮未引入新宿主 API。
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿。真实 pi 1.7.0 冒烟（加载回 `OK`）；
   交互式展示行为在真实 pi 1.5.2 上复验过：预置旧版本后首启展示，第二次启动不再展示；
   单元测试断言不注册任何命令。

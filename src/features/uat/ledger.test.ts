@@ -77,6 +77,18 @@ function check(id: string, ts: string): CheckEvent {
 	return event({ type: "check", item: id }, ts) as CheckEvent;
 }
 
+function reject(id: string, note: string, ts?: string): UatEvent {
+	return event({ type: "reject", item: id, note }, ts);
+}
+
+function unreject(id: string, ts?: string): UatEvent {
+	return event({ type: "unreject", item: id }, ts);
+}
+
+function send(items: string[], ts?: string): UatEvent {
+	return event({ type: "send", items }, ts);
+}
+
 describe("event stream", () => {
 	it("appends and reads back", () => {
 		const file = ledgerPath(root);
@@ -132,6 +144,24 @@ describe("event stream", () => {
 	it("generates distinct ids", () => {
 		const ids = new Set(Array.from({ length: 50 }, () => newEventId()));
 		expect(ids.size).toBe(50);
+	});
+
+	it("parses the page's rejection and delivery events", () => {
+		const ts = isoSeconds(new Date(2026, 10, 13, 21, 0));
+		const raw = [
+			JSON.stringify(reject("U-1", "the date loses its year", ts)),
+			JSON.stringify(unreject("U-1", ts)),
+			JSON.stringify(send(["U-1"], ts)),
+		].join("\n");
+		const parsed = parseEvents(raw);
+		expect(parsed.skipped).toBe(0);
+		expect(parsed.events.map((entry) => entry.type)).toEqual(["reject", "unreject", "send"]);
+	});
+
+	it("skips a reject without a note instead of crashing derivation", () => {
+		const ts = isoSeconds(new Date(2026, 10, 13, 21, 0));
+		const raw = JSON.stringify({ v: 1, id: "e-bad", ts, type: "reject", item: "U-1" });
+		expect(parseEvents(raw).skipped).toBe(1);
 	});
 });
 
@@ -401,5 +431,185 @@ describe("derivation", () => {
 		);
 		expect(state.open.map((entry) => entry.id)).toEqual(["U-1"]);
 		expect(state.items[0]?.reopened).toBe(true);
+	});
+});
+
+describe("rejections and delivery", () => {
+	it("moves a rejected item out of open and keeps the note", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const at = isoSeconds(new Date(2026, 10, 13, 21, 0));
+		const state = deriveState(
+			[a],
+			[item("U-1", [a.id], at), reject("U-1", "the date loses its year", at)],
+		);
+		const entry = state.items[0];
+		expect(state.open).toEqual([]);
+		expect(state.sentBack.map((candidateItem) => candidateItem.id)).toEqual(["U-1"]);
+		expect(state.review.map((candidateItem) => candidateItem.id)).toEqual(["U-1"]);
+		expect(state.counts).toMatchObject({ items: 1, open: 0, sentBack: 1, checked: 0 });
+		expect(entry?.rejectedAt).toBe(at);
+		expect(entry?.rejectNote).toBe("the date loses its year");
+		expect(entry?.checkedAt).toBeUndefined();
+	});
+
+	it("clears a rejection when the operator accepts the item", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[a],
+			[
+				item("U-1", [a.id]),
+				reject("U-1", "fix it", isoSeconds(new Date(2026, 10, 13, 21, 0))),
+				check("U-1", isoSeconds(new Date(2026, 10, 13, 22, 0))),
+			],
+		);
+		const entry = state.items[0];
+		expect(state.sentBack).toEqual([]);
+		expect(state.checked.map((candidateItem) => candidateItem.id)).toEqual(["U-1"]);
+		expect(entry?.rejectedAt).toBeUndefined();
+		expect(entry?.rejectNote).toBeUndefined();
+		expect(entry?.deliveredAt).toBeUndefined();
+	});
+
+	it("returns a rejected item to open on unreject", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[a],
+			[
+				item("U-1", [a.id]),
+				reject("U-1", "fix it", isoSeconds(new Date(2026, 10, 13, 21, 0))),
+				unreject("U-1", isoSeconds(new Date(2026, 10, 13, 22, 0))),
+			],
+		);
+		expect(state.open.map((candidateItem) => candidateItem.id)).toEqual(["U-1"]);
+		expect(state.sentBack).toEqual([]);
+		expect(state.items[0]?.rejectedAt).toBeUndefined();
+		expect(state.items[0]?.rejectNote).toBeUndefined();
+	});
+
+	it("replaces the note when the operator edits a rejection", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const first = isoSeconds(new Date(2026, 10, 13, 21, 0));
+		const second = isoSeconds(new Date(2026, 10, 13, 21, 5));
+		const state = deriveState(
+			[a],
+			[item("U-1", [a.id]), reject("U-1", "first note", first), reject("U-1", "second note", second)],
+		);
+		expect(state.sentBack).toHaveLength(1);
+		expect(state.items[0]?.rejectNote).toBe("second note");
+		expect(state.items[0]?.rejectedAt).toBe(second);
+	});
+
+	it("marks a delivered rejection and clears delivery when the note changes", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const at = isoSeconds(new Date(2026, 10, 13, 21, 0));
+		const delivered = isoSeconds(new Date(2026, 10, 13, 21, 5));
+		let state = deriveState(
+			[a],
+			[item("U-1", [a.id]), reject("U-1", "fix it", at), send(["U-1"], delivered)],
+		);
+		expect(state.items[0]?.deliveredAt).toBe(delivered);
+
+		state = deriveState(
+			[a],
+			[
+				item("U-1", [a.id]),
+				reject("U-1", "fix it", at),
+				send(["U-1"], delivered),
+				reject("U-1", "a different fix", isoSeconds(new Date(2026, 10, 13, 21, 10))),
+			],
+		);
+		expect(state.items[0]?.deliveredAt).toBeUndefined();
+		expect(state.sentBack).toHaveLength(1);
+	});
+
+	it("ignores delivery for accepted and unknown items", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[a],
+			[
+				item("U-1", [a.id]),
+				check("U-1", isoSeconds(new Date(2026, 10, 13, 21, 0))),
+				send(["U-1", "U-ghost"], isoSeconds(new Date(2026, 10, 13, 22, 0))),
+			],
+		);
+		expect(state.items[0]?.deliveredAt).toBeUndefined();
+		expect(state.sentBack).toEqual([]);
+	});
+
+	it("transfers a rejection into an unaccepted target on merge", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const b = record("beta", new Date(2026, 10, 13, 10, 0));
+		const rejectedAt = isoSeconds(new Date(2026, 10, 13, 21, 0));
+		const state = deriveState(
+			[a, b],
+			[
+				item("U-1", [a.id]),
+				item("U-2", [b.id]),
+				reject("U-2", "fix beta", rejectedAt),
+				event({ type: "merge", item: "U-1", sources: ["U-2"] }),
+			],
+		);
+		const target = state.items.find((candidateItem) => candidateItem.id === "U-1");
+		expect(target?.rejectedAt).toBe(rejectedAt);
+		expect(target?.rejectNote).toBe("fix beta");
+		expect(state.sentBack.map((candidateItem) => candidateItem.id)).toEqual(["U-1"]);
+		expect(state.items.some((candidateItem) => candidateItem.id === "U-2")).toBe(false);
+	});
+
+	it("keeps the newer rejection when merging two rejected items", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const b = record("beta", new Date(2026, 10, 13, 10, 0));
+		const first = isoSeconds(new Date(2026, 10, 13, 21, 0));
+		const second = isoSeconds(new Date(2026, 10, 13, 21, 5));
+		const state = deriveState(
+			[a, b],
+			[
+				item("U-1", [a.id]),
+				item("U-2", [b.id]),
+				reject("U-1", "target note", first),
+				reject("U-2", "source note", second),
+				event({ type: "merge", item: "U-1", sources: ["U-2"] }),
+			],
+		);
+		expect(state.items[0]?.rejectNote).toBe("source note");
+		expect(state.items[0]?.rejectedAt).toBe(second);
+	});
+
+	it("does not let an accepted source clear the target's rejection", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const b = record("beta", new Date(2026, 10, 13, 10, 0));
+		const state = deriveState(
+			[a, b],
+			[
+				item("U-1", [a.id]),
+				item("U-2", [b.id]),
+				reject("U-1", "target note", isoSeconds(new Date(2026, 10, 13, 21, 0))),
+				check("U-2", isoSeconds(new Date(2026, 10, 13, 21, 5))),
+				event({ type: "merge", item: "U-1", sources: ["U-2"] }),
+			],
+		);
+		const target = state.items.find((candidateItem) => candidateItem.id === "U-1");
+		expect(target?.rejectedAt).toBeDefined();
+		expect(target?.checkedAt).toBeUndefined();
+		expect(state.sentBack.map((candidateItem) => candidateItem.id)).toEqual(["U-1"]);
+	});
+
+	it("keeps review in evidence order with rejected items in place", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const b = record("beta", new Date(2026, 10, 13, 10, 0));
+		const c = record("gamma", new Date(2026, 10, 13, 11, 0));
+		const state = deriveState(
+			[a, b, c],
+			[
+				item("U-1", [a.id], isoSeconds(new Date(2026, 10, 13, 9, 0))),
+				item("U-2", [b.id], isoSeconds(new Date(2026, 10, 13, 10, 0))),
+				item("U-3", [c.id], isoSeconds(new Date(2026, 10, 13, 11, 0))),
+				reject("U-2", "fix beta", isoSeconds(new Date(2026, 10, 13, 21, 0))),
+			],
+		);
+		expect(state.review.map((candidateItem) => candidateItem.id)).toEqual(["U-3", "U-2", "U-1"]);
+		expect(state.open.map((candidateItem) => candidateItem.id)).toEqual(["U-3", "U-1"]);
+		expect(state.sentBack.map((candidateItem) => candidateItem.id)).toEqual(["U-2"]);
+		expect(state.counts).toMatchObject({ open: 2, sentBack: 1, checked: 0, items: 3 });
 	});
 });

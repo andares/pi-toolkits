@@ -4,19 +4,24 @@
  * Routes (all behind the shared token/Host/Origin shell):
  *   GET  /api/state    → derived acceptance state (items, pending records, counts)
  *   POST /api/toggle   → {item, checked}: append a check/uncheck event
+ *   POST /api/reject   → {item, note}: append a send-back or update its note
+ *   POST /api/unreject → {item}: withdraw a send-back
+ *   POST /api/continue → deliver the rejected notes and leave the phase
+ *   POST /api/exit     → leave the phase without sending anything
  *   GET  /api/report   → raw text of one change record (evidence in a drawer)
  *   GET  /api/events   → SSE; any change (from this process or another) arrives
- *                        as a `state` event
+ *                        as a `state` event, and `closed` announces the end
  *
- * There is no submit endpoint on purpose: a checkbox writes its event
- * immediately, so closing the page cannot lose a decision. The watcher exists
- * because the ledger is a file: another pi session may append to it while this
- * page is open, and the page must converge without a reload.
+ * Decisions write their events immediately; Continue is a delivery step, not
+ * the acceptance decision. The watcher exists because the ledger is a file:
+ * another pi session may append to it while this page is open, and the page
+ * must converge without a reload.
  */
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { UAT_WATCH_MS } from "./constants.js";
+import { MAX_REJECT_NOTE, UAT_WATCH_MS } from "./constants.js";
+import { buildUatFeedback } from "./feedback.js";
 import {
 	appendEvent,
 	ledgerPath,
@@ -62,13 +67,19 @@ export interface StartUatServerOptions {
 	/** Called on every request, for the idle timeout. */
 	onActivity?: () => void;
 	watchMs?: number;
+	/** True while the agent is running: continue/exit must not close mid-turn. */
+	isBusy?: () => boolean;
+	/** Queue the feedback message; throwing keeps the page open. */
+	onContinue?: (message: string, items: readonly string[]) => void;
+	/** Leave the phase after the HTTP response has flushed. */
+	onClose?: (reason: "continue" | "exit") => void;
 }
 
 export interface UatServerHandle {
 	url: string;
 	port: number;
 	token: string;
-	close: () => Promise<void>;
+	close: (reason?: string) => Promise<void>;
 	broadcast: (event: string, data: unknown) => void;
 }
 
@@ -97,6 +108,9 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 
 	let handle: WebServerHandle | undefined;
 	let lastSignature = signature();
+	// Once Continue/Exit has been accepted, no later write may change the
+	// ledger: an in-flight note save must not alter what was just delivered.
+	let closing = false;
 
 	const server = await startWebServer({
 		assetsDir,
@@ -106,12 +120,19 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 		urlHost: options.urlHost ?? urlHost(isWsl()),
 		routes: async (ctx) => {
 			touch();
+			const guardClosing = (): boolean => {
+				if (!closing) return false;
+				ctx.json({ error: "the page is closing" }, 409);
+				return true;
+			};
+
 			if (ctx.url.pathname === "/api/state" && ctx.req.method === "GET") {
 				ctx.json(buildUatPayload(options.root));
 				return true;
 			}
 
 			if (ctx.url.pathname === "/api/toggle" && ctx.req.method === "POST") {
+				if (guardClosing()) return true;
 				const body = (await ctx.readBody()) as { item?: unknown; checked?: unknown };
 				const item = typeof body.item === "string" ? body.item : "";
 				if (typeof body.checked !== "boolean") {
@@ -140,6 +161,110 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 				return true;
 			}
 
+			if (ctx.url.pathname === "/api/reject" && ctx.req.method === "POST") {
+				if (guardClosing()) return true;
+				const body = (await ctx.readBody()) as { item?: unknown; note?: unknown };
+				const item = typeof body.item === "string" ? body.item : "";
+				if (typeof body.note !== "string") {
+					ctx.json({ error: "note must be a string" }, 400);
+					return true;
+				}
+				const note = body.note;
+				if (note.length > MAX_REJECT_NOTE) {
+					ctx.json({ error: `note is limited to ${MAX_REJECT_NOTE} characters` }, 400);
+					return true;
+				}
+				const snapshot = loadSnapshot(options.root);
+				const known = snapshot.state.items.some((entry) => entry.id === item);
+				if (!known) {
+					ctx.json({ error: "unknown item" }, 404);
+					return true;
+				}
+				const at = now();
+				appendEvent(ledgerPath(options.root), {
+					v: 1,
+					id: newEventId(at),
+					ts: at.toISOString(),
+					type: "reject",
+					item,
+					note,
+				});
+				const payload = buildUatPayload(options.root);
+				lastSignature = signature();
+				ctx.broadcast("state", { reason: "reject" });
+				ctx.json({ ok: true, state: payload });
+				return true;
+			}
+
+			if (ctx.url.pathname === "/api/unreject" && ctx.req.method === "POST") {
+				if (guardClosing()) return true;
+				const body = (await ctx.readBody()) as { item?: unknown };
+				const item = typeof body.item === "string" ? body.item : "";
+				const snapshot = loadSnapshot(options.root);
+				const known = snapshot.state.items.some((entry) => entry.id === item);
+				if (!known) {
+					ctx.json({ error: "unknown item" }, 404);
+					return true;
+				}
+				const at = now();
+				appendEvent(ledgerPath(options.root), {
+					v: 1,
+					id: newEventId(at),
+					ts: at.toISOString(),
+					type: "unreject",
+					item,
+				});
+				const payload = buildUatPayload(options.root);
+				lastSignature = signature();
+				ctx.broadcast("state", { reason: "unreject" });
+				ctx.json({ ok: true, state: payload });
+				return true;
+			}
+
+			if (ctx.url.pathname === "/api/continue" && ctx.req.method === "POST") {
+				if (guardClosing()) return true;
+				if (options.isBusy?.() === true) {
+					ctx.json({ error: "agent is running" }, 409);
+					return true;
+				}
+				const payload = buildUatPayload(options.root);
+				const missing = payload.sentBack
+					.filter((entry) => (entry.rejectNote ?? "").trim() === "")
+					.map((entry) => entry.id);
+				if (missing.length > 0) {
+					ctx.json({ error: "note required", items: missing }, 400);
+					return true;
+				}
+				const message = buildUatFeedback(payload);
+				try {
+					options.onContinue?.(
+						message,
+						payload.sentBack.map((entry) => entry.id),
+					);
+				} catch (error) {
+					console.error("ask-uat: could not send the feedback", error);
+					ctx.json({ error: "could not send the feedback" }, 500);
+					return true;
+				}
+				closing = true;
+				lastSignature = signature();
+				ctx.json({ ok: true, rejected: payload.sentBack.length });
+				setTimeout(() => options.onClose?.("continue"), 0).unref();
+				return true;
+			}
+
+			if (ctx.url.pathname === "/api/exit" && ctx.req.method === "POST") {
+				if (guardClosing()) return true;
+				if (options.isBusy?.() === true) {
+					ctx.json({ error: "agent is running" }, 409);
+					return true;
+				}
+				closing = true;
+				ctx.json({ ok: true });
+				setTimeout(() => options.onClose?.("exit"), 0).unref();
+				return true;
+			}
+
 			if (ctx.url.pathname === "/api/report" && ctx.req.method === "GET") {
 				const id = ctx.url.searchParams.get("id") ?? "";
 				const text = readRecordText(options.root, id);
@@ -159,6 +284,7 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 	// Another process may append to the ledger (or add a record) while the page
 	// is open; converge without asking the operator to reload.
 	const watcher = setInterval(() => {
+		if (closing) return;
 		const next = signature();
 		if (next === lastSignature) return;
 		lastSignature = next;
@@ -166,8 +292,10 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 	}, watchMs);
 	watcher.unref();
 
-	const close = async (): Promise<void> => {
+	const close = async (reason = "closed"): Promise<void> => {
 		clearInterval(watcher);
+		closing = true;
+		handle?.broadcast("closed", { reason });
 		await handle?.close();
 	};
 

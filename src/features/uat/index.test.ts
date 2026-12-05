@@ -528,3 +528,90 @@ describe("page round-trip", () => {
 		h.shutdown();
 	});
 });
+
+describe("page exit and feedback", () => {
+	const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+
+	async function openWithItem(h: Harness): Promise<{ url: string; itemId: string }> {
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		const url = h.openBrowser.mock.calls[0][0] as string;
+		const record = createRecord(root, {
+			title: "alpha change",
+			body: "body",
+			now: new Date(2026, 10, 12, 9, 0),
+		});
+		const created = await h.tools.get(UAT_ITEM_TOOL)!.execute(
+			"t",
+			{
+				op: "create",
+				title: "One behaviour",
+				summary: "The operator can do the thing.",
+				reports: [record.entry.id],
+			},
+			undefined,
+			undefined,
+			h.ctx,
+		);
+		return { url, itemId: (created.details as { item: string }).item };
+	}
+
+	it("sends the rejected notes, records delivery and leaves the phase", async () => {
+		const h = harness();
+		const { url, itemId } = await openWithItem(h);
+		const rejected = await post(url, "/api/reject", { item: itemId, note: "fix the date" });
+		expect(rejected.status).toBe(200);
+
+		const continued = await post(url, "/api/continue", {});
+		expect(continued.status).toBe(200);
+		expect(h.sendUserMessage).toHaveBeenCalledTimes(1);
+		const message = h.sendUserMessage.mock.calls[0][0] as string;
+		expect(message).toContain("## UAT feedback — 1 item sent back");
+		expect(message).toContain("One behaviour");
+		expect(message).toContain("fix the date");
+
+		await tick();
+		expect(h.activeTools()).not.toContain(UAT_ITEM_TOOL);
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("feedback sent"), "info");
+		const summary = uatSummary(root);
+		expect(summary.items[0]?.deliveredAt).toBe(fixedNow.toISOString());
+		expect(summary.counts.sentBack).toBe(1);
+		await expect(get(url, "/api/state")).rejects.toBeTruthy();
+		h.shutdown();
+	});
+
+	it("closes the phase without sending anything", async () => {
+		const h = harness();
+		const { url, itemId } = await openWithItem(h);
+		await post(url, "/api/reject", { item: itemId, note: "fix the date" });
+
+		const exited = await post(url, "/api/exit", {});
+		expect(exited.status).toBe(200);
+		await tick();
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		expect(h.activeTools()).not.toContain(UAT_ITEM_TOOL);
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("closed"), "info");
+		const summary = uatSummary(root);
+		expect(summary.items[0]?.rejectNote).toBe("fix the date");
+		expect(summary.items[0]?.deliveredAt).toBeUndefined();
+		await expect(get(url, "/api/state")).rejects.toBeTruthy();
+		h.shutdown();
+	});
+
+	it("refuses to exit or continue while the agent is running", async () => {
+		const h = harness();
+		const { url, itemId } = await openWithItem(h);
+		await post(url, "/api/reject", { item: itemId, note: "fix the date" });
+
+		const idle = (h.ctx as unknown as { isIdle: () => boolean });
+		idle.isIdle = () => false;
+		expect((await post(url, "/api/continue", {})).status).toBe(409);
+		expect((await post(url, "/api/exit", {})).status).toBe(409);
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		expect(h.activeTools()).toContain(UAT_ITEM_TOOL);
+
+		idle.isIdle = () => true;
+		expect((await post(url, "/api/unreject", { item: itemId })).status).toBe(200);
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		h.shutdown();
+	});
+});

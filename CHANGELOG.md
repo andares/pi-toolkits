@@ -11,6 +11,12 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+- **ask-uat** — the acceptance page now has an exit: `Close & exit` (top right) closes the page and leaves `/ask-uat` without sending anything, so you no longer have to run `/ask-uat off` in the terminal.
+- **ask-uat** — every item can be sent back: `Send back` marks it rejected and opens a note that grows as you type (saved to the ledger as you type, at most 2000 characters). Rejected items show their note, whether it was delivered, and offer `Edit note` and `Reopen`.
+- **ask-uat** — `Send feedback & continue` in the footer bar delivers every rejected note to the agent as one compact message (title, evidence records, your note; accepted/undecided counts only), then closes the page and leaves `/ask-uat`. A rejection without a note blocks Continue until text is added.
+- **ask-uat** — ledger events `reject` / `unreject` / `send` (written by the page only): a reject clears a tick, a tick clears a rejection, and `send` marks which notes were delivered. Old toolkits keep reading the ledger without crashing (new event types are skipped); rejections written by a newer version simply stay invisible there.
+- **host compatibility** — the supported pi range moves to `pi >= 1.1.0`, verified 1.1.0 through 1.8.0 (window 1.5–1.8 plus the 1.4/1.3/1.2/1.1 probes, every published version, full gate). Nothing in this plugin needed a code change for 1.8.0: the files it patches or mirrors are byte-identical, and `cycleModel` / `sendUserMessage` are untouched by 1.8.0's prompt-queue rework.
+
 ## 1.3.0 — 2026-12-02
 
 - **permission** — `/ask-perm` asks far less for read-only shell work: a `curl` operand is treated as a URL (it was every `${H[@]}`-style array expansion), a literal `PI=/opt/pi; grep x "$PI/docs"` is resolved, `if`/`then`/`fi` and `{ … }` are structure instead of commands named `if`, `grep -o PATTERN` and `find … -o …` are no longer "output files", and `rm -f /tmp/snap*.txt` no longer counts as deleting a temp root. A copy (`cp`/`ln`/`scp`) now reads its source and writes only its destination, and a remote `host:path` is not a local path at all.

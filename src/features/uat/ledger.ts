@@ -107,6 +107,26 @@ export interface DropEvent extends BaseEvent {
 	readonly reason?: string;
 }
 
+/** The operator sent an item back with a remediation note (page-only writer). */
+export interface RejectEvent extends BaseEvent {
+	readonly type: "reject";
+	readonly item: string;
+	/** May be empty while the note is being typed; Continue refuses empty notes. */
+	readonly note: string;
+}
+
+/** The operator withdrew a send-back (page-only writer). */
+export interface UnrejectEvent extends BaseEvent {
+	readonly type: "unreject";
+	readonly item: string;
+}
+
+/** One Continue delivery: which rejected notes reached the agent (page-only writer). */
+export interface SendEvent extends BaseEvent {
+	readonly type: "send";
+	readonly items: string[];
+}
+
 export type UatEvent =
 	| CandidateEvent
 	| BatchEvent
@@ -115,7 +135,10 @@ export type UatEvent =
 	| CheckEvent
 	| AmendEvent
 	| MergeEvent
-	| DropEvent;
+	| DropEvent
+	| RejectEvent
+	| UnrejectEvent
+	| SendEvent;
 
 export interface UatItemView {
 	id: string;
@@ -134,6 +157,12 @@ export interface UatItemView {
 	checkedAt?: string;
 	/** Evidence newer than the last tick (minute-aligned): counts as unchecked. */
 	reopened: boolean;
+	/** The operator sent this item back; it stays in the queue until accepted. */
+	rejectedAt?: string;
+	/** Latest remediation note from the operator (may be empty while typing). */
+	rejectNote?: string;
+	/** Last Continue that delivered this rejection (cleared by a newer reject). */
+	deliveredAt?: string;
 	dropped?: string;
 	mergedInto?: string;
 	/** Evidence ids that no longer exist on disk (the record was renamed/deleted). */
@@ -173,8 +202,12 @@ export interface UatBatchView {
 
 export interface UatState {
 items: UatItemView[];
-/** Items that still need the operator (never checked, or reopened). */
+/** Items that still need the operator (never checked, never rejected, or reopened). */
 open: UatItemView[];
+/** Items the operator sent back; they need the agent's rework, not a tick. */
+sentBack: UatItemView[];
+/** open + sentBack, merged in evidence order: what the page lists for review. */
+review: UatItemView[];
 checked: UatItemView[];
 pending: PendingCandidate[];
 /** Records retired in place (none: hint, or a drop that named no item). */
@@ -184,6 +217,7 @@ lastEventTs?: string;
 counts: {
 items: number;
 open: number;
+sentBack: number;
 checked: number;
 pending: number;
 /** Pending records that carry a behaviour sentence (the default queue). */
@@ -261,6 +295,12 @@ function isEvent(value: unknown): value is UatEvent {
 		case "check":
 		case "uncheck":
 			return string(event.item) && optionalString(event.reason);
+		case "reject":
+			return string(event.item) && string(event.note);
+		case "unreject":
+			return string(event.item);
+		case "send":
+			return strings(event.items);
 		case "amend":
 			return (
 				string(event.item) &&
@@ -388,16 +428,57 @@ export function deriveState(
 								? sourceItem.checkedAt
 								: target.checkedAt;
 					}
+					// A rejection is a rework request: merging its item into a target
+					// that has not been accepted must not silently drop it. The newest
+					// rejection wins; delivery is per item, so it is cleared.
+					if (
+						target.checkedAt === undefined &&
+						sourceItem.rejectedAt !== undefined &&
+						(target.rejectedAt === undefined ||
+							sourceItem.rejectedAt > target.rejectedAt)
+					) {
+						target.rejectedAt = sourceItem.rejectedAt;
+						target.rejectNote = sourceItem.rejectNote;
+						target.deliveredAt = undefined;
+					}
 					sourceItem.mergedInto = target.id;
 				}
 				break;
 			}
-			case "check":
-				ensure(event.item, event.ts).checkedAt = event.ts;
+			case "check": {
+				const item = ensure(event.item, event.ts);
+				item.checkedAt = event.ts;
+				item.rejectedAt = undefined;
+				item.rejectNote = undefined;
+				item.deliveredAt = undefined;
 				break;
+			}
 			case "uncheck": {
 				const item = ensure(event.item, event.ts);
 				item.checkedAt = undefined;
+				break;
+			}
+			case "reject": {
+				const item = ensure(event.item, event.ts);
+				item.rejectedAt = event.ts;
+				item.rejectNote = event.note;
+				item.checkedAt = undefined;
+				item.deliveredAt = undefined;
+				break;
+			}
+			case "unreject": {
+				const item = ensure(event.item, event.ts);
+				item.rejectedAt = undefined;
+				item.rejectNote = undefined;
+				item.deliveredAt = undefined;
+				break;
+			}
+			case "send": {
+				for (const id of event.items) {
+					const item = items.get(id);
+					if (!item || item.rejectedAt === undefined) continue;
+					item.deliveredAt = event.ts;
+				}
 				break;
 			}
 			case "drop": {
@@ -486,19 +567,38 @@ export function deriveState(
 				a.id.localeCompare(b.id),
 		);
 
+	const byEvidence = (a: UatItemView, b: UatItemView): number =>
+		evidenceEpochOf(b, byId) - evidenceEpochOf(a, byId) || b.createdAt.localeCompare(a.createdAt);
 	const open = live
-		.filter((item) => item.checkedAt === undefined || item.reopened)
-		.sort((a, b) => evidenceEpochOf(b, byId) - evidenceEpochOf(a, byId) || b.createdAt.localeCompare(a.createdAt));
+		.filter(
+			(item) =>
+				item.rejectedAt === undefined &&
+				(item.checkedAt === undefined || item.reopened),
+		)
+		.sort(byEvidence);
 	const checked = live
-		.filter((item) => item.checkedAt !== undefined && !item.reopened)
+		.filter(
+			(item) =>
+				item.rejectedAt === undefined &&
+				item.checkedAt !== undefined &&
+				!item.reopened,
+		)
 		.sort((a, b) => (b.checkedAt ?? "").localeCompare(a.checkedAt ?? ""));
-
-	const ordered = [...open, ...checked];
+	// The page lists open and rejected items together, in the same evidence
+	// order the open lane has always used: rejecting an item must not make it
+	// jump to another section.
+	const review = [...open, ...live.filter((item) => item.rejectedAt !== undefined)].sort(
+		byEvidence,
+	);
+	const sentBack = review.filter((item) => item.rejectedAt !== undefined);
+	const ordered = [...review, ...checked];
 	batches.sort((a, b) => b.at.localeCompare(a.at));
 
 	return {
 		items: ordered,
 		open,
+		sentBack,
+		review,
 		checked,
 		pending,
 		retired: retiredRecords,
@@ -507,6 +607,7 @@ export function deriveState(
 		counts: {
 			items: ordered.length,
 			open: open.length,
+			sentBack: sentBack.length,
 			checked: checked.length,
 			pending: pending.length,
 			pendingNew: pending.filter((entry) => entry.hasBehavior).length,
