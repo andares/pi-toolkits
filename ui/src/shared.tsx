@@ -444,9 +444,22 @@ function composerMetrics(element: HTMLTextAreaElement): { oneLine: number; borde
  * shorter than its own line clips the first line too, which is the bug this
  * function exists to not have. Text beyond the first line may be cut off while
  * blurred; the text itself is kept and comes back on focus.
+ *
+ * The collapse never happens in the middle of a pointer press. The footer is
+ * anchored to the viewport bottom with its buttons centred, so a four-line draft
+ * collapsing to one line lifts Continue by half the height difference (26px,
+ * measured) — the press lands on an empty spot and the click is dropped, which
+ * reads as "the enabled Continue button ignored me once". Waiting for the
+ * release fixes it: the click target is decided by the press/release pair, so a
+ * collapse during `pointerup` can no longer take the click away from the button
+ * that received the press.
  */
 export function Composer(props: ComposerProps) {
 	let element: HTMLTextAreaElement | undefined;
+	/** A press has not been released yet. */
+	let pressed = false;
+	/** Blur arrived while pressed: collapse once the press is over. */
+	let collapsePending = false;
 
 	const resize = (expanded: boolean) => {
 		if (!element) return;
@@ -460,7 +473,35 @@ export function Composer(props: ComposerProps) {
 		element.style.overflowY = expanded && full > cap ? "auto" : "hidden";
 	};
 
-	onMount(() => resize(document.activeElement === element));
+	const collapseNow = () => {
+		collapsePending = false;
+		resize(false);
+	};
+
+	onMount(() => {
+		resize(document.activeElement === element);
+		const press = () => {
+			pressed = true;
+		};
+		const release = () => {
+			pressed = false;
+			if (collapsePending) collapseNow();
+		};
+		// Capture phase, on the window: every press that can blur the field is
+		// seen before the browser moves focus (and fires `blur`) on mousedown.
+		window.addEventListener("pointerdown", press, true);
+		window.addEventListener("pointerup", release, true);
+		window.addEventListener("pointercancel", release, true);
+		// A press released outside the window reports no `pointerup` here; without
+		// this the deferred collapse would wait for the next press instead.
+		window.addEventListener("blur", release);
+		onCleanup(() => {
+			window.removeEventListener("pointerdown", press, true);
+			window.removeEventListener("pointerup", release, true);
+			window.removeEventListener("pointercancel", release, true);
+			window.removeEventListener("blur", release);
+		});
+	});
 
 	return (
 		<textarea
@@ -472,8 +513,14 @@ export function Composer(props: ComposerProps) {
 			placeholder={props.placeholder}
 			value={props.value()}
 			disabled={props.disabled}
-			onFocus={() => resize(true)}
-			onBlur={() => resize(false)}
+			onFocus={() => {
+				collapsePending = false;
+				resize(true);
+			}}
+			onBlur={() => {
+				if (pressed) collapsePending = true;
+				else collapseNow();
+			}}
 			onInput={(event) => {
 				props.onInput(event.currentTarget.value);
 				resize(true);

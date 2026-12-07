@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+- **ask-talk** — `Continue` now works on the first click while the message box is expanded by a multi-line draft; the box used to collapse on blur before the release landed, which moved the button away from the pointer and swallowed the click.
+
 ## 1.4.0 — 2026-12-05
 
 - **ask-uat** — the acceptance page now has an exit: `Close & exit` (top right) closes the page and leaves `/ask-uat` without sending anything, so you no longer have to run `/ask-uat off` in the terminal.
