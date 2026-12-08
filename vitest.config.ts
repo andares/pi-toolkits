@@ -29,12 +29,19 @@
  *    one fail identically on both machines instead of only in CI.
  *    `scripts/check-compat.mjs` runs its sandboxes without this file, so it
  *    pins the same zone on the `vitest run` it spawns.
+ *
+ * 4. `ui/tests/**` is Playwright's, not vitest's: those specs import
+ *    `@playwright/test` and need its runner (fixtures, browser, workers).
+ *    Vitest's default include globs match `*.spec.ts` too, so without this
+ *    exclude the browser suite is collected here and fails on the first
+ *    `test.beforeEach` that asks for a `page` fixture.
+ *    Run them with `pnpm ui:test:browser`.
  */
 import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
 	test: {
-		exclude: [...configDefaults.exclude, "**/.agents/framework/**"],
+		exclude: [...configDefaults.exclude, "**/.agents/framework/**", "ui/tests/**"],
 		env: { TZ: "UTC" },
 		maxWorkers: 4,
 		testTimeout: 30_000,

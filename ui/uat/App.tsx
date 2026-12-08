@@ -1,28 +1,48 @@
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import * as api from "./api";
+import { copyFor, localeOf, type Copy } from "./i18n";
+import {
+	featureMeta,
+	formatDay,
+	formatRelative,
+	formatStamp,
+	pickRoundItems,
+	roundSpan,
+	splitColumns,
+	type FeatureRow,
+} from "./round";
 import {
 	retainedRejectedEditors,
 	terminalForServerClose,
 	type Finished,
 } from "./lifecycle";
+import { PdTextarea, type PdTextareaHandle } from "../src/PdTextarea";
 
 /**
  * The acceptance page.
  *
- * Two jobs, one page:
- *   - tick what passes (the old behaviour, still one event per click);
- *   - send back what fails, with the remediation note the agent needs.
+ * Two views on one state:
+ *   - `Checklist` — tick what passes, send back what fails with a note;
+ *   - `Shipped this round` — the one-sentence feature list the operator
+ *     screenshots for people who did not watch the work.
  *
  * The note is saved as it is typed, so closing the page never costs a
- * decision. `Continue` is the only submit: it flushes open notes, delivers
- * every rejection, closes the page and leaves `/ask-uat`. `Close & exit` is
- * the silent way out and never sends anything.
+ * decision. `Continue` is the only submit on the checklist: it flushes open
+ * notes, delivers every rejection, closes the page and leaves `/ask-uat`.
+ * `Close & exit` is the silent way out and never sends anything.
+ *
+ * Everything visible is bilingual: `state.lang` picks the copy table, and the
+ * header switch persists the choice in the project ledger.
  */
 const NOTE_LIMIT = 2000;
+
+/** 打回备注的内部 padding：走引擎 styles，不写外层 CSS。 */
+const REJECT_STYLES: Record<string, string> = { padding: "10px 12px" };
 const SAVE_DELAY_MS = 500;
 
 export function App() {
 	const [state, setState] = createSignal<api.UatPayload>();
+	const [view, setView] = createSignal<"checklist" | "round">("checklist");
 	const [error, setError] = createSignal<string>();
 	const [saveError, setSaveError] = createSignal<string>();
 	const [live, setLive] = createSignal(true);
@@ -45,6 +65,17 @@ export function App() {
 	const lastSaved = new Map<string, string>();
 	let unsubscribe: (() => void) | undefined;
 
+	const lang = createMemo(() => state()?.lang ?? "en");
+	const copy = createMemo(() => copyFor(lang()));
+
+	function describeError(cause: unknown): string {
+		if (cause instanceof api.ApiError) {
+			const mapped = copy().errors[cause.code ?? ""];
+			if (mapped) return mapped;
+		}
+		return cause instanceof Error ? cause.message : String(cause);
+	}
+
 	async function load(): Promise<void> {
 		if (finished()) return;
 		try {
@@ -52,7 +83,7 @@ export function App() {
 			setError(undefined);
 		} catch (cause) {
 			if (finished()) return;
-			setError(cause instanceof Error ? cause.message : String(cause));
+			setError(describeError(cause));
 		}
 	}
 
@@ -62,8 +93,8 @@ export function App() {
 			() => {
 				if (!finished()) void load();
 			},
-			(message) => {
-				if (!finished()) setError(message);
+			() => {
+				if (!finished()) setError(copy().connectionLost);
 			},
 			(connected) => setLive(connected),
 			(reason) => {
@@ -75,6 +106,11 @@ export function App() {
 			unsubscribe?.();
 			clearSaveTimers();
 		});
+	});
+
+	createEffect(() => {
+		document.title = copy().pageTitle;
+		document.documentElement.lang = localeOf(lang());
 	});
 
 	const counts = createMemo(
@@ -126,6 +162,47 @@ export function App() {
 		const root = state()?.root ?? "";
 		return root.split(/[\\/]/).filter(Boolean).pop() ?? root;
 	});
+
+	// ---------- round summary ----------
+
+	const round = createMemo(() => state()?.round);
+	const roundItems = createMemo(() => pickRoundItems(state()?.items ?? [], round()?.batch));
+	const roundCounts = createMemo(
+		() => round()?.counts ?? { features: 0, items: 0, records: 0, verified: 0 },
+	);
+	const roundColumns = createMemo(() => splitColumns<api.UatFeature>(round()?.features ?? []));
+	const roundFirstToLast = createMemo(() => {
+		const ids = new Set(roundItems().flatMap((item) => item.reports));
+		return roundSpan((state()?.records ?? []).filter((record) => ids.has(record.id)));
+	});
+	const canRegenerate = createMemo(
+		() => roundItems().length > 0 && busy() === undefined && finished() === undefined,
+	);
+
+	async function chooseLang(next: "en" | "cn"): Promise<void> {
+		if (finished() !== undefined || next === lang()) return;
+		try {
+			applyState(await api.setLang(next));
+			setError(undefined);
+		} catch (cause) {
+			setError(describeError(cause));
+		}
+	}
+
+	async function regenerateRound(): Promise<void> {
+		if (!canRegenerate()) return;
+		setBusy("regenerate");
+		setError(undefined);
+		try {
+			await api.regenerateRound();
+		} catch (cause) {
+			setError(describeError(cause));
+		} finally {
+			setBusy(undefined);
+		}
+	}
+
+	// ---------- note editing ----------
 
 	function effectiveNote(item: api.UatItem): string {
 		if (editing().has(item.id)) return drafts()[item.id] ?? "";
@@ -211,9 +288,7 @@ export function App() {
 			setSaveError(undefined);
 			return true;
 		} catch (cause) {
-			if (!finished()) {
-				setSaveError(cause instanceof Error ? cause.message : String(cause));
-			}
+			if (finished() === undefined) setSaveError(describeError(cause));
 			return false;
 		} finally {
 			setSaving(new Set([...saving()].filter((value) => value !== id)));
@@ -270,7 +345,7 @@ export function App() {
 			setDrafts({ ...drafts(), [item.id]: "" });
 			setEditing(new Set([...editing(), item.id]));
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : String(cause));
+			setError(describeError(cause));
 		} finally {
 			setBusy(undefined);
 		}
@@ -292,7 +367,7 @@ export function App() {
 			closeEditor(item.id);
 			setError(undefined);
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : String(cause));
+			setError(describeError(cause));
 		} finally {
 			setBusy(undefined);
 		}
@@ -311,14 +386,14 @@ export function App() {
 			applyState(next);
 			setError(undefined);
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : String(cause));
+			setError(describeError(cause));
 		} finally {
 			setBusy(undefined);
 		}
 	}
 
 	async function continuePage(): Promise<void> {
-		if (busy() !== undefined || missingNotes() > 0 || finished()) return;
+		if (busy() !== undefined || missingNotes() > 0 || finished() !== undefined) return;
 		setBusy("continue");
 		setError(undefined);
 		try {
@@ -330,7 +405,7 @@ export function App() {
 			finish("continue");
 		} catch (cause) {
 			if (cause instanceof api.ApiError) {
-				setError(cause.message);
+				setError(describeError(cause));
 				setBusy(undefined);
 			} else {
 				finish("unreachable");
@@ -339,20 +414,17 @@ export function App() {
 	}
 
 	async function closePage(): Promise<void> {
-		if (busy() !== undefined || finished()) return;
+		if (busy() !== undefined || finished() !== undefined) return;
+		const c = copy();
 		const draftsToSave = [...editing()].filter(
 			(id) => (drafts()[id] ?? "").trim() !== "",
 		).length;
 		const message = [
-			"Close this page and leave /ask-uat?",
+			c.closeConfirmTitle,
 			undelivered() > 0
-				? `${undelivered()} rejected note${undelivered() === 1 ? " is" : "s are"} saved but not delivered; ${
-						undelivered() === 1 ? "it stays" : "they stay"
-					} for the next run.`
-				: "Nothing will be sent to the agent.",
-			draftsToSave > 0
-				? `${draftsToSave} open note${draftsToSave === 1 ? "" : "s"} will be saved before closing.`
-				: "",
+				? c.closeConfirmUndelivered(undelivered())
+				: c.closeConfirmNothingSent,
+			draftsToSave > 0 ? c.closeConfirmDrafts(draftsToSave) : "",
 		]
 			.filter(Boolean)
 			.join("\n\n");
@@ -368,7 +440,7 @@ export function App() {
 			finish("exit");
 		} catch (cause) {
 			if (cause instanceof api.ApiError) {
-				setError(cause.message);
+				setError(describeError(cause));
 				setBusy(undefined);
 			} else {
 				finish("unreachable");
@@ -377,7 +449,7 @@ export function App() {
 	}
 
 	function finish(kind: Finished["kind"], reason?: string): void {
-		if (finished()) return;
+		if (finished() !== undefined) return;
 		setFinished({ kind, reason });
 		clearSaveTimers();
 		unsubscribe?.();
@@ -391,20 +463,23 @@ export function App() {
 		try {
 			setReport(await api.fetchReport(id));
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : String(cause));
+			setError(describeError(cause));
 		}
 	}
 
 	function renderItem(item: api.UatItem) {
+		const c = copy();
 		const rejected = item.rejectedAt !== undefined;
 		const isEditing = () => editing().has(item.id);
 		const isSaving = () => saving().has(item.id);
 		const draft = () => drafts()[item.id] ?? item.rejectNote ?? "";
 		const noteMissing = () => rejected && effectiveNote(item).trim() === "";
+		/** 本项的输入框句柄（只有它在编辑时才有） */
+		let field: PdTextareaHandle | undefined;
 
 		return (
 			<li class={`item${rejected ? " rejected" : ""}`}>
-				<label class="check" title="Accept this item">
+				<label class="check" title={c.acceptItem}>
 					<input
 						type="checkbox"
 						checked={false}
@@ -418,27 +493,25 @@ export function App() {
 						<h2>{item.title}</h2>
 						<span class="badges">
 							<Show when={item.reopened}>
-								<span class="badge reopened">reopened</span>
+								<span class="badge reopened">{c.reopened}</span>
 							</Show>
 							<Show when={rejected}>
-								<span class="badge rejected">Rejected</span>
+								<span class="badge rejected">{c.rejected}</span>
 							</Show>
-							<span class="badge">
-								{item.reports.length} record{item.reports.length === 1 ? "" : "s"}
-							</span>
+							<span class="badge">{c.records(item.reports.length)}</span>
 							<Show when={item.area}>
 								<span class="badge area">{item.area}</span>
 							</Show>
-							<span class="badge">{dateOf(item.createdAt)}</span>
+							<span class="badge">{formatDay(item.createdAt, lang())}</span>
 						</span>
 					</div>
 					<p class="summary">{item.summary}</p>
 
 					<Show when={rejected && !isEditing()}>
 						<div class={`reject-note${noteMissing() ? " missing" : ""}`}>
-							<span class="reject-note-label">Note</span>
+							<span class="reject-note-label">{c.note}</span>
 							<span class="reject-note-text">
-								{item.rejectNote?.trim() ? item.rejectNote : "note required"}
+								{item.rejectNote?.trim() ? item.rejectNote : c.noteRequired}
 							</span>
 						</div>
 					</Show>
@@ -446,8 +519,7 @@ export function App() {
 					<div class="item-foot">
 						<div class="item-foot-left">
 							<button class="more" onClick={() => toggleExpanded(item.id)}>
-								{expanded().has(item.id) ? "hide test plan" : "show test plan"}
-								{expanded().has(item.id) ? "" : ` · ${item.steps.length} steps`}
+								{expanded().has(item.id) ? c.hidePlan : c.showPlan(item.steps.length)}
 							</button>
 						</div>
 						<div class="item-foot-right">
@@ -461,20 +533,19 @@ export function App() {
 										<path d="M9 14 4 9l5-5" />
 										<path d="M4 9h10a6 6 0 0 1 0 12h-3" />
 									</svg>
-									Send back
+									{c.sendBack}
 								</button>
 							</Show>
 							<Show when={rejected && !isEditing()}>
 								<span class={`reject-when${item.deliveredAt ? "" : " pending"}`}>
-									rejected {relativeOf(item.rejectedAt ?? "")} ·{" "}
-									{item.deliveredAt ? "delivered" : "not delivered"}
+									{c.rejectedWhen(formatRelative(item.rejectedAt, lang()), item.deliveredAt !== undefined)}
 								</span>
 								<button
 									class="link"
 									disabled={busy() !== undefined}
 									onClick={() => openEditor(item)}
 								>
-									Edit note
+									{c.editNote}
 								</button>
 								<span class="foot-dot">·</span>
 								<button
@@ -482,12 +553,12 @@ export function App() {
 									disabled={busy() !== undefined}
 									onClick={() => void undoRejection(item)}
 								>
-									Reopen
+									{c.reopenItem}
 								</button>
 							</Show>
 							<Show when={rejected && isEditing()}>
 								<span class="editing-hint">
-									{isSaving() ? "saving the note…" : "editing the note"}
+									{isSaving() ? c.savingNote : c.editingNote}
 								</span>
 							</Show>
 						</div>
@@ -496,36 +567,36 @@ export function App() {
 					<Show when={expanded().has(item.id)}>
 						<div class="details">
 							<Show when={item.steps.length > 0}>
-								<span class="kicker">Test plan</span>
+								<span class="kicker">{c.testPlan}</span>
 								<ol class="steps">
 									<For each={item.steps}>{(step) => <li>{step}</li>}</For>
 								</ol>
 							</Show>
 							<Show when={item.edge.length > 0}>
-								<span class="kicker">Edge cases</span>
+								<span class="kicker">{c.edgeCases}</span>
 								<ul class="edge">
 									<For each={item.edge}>{(edge) => <li>{edge}</li>}</For>
 								</ul>
 							</Show>
 							<Show when={item.skip}>
 								<div class="skip">
-									<span class="kicker">Not under test</span>
+									<span class="kicker">{c.notUnderTest}</span>
 									<p>{item.skip}</p>
 								</div>
 							</Show>
 							<Show when={item.spec}>
 								<div class="skip">
-									<span class="kicker">Spec</span>
+									<span class="kicker">{c.specLabel}</span>
 									<p class="mono">{item.spec}</p>
 								</div>
 							</Show>
-							<p class="kicker">Evidence</p>
+							<span class="kicker">{c.evidence}</span>
 							<div class="chips">
 								<For
 									each={
 										evidenceExpanded().has(item.id)
 											? item.reports
-											: item.reports.slice(0, 6)
+											: item.reports.slice(0, 4)
 									}
 								>
 									{(id) => (
@@ -534,11 +605,14 @@ export function App() {
 										</button>
 									)}
 								</For>
-								<Show when={item.reports.length > 6}>
-									<button class="chip chip-more" onClick={() => toggleEvidence(item.id)}>
+								<Show when={item.reports.length > 4}>
+									<button
+										class="chip chip-more"
+										onClick={() => toggleEvidence(item.id)}
+									>
 										{evidenceExpanded().has(item.id)
-											? "less"
-											: `+${item.reports.length - 6}`}
+											? c.hide
+											: c.more(item.reports.length - 4)}
 									</button>
 								</Show>
 							</div>
@@ -548,40 +622,46 @@ export function App() {
 					<Show when={rejected && isEditing()}>
 						<div class="reject-editor">
 							<div class="reject-editor-head">
-								<span class="reject-editor-label">SEND BACK · WHAT MUST CHANGE</span>
+								<span class="reject-editor-label">{c.editorLabel}</span>
 								<span
 									class={`reject-editor-state${
 										isSaving() ? " saving" : noteMissing() ? " missing" : ""
 									}`}
 								>
-									{isSaving() ? "saving…" : noteMissing() ? "note required" : "saved"}
+									{isSaving() ? c.savingNote : noteMissing() ? c.noteRequired : c.saved}
 								</span>
 							</div>
-							<textarea
+							<PdTextarea
 								class="reject-input"
-								maxlength={NOTE_LIMIT}
-								rows={1}
-								placeholder="What failed, and what must change?"
+								maxLength={NOTE_LIMIT}
+								placeholder={c.notePlaceholder}
 								disabled={busy() !== undefined}
-								value={draft()}
-								ref={(field) => {
+								value={draft}
+								styles={REJECT_STYLES}
+								handle={(next) => {
+									field = next;
+									if (!next) return;
 									queueMicrotask(() => {
-										resizeField(field);
-										field.focus();
+										resizeField(next);
+										next.focus();
 									});
 								}}
-								onInput={(event) => {
-									const value = event.currentTarget.value.slice(0, NOTE_LIMIT);
-									setDrafts({ ...drafts(), [item.id]: value });
+								onInput={(value) => {
+									setDrafts({ ...drafts(), [item.id]: value.slice(0, NOTE_LIMIT) });
 									scheduleSave(item.id);
-									resizeField(event.currentTarget);
+									if (field) resizeField(field);
 								}}
-								onBlur={() => void flushNote(item.id)}
+								onBlur={() => {
+									// 组合输入刚结束时 signal 可能晚一拍：以元素当前值为准再 flush。
+									const latest = field?.value();
+									if (latest !== undefined && latest !== draft()) {
+										setDrafts({ ...drafts(), [item.id]: latest.slice(0, NOTE_LIMIT) });
+									}
+									void flushNote(item.id);
+								}}
 							/>
 							<div class="reject-editor-foot">
-								<span class="reject-editor-hint">
-									Saved as you type · delivered by Continue
-								</span>
+								<span class="reject-editor-hint">{c.noteHint}</span>
 								<span class="reject-editor-count">
 									{draft().length} / {NOTE_LIMIT}
 								</span>
@@ -591,14 +671,14 @@ export function App() {
 										disabled={busy() !== undefined}
 										onClick={() => void undoRejection(item)}
 									>
-										Undo rejection
+										{c.undoRejection}
 									</button>
 									<button
 										class="ghost small dark"
 										disabled={busy() !== undefined}
 										onClick={() => void hideEditor(item.id)}
 									>
-										Hide note
+										{c.hideNote}
 									</button>
 								</div>
 							</div>
@@ -606,6 +686,73 @@ export function App() {
 					</Show>
 				</div>
 			</li>
+		);
+	}
+
+	function renderRound() {
+		const c = copy();
+		const data = round();
+		const [left, right] = roundColumns();
+		const feature = (row: FeatureRow, index: number) => {
+			const meta = featureMeta(row, lang());
+			return (
+				<li class="round-row">
+					<span class="round-n">{String(index).padStart(2, "0")}</span>
+					<div class="round-body">
+						<p class="round-text">{row.text}</p>
+						<Show when={meta}>
+							<p class="round-tag">{meta}</p>
+						</Show>
+					</div>
+				</li>
+			);
+		};
+
+		return (
+			<section class="round">
+				<div class="round-sheet">
+					<div class="round-sheet-head">
+						<span class="kicker">{c.roundKicker}</span>
+						<span class="round-count">{c.roundFeatures(roundCounts().features)}</span>
+						<span class="round-spacer" />
+						<Show when={data?.at}>
+							<span class="round-generated">
+								{c.generatedAgo(formatRelative(data?.at, lang()))}
+							</span>
+						</Show>
+						<button
+							class="round-regen"
+							title={c.regenerateTitle}
+							disabled={!canRegenerate()}
+							onClick={() => void regenerateRound()}
+						>
+							{busy() === "regenerate" ? c.regenerating : c.regenerate}
+						</button>
+					</div>
+					<div class="round-rule" />
+					<Show
+						when={roundCounts().features > 0}
+						fallback={<p class="round-empty">{c.roundEmpty}</p>}
+					>
+						<div class="round-cols">
+							<ol class="round-col">
+								<For each={left}>{(row, index) => feature(row, index() + 1)}</For>
+							</ol>
+							<ol class="round-col">
+								<For each={right}>
+									{(row, index) => feature(row, left.length + index() + 1)}
+								</For>
+							</ol>
+						</div>
+					</Show>
+				</div>
+				<div class="round-foot">
+					<span>{c.roundFooter(projectName())}</span>
+					<span class="mono">
+						{data?.at ? formatStamp(data.at, lang()) : ""}
+					</span>
+				</div>
+			</section>
 		);
 	}
 
@@ -623,34 +770,83 @@ export function App() {
 								<path d="M5 12.5 10 17.5 19 7.5" />
 							</svg>
 						</div>
-						<span class="brand-label">Acceptance · UAT</span>
+						<span class="brand-label">{copy().brand}</span>
 					</div>
 					<div class="head-row">
 						<div>
-							<h1>Acceptance</h1>
-							<p class="meta">
-								<span class="mono">{projectName()}</span>
-								<span class="dot" />
-								<span>{counts().open} open</span>
-								<Show when={counts().sentBack > 0}>
-									<>
+							<h1>{view() === "round" ? copy().titleRound : copy().titleChecklist}</h1>
+							<Show
+								when={view() === "round"}
+								fallback={
+									<p class="meta">
+										<span class="mono">{projectName()}</span>
 										<span class="dot" />
-										<span class="meta-danger">{counts().sentBack} rejected</span>
-									</>
-								</Show>
-								<span class="dot" />
-								<span class="meta-strong">{counts().checked} accepted</span>
-								<span class="dot" />
-								<span>{waiting()} waiting</span>
-							</p>
+										<span>{copy().openCount(counts().open)}</span>
+										<Show when={counts().sentBack > 0}>
+											<>
+												<span class="dot" />
+												<span class="meta-danger">
+													{copy().rejectedCount(counts().sentBack)}
+												</span>
+											</>
+										</Show>
+										<span class="dot" />
+										<span class="meta-strong">
+											{copy().acceptedCount(counts().checked)}
+										</span>
+										<span class="dot" />
+										<span>{copy().waitingCount(waiting())}</span>
+									</p>
+								}
+							>
+								<p class="meta">
+									<span class="mono">{projectName()}</span>
+									<Show when={roundFirstToLast()}>
+										<>
+											<span class="dot" />
+											<span>{roundFirstToLast()}</span>
+										</>
+									</Show>
+									<span class="dot" />
+									<span>{copy().changeRecords(roundCounts().records)}</span>
+									<span class="dot" />
+									<span>{copy().itemsCount(roundCounts().items)}</span>
+									<span class="dot" />
+									<span class="meta-strong">
+										{copy().verifiedCount(roundCounts().verified)}
+									</span>
+									<Show when={round()?.batch}>
+										<>
+											<span class="dot" />
+											<span class="mono">{round()?.batch}</span>
+										</>
+									</Show>
+								</p>
+							</Show>
 						</div>
 						<div class="head-actions">
 							<button class="ghost" onClick={() => void load()}>
 								<svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
 									<path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5" />
 								</svg>
-								refresh
+								{copy().refresh}
 							</button>
+							<div class="langs" role="group" aria-label={copy().languageLabel}>
+								<button
+									class={`lang${lang() === "cn" ? " on" : ""}`}
+									aria-pressed={lang() === "cn"}
+									onClick={() => void chooseLang("cn")}
+								>
+									中文
+								</button>
+								<button
+									class={`lang${lang() === "en" ? " on" : ""}`}
+									aria-pressed={lang() === "en"}
+									onClick={() => void chooseLang("en")}
+								>
+									EN
+								</button>
+							</div>
 							<span class="action-divider" />
 							<button
 								class="ghost close-exit"
@@ -660,8 +856,26 @@ export function App() {
 								<svg viewBox="0 0 24 24" aria-hidden="true" class="icon danger">
 									<path d="M6 6l12 12M18 6 6 18" />
 								</svg>
-								Close &amp; exit
+								{copy().closeExit}
 							</button>
+							<div class="viewtabs" role="tablist">
+								<button
+									role="tab"
+									class={`viewtab${view() === "checklist" ? " on" : ""}`}
+									aria-selected={view() === "checklist"}
+									onClick={() => setView("checklist")}
+								>
+									{copy().tabChecklist}
+								</button>
+								<button
+									role="tab"
+									class={`viewtab${view() === "round" ? " on" : ""}`}
+									aria-selected={view() === "round"}
+									onClick={() => setView("round")}
+								>
+									{copy().tabRound}
+								</button>
+							</div>
 						</div>
 					</div>
 				</header>
@@ -671,291 +885,297 @@ export function App() {
 				</Show>
 
 				<Show when={saveError()}>
-					<p class="banner error">Note not saved: {saveError()}</p>
+					<p class="banner error">{copy().noteNotSaved(saveError() ?? "")}</p>
 				</Show>
 
 				<Show when={state()?.skipped}>
-					{(count) => (
-						<p class="banner error">
-							{count()} malformed ledger line(s) were skipped — check .agents/uat/ledger.jsonl.
-						</p>
-					)}
+					{(count) => <p class="banner error">{copy().malformed(count())}</p>}
 				</Show>
 
-				<section class="progress" aria-label="Acceptance progress">
-					<div class="score">
-						<span class="score-num">{counts().checked}</span>
-						<span class="score-label">of {total()} verified</span>
-					</div>
-					<div class="track-wrap">
-						<div class="track">
-							<div class="track-fill" style={`width:${percent()}%`} />
-							<div class="track-sent" style={`width:${rejectedPercent()}%`} />
+				<Show when={view() === "checklist"}>
+					<section class="progress" aria-label={copy().progressLabel}>
+						<div class="score">
+							<span class="score-num">{counts().checked}</span>
+							<span class="score-label">{copy().forOfVerified(total())}</span>
 						</div>
-						<div class="legend">
-							<span class="legend-item">
-								<i class="legend-dot" />
-								{counts().open} still open
-							</span>
-							<span class="legend-item legend-danger">
-								<i class="legend-dot danger" />
-								{counts().sentBack} rejected
-							</span>
-							<span class="legend-item legend-ok">
-								<i class="legend-dot leaf" />
-								{counts().checked} accepted
-							</span>
-							<span class="legend-item">
-								<i class="legend-dot amber" />
-								{waiting()} not clustered
-							</span>
-						</div>
-					</div>
-					<div class="live">
-						<span class="live-label">SSE</span>
-						<span class={live() ? "live-state" : "live-state down"}>
-							<i class={live() ? "legend-dot leaf" : "legend-dot amber"} />
-							{live() ? "live" : "offline"}
-						</span>
-					</div>
-				</section>
-
-				<Show when={waiting() > 0}>
-					<div class="banner pending">
-						<Show when={counts().pendingNew > 0}>
-							<p>
-								<strong>{counts().pendingNew}</strong> new change record
-								{counts().pendingNew === 1 ? "" : "s"} waiting to be clustered — run{" "}
-								<code>/ask-uat</code>.
-							</p>
-						</Show>
-						<Show when={counts().pendingLegacy > 0}>
-							<p>
-								<strong>{counts().pendingLegacy}</strong> record
-								{counts().pendingLegacy === 1 ? " has" : "s have"} no behaviour line;
-								clustering them means reading the files — <code>/ask-uat legacy</code>{" "}
-								includes them.
-							</p>
-						</Show>
-					</div>
-				</Show>
-
-				<div class="layout">
-					<main class="board">
-						<div class="list-head">
-							<span class="kicker">Needs verification</span>
-							<span class="list-count">
-								{review().length} item{review().length === 1 ? "" : "s"}
-							</span>
-						</div>
-
-						<Show when={state() && review().length === 0}>
-							<p class="empty">
-								Nothing to verify. Run <code>/ask-uat</code> after the next round of
-								changes lands.
-							</p>
-						</Show>
-
-						<ul class="items">
-							<For each={review()}>{(item) => renderItem(item)}</For>
-						</ul>
-
-						<Show when={counts().checked > 0}>
-							<button class="accepted" onClick={() => setShowAccepted(!showAccepted())}>
-								<span class="accepted-left">
-									<svg viewBox="0 0 24 24" aria-hidden="true" class="icon ok">
-										<circle cx="12" cy="12" r="9" />
-										<path d="M8 12.5 11 15.5 16.5 9" />
-									</svg>
-									<strong>{counts().checked} accepted</strong>
-									<span class="muted">— expand to undo a tick</span>
+						<div class="track-wrap">
+							<div class="track">
+								<div class="track-fill" style={`width:${percent()}%`} />
+								<div class="track-sent" style={`width:${rejectedPercent()}%`} />
+							</div>
+							<div class="legend">
+								<span class="legend-item">
+									<i class="legend-dot" />
+									{copy().stillOpen(counts().open)}
 								</span>
-								<svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-									<path d={showAccepted() ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
-								</svg>
-							</button>
+								<span class="legend-item legend-danger">
+									<i class="legend-dot danger" />
+									{copy().rejectedCount(counts().sentBack)}
+								</span>
+								<span class="legend-item legend-ok">
+									<i class="legend-dot leaf" />
+									{copy().acceptedCount(counts().checked)}
+								</span>
+								<span class="legend-item">
+									<i class="legend-dot amber" />
+									{copy().notClustered(waiting())}
+								</span>
+							</div>
+						</div>
+						<div class="live">
+							<span class="live-label">SSE</span>
+							<span class={live() ? "live-state" : "live-state down"}>
+								<i class={live() ? "legend-dot leaf" : "legend-dot amber"} />
+								{live() ? copy().live : copy().offline}
+							</span>
+						</div>
+					</section>
 
-							<Show when={showAccepted()}>
-								<ul class="items accepted-list">
-									<For each={checked()}>
-										{(item) => (
-											<li class="item done">
-												<label class="check" title="Undo this acceptance">
-													<input
-														type="checkbox"
-														checked={true}
-														disabled={busy() !== undefined}
-														onChange={() => void setChecked(item.id, false)}
-													/>
-													<span class="check-box checked">
-														<svg viewBox="0 0 24 24" aria-hidden="true">
-															<path d="M5 12.5 10 17.5 19 7.5" />
-														</svg>
-													</span>
-												</label>
-												<div class="body">
-													<h2>{item.title}</h2>
-													<p class="summary">{item.summary}</p>
-													<p class="stamp">
-														accepted {stampOf(item.checkedAt ?? item.createdAt)}
-													</p>
-												</div>
-											</li>
-										)}
-									</For>
-								</ul>
-							</Show>
-						</Show>
-					</main>
-
-					<aside class="rail">
-						<Show when={batch()}>
-							{(current) => (
-								<section class="card">
-									<span class="kicker">This batch</span>
-									<span class="mono batch-id">{current().id}</span>
-									<div class="rule" />
-									<div class="kv">
-										<span>Items</span>
-										<strong>{batchItems().length}</strong>
-									</div>
-									<div class="kv">
-										<span>Records linked</span>
-										<strong>{batchRecords()}</strong>
-									</div>
-									<div class="kv">
-										<span>Clustered in</span>
-										<strong>{batchMinutes() === undefined ? "—" : `${batchMinutes()} min`}</strong>
-									</div>
-									<p class="note">
-										Items stream in while the agent clusters; this page never needs a
-										reload.
-									</p>
-								</section>
-							)}
-						</Show>
-
-						<section class="card">
-							<span class="kicker">How this works</span>
-							<ul class="bullets">
-								<li>A tick writes the ledger immediately — there is still no submit step.</li>
-								<li>Send back marks the item rejected; the note saves as you type.</li>
-								<li>Continue delivers every rejected note, then leaves /ask-uat.</li>
-								<li>Close &amp; exit leaves without sending; saved notes stay for the next run.</li>
-							</ul>
-						</section>
-
-						<section class="card wash">
-							<span class="kicker">Queue</span>
-							<Show when={waiting() === 0}>
-								<p class="note">Nothing waiting — the queue is caught up.</p>
-							</Show>
-							<Show when={waiting() > 0}>
-								<p class="note">
-									{counts().pendingNew} new · {counts().pendingLegacy} unlabeled. The next
-									run clusters up to 12 items from 40 records.
+					<Show when={waiting() > 0}>
+						<div class="banner pending">
+							<Show when={counts().pendingNew > 0}>
+								<p>
+									<strong>{counts().pendingNew}</strong>{" "}
+									{copy().pendingNewRest(counts().pendingNew)}
+									<code>/ask-uat</code>
+									{copy().pendingNewAfter}
 								</p>
 							</Show>
-							<div class="commands">
-								<code>/ask-uat</code>
-								<Show when={counts().pendingLegacy > 0}>
+							<Show when={counts().pendingLegacy > 0}>
+								<p>
+									<strong>{counts().pendingLegacy}</strong>{" "}
+									{copy().pendingLegacyRest(counts().pendingLegacy)}
 									<code>/ask-uat legacy</code>
-								</Show>
+									{copy().pendingLegacyAfter}
+								</p>
+							</Show>
+						</div>
+					</Show>
+
+					<div class="layout">
+						<main class="board">
+							<div class="list-head">
+								<span class="kicker">{copy().needsVerification}</span>
+								<span class="list-count">{copy().listCount(review().length)}</span>
 							</div>
-						</section>
 
-						<Show when={counts().checked > 0}>
-							<section class="card">
-								<span class="kicker">Recently accepted</span>
-								<ul class="recents">
-									<For each={checked().slice(0, 3)}>
-										{(item) => (
-											<li>
-												<svg viewBox="0 0 24 24" aria-hidden="true" class="icon ok">
-													<circle cx="12" cy="12" r="9" />
-													<path d="M8 12.5 11 15.5 16.5 9" />
-												</svg>
-												<span>{item.title}</span>
-											</li>
-										)}
-									</For>
-								</ul>
-							</section>
-						</Show>
+							<Show when={state() && review().length === 0}>
+								<p class="empty">{copy().nothingToVerify}</p>
+							</Show>
 
-						<Show when={counts().retired > 0}>
-							<section class="card">
-								<button class="card-toggle" onClick={() => setShowRetired(!showRetired())}>
-									<span class="kicker">Retired · {counts().retired}</span>
+							<ul class="items">
+								<For each={review()}>{(item) => renderItem(item)}</For>
+							</ul>
+
+							<Show when={counts().checked > 0}>
+								<button
+									class="accepted"
+									onClick={() => setShowAccepted(!showAccepted())}
+								>
+									<span class="accepted-left">
+										<svg viewBox="0 0 24 24" aria-hidden="true" class="icon ok">
+											<circle cx="12" cy="12" r="9" />
+											<path d="M8 12.5 11 15.5 16.5 9" />
+										</svg>
+										<strong>{copy().acceptedCount(counts().checked)}</strong>
+										<span class="muted">{copy().expandToUndo}</span>
+									</span>
 									<svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-										<path d={showRetired() ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
+										<path d={showAccepted() ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
 									</svg>
 								</button>
-								<p class="note">
-									{"No user-visible behaviour ("}
-									<code>none:</code>
-									{") or retired by the agent. They stay on disk and never come back as pending."}
-								</p>
-								<Show when={showRetired()}>
-									<ul class="retired">
-										<For each={(state()?.retired ?? []).slice(0, 40)}>
-											{(entry) => (
-												<li>
-													<span class="mono">{shortId(entry.id)}</span>
-													<span class="retired-reason">
-														{entry.reason === "none" ? "none:" : "dropped"}
-													</span>
-													<span>{entry.title}</span>
+
+								<Show when={showAccepted()}>
+									<ul class="items accepted-list">
+										<For each={checked()}>
+											{(item) => (
+												<li class="item done">
+													<label class="check" title={copy().undoAccept}>
+														<input
+															type="checkbox"
+															checked={true}
+															disabled={busy() !== undefined}
+															onChange={() => void setChecked(item.id, false)}
+														/>
+														<span class="check-box checked">
+															<svg viewBox="0 0 24 24" aria-hidden="true">
+																<path d="M5 12.5 10 17.5 19 7.5" />
+															</svg>
+														</span>
+													</label>
+													<div class="body">
+														<h2>{item.title}</h2>
+														<p class="summary">{item.summary}</p>
+														<p class="stamp">
+															{copy().acceptedAt(
+																formatStamp(
+																	item.checkedAt ?? item.createdAt,
+																	lang(),
+																),
+															)}
+														</p>
+													</div>
 												</li>
 											)}
 										</For>
 									</ul>
 								</Show>
-							</section>
-						</Show>
+							</Show>
+						</main>
 
-						<p class="root mono">{state()?.root}</p>
-					</aside>
-				</div>
+						<aside class="rail">
+							<Show when={batch()}>
+								{(current) => (
+									<section class="card">
+										<span class="kicker">{copy().thisBatch}</span>
+										<span class="mono batch-id">{current().id}</span>
+										<div class="rule" />
+										<div class="kv">
+											<span>{copy().itemsLabel}</span>
+											<strong>{batchItems().length}</strong>
+										</div>
+										<div class="kv">
+											<span>{copy().recordsLinked}</span>
+											<strong>{batchRecords()}</strong>
+										</div>
+										<div class="kv">
+											<span>{copy().clusteredIn}</span>
+											<strong>
+												{batchMinutes() === undefined
+													? "—"
+													: copy().minutes(batchMinutes() ?? 0)}
+											</strong>
+										</div>
+										<p class="note">{copy().batchNote}</p>
+									</section>
+								)}
+							</Show>
+
+							<section class="card">
+								<span class="kicker">{copy().howItWorks}</span>
+								<ul class="bullets">
+									<For each={copy().howItWorksSteps}>{(step) => <li>{step}</li>}</For>
+								</ul>
+							</section>
+
+							<section class="card wash">
+								<span class="kicker">{copy().queue}</span>
+								<Show when={waiting() === 0}>
+									<p class="note">{copy().nothingWaiting}</p>
+								</Show>
+								<Show when={waiting() > 0}>
+									<p class="note">
+										{copy().queueNote(counts().pendingNew, counts().pendingLegacy)}
+									</p>
+								</Show>
+								<div class="commands">
+									<code>/ask-uat</code>
+									<Show when={counts().pendingLegacy > 0}>
+										<code>/ask-uat legacy</code>
+									</Show>
+								</div>
+							</section>
+
+							<Show when={counts().checked > 0}>
+								<section class="card">
+									<span class="kicker">{copy().recentlyAccepted}</span>
+									<ul class="recents">
+										<For each={checked().slice(0, 3)}>
+											{(item) => (
+												<li>
+													<svg viewBox="0 0 24 24" aria-hidden="true" class="icon ok">
+														<circle cx="12" cy="12" r="9" />
+														<path d="M8 12.5 11 15.5 16.5 9" />
+													</svg>
+													<span>{item.title}</span>
+												</li>
+											)}
+										</For>
+									</ul>
+								</section>
+							</Show>
+
+							<Show when={counts().retired > 0}>
+								<section class="card">
+									<button
+										class="card-toggle"
+										onClick={() => setShowRetired(!showRetired())}
+									>
+										<span class="kicker">{copy().retiredLabel(counts().retired)}</span>
+										<svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
+											<path d={showRetired() ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
+										</svg>
+									</button>
+									<p class="note">
+										{copy().retiredNoteBefore}
+										<code>none:</code>
+										{copy().retiredNoteAfter}
+									</p>
+									<Show when={showRetired()}>
+										<ul class="retired">
+											<For each={(state()?.retired ?? []).slice(0, 40)}>
+												{(entry) => (
+													<li>
+														<span class="mono">{shortId(entry.id)}</span>
+														<span class="retired-reason">
+															{entry.reason === "none" ? "none:" : copy().retiredDropped}
+														</span>
+														<span>{entry.title}</span>
+													</li>
+												)}
+											</For>
+										</ul>
+									</Show>
+								</section>
+							</Show>
+
+							<p class="root mono">{state()?.root}</p>
+						</aside>
+					</div>
+				</Show>
+
+				<Show when={view() === "round"}>{renderRound()}</Show>
 			</div>
 
-			<footer class="action-bar">
-				<div class="action-bar-inner">
-					<div class="action-bar-left">
-						<div class="action-pills">
-							<span class="pill pill-good">{counts().checked} accepted</span>
-							<span class="pill pill-bad">{counts().sentBack} rejected</span>
-							<span class="pill pill-neutral">{counts().open} open</span>
+			<Show when={view() === "checklist"}>
+				<footer class="action-bar">
+					<div class="action-bar-inner">
+						<div class="action-bar-left">
+							<div class="action-pills">
+								<span class="pill pill-good">
+									{copy().acceptedCount(counts().checked)}
+								</span>
+								<span class="pill pill-bad">
+									{copy().rejectedCount(counts().sentBack)}
+								</span>
+								<span class="pill pill-neutral">{copy().openCount(counts().open)}</span>
+							</div>
+							<p class="action-hint">
+								{missingNotes() > 0
+									? copy().missingNotes(missingNotes())
+									: copy().notesSavedAsYouType}
+							</p>
 						</div>
-						<p class="action-hint">
-							{missingNotes() > 0
-								? `${missingNotes()} rejected note${missingNotes() === 1 ? "" : "s"} still ${
-									missingNotes() === 1 ? "needs" : "need"
-								} text.`
-								: "Rejected notes are saved as you type; Continue delivers them."}
-						</p>
+						<div class="action-bar-right">
+							<p class="action-note">
+								{counts().sentBack > 0
+									? copy().continueNote(counts().sentBack)
+									: copy().continuePlain}
+							</p>
+							<button
+								class="primary continue"
+								disabled={missingNotes() > 0 || busy() !== undefined}
+								onClick={() => void continuePage()}
+							>
+								<svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
+									<path d="M5 12h14M13 6l6 6-6 6" />
+								</svg>
+								{counts().sentBack > 0 ? copy().sendFeedback : copy().continueButton}
+							</button>
+						</div>
 					</div>
-					<div class="action-bar-right">
-						<p class="action-note">
-							{counts().sentBack > 0
-								? `Continue closes this page, leaves /ask-uat, and sends ${counts().sentBack} note${
-										counts().sentBack === 1 ? "" : "s"
-									}.`
-								: "Continue closes this page and leaves /ask-uat."}
-						</p>
-						<button
-							class="primary continue"
-							disabled={missingNotes() > 0 || busy() !== undefined}
-							onClick={() => void continuePage()}
-						>
-							<svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-								<path d="M5 12h14M13 6l6 6-6 6" />
-							</svg>
-							{counts().sentBack > 0 ? "Send feedback & continue" : "Continue"}
-						</button>
-					</div>
-				</div>
-			</footer>
+				</footer>
+			</Show>
 
 			<Show when={report()}>
 				{(current) => (
@@ -970,13 +1190,11 @@ export function App() {
 									{current().id}.md
 								</span>
 								<button class="link" onClick={() => setReport(undefined)}>
-									close
+									{copy().close}
 								</button>
 							</div>
 							<pre>{current().text}</pre>
-							<p class="drawer-note">
-								Read-only evidence — decisions happen on the item above.
-							</p>
+							<p class="drawer-note">{copy().readOnlyEvidence}</p>
 						</div>
 					</div>
 				)}
@@ -984,7 +1202,7 @@ export function App() {
 
 			<Show when={finished()}>
 				{(done) => {
-					const copy = closedCopy(done());
+					const closed = closedCopy(done(), copy());
 					return (
 						<div class="closed-overlay">
 							<div class="closed-card">
@@ -1003,9 +1221,9 @@ export function App() {
 										</svg>
 									</Show>
 								</div>
-								<h2>{copy.title}</h2>
-								<p>{copy.hint}</p>
-								<p class="closed-hint">You can close this tab.</p>
+								<h2>{closed.title}</h2>
+								<p>{closed.hint}</p>
+								<p class="closed-hint">{copy().youCanClose}</p>
 							</div>
 						</div>
 					);
@@ -1017,68 +1235,40 @@ export function App() {
 	return page;
 }
 
-function closedCopy(done: Finished): { title: string; hint: string } {
+function closedCopy(done: Finished, c: Copy): { title: string; hint: string } {
 	switch (done.kind) {
 		case "continue":
-			return {
-				title: "Feedback sent",
-				hint: "The agent is continuing. Acceptance mode has ended.",
-			};
+			return { title: c.closedFeedbackTitle, hint: c.closedFeedbackHint };
 		case "exit":
-			return {
-				title: "Acceptance closed",
-				hint: "Nothing was sent to the agent. Saved rejected notes stay in the ledger for the next run.",
-			};
+			return { title: c.closedTitle, hint: c.closedNothingSent };
 		case "unreachable":
-			return {
-				title: "Page closed",
-				hint: "The extension could not be reached. Check the terminal before assuming acceptance is still open; nothing is claimed here.",
-			};
+			return { title: c.closedUnreachableTitle, hint: c.closedUnreachableHint };
 		case "closed": {
 			const reasons: Record<string, string> = {
-				off: "The page was closed from the terminal.",
-				idle: "The page closed after inactivity.",
-				session: "The session changed; acceptance mode has ended.",
-				shutdown: "The session ended; acceptance mode has ended.",
+				off: c.closedReasonOff,
+				idle: c.closedReasonIdle,
+				session: c.closedReasonSession,
+				shutdown: c.closedReasonShutdown,
 			};
 			return {
-				title: "Acceptance closed",
-				hint: reasons[done.reason ?? ""] ?? "The page server was closed.",
+				title: c.closedTitle,
+				hint: reasons[done.reason ?? ""] ?? c.closedReasonFallback,
 			};
 		}
 	}
 }
 
 /** Grow a note field up to a readable height, then let it scroll. */
-function resizeField(field: HTMLTextAreaElement): void {
-	field.style.height = "auto";
-	const height = Math.min(Math.max(field.scrollHeight, 72), 180);
-	field.style.height = `${height}px`;
-	field.style.overflowY = field.scrollHeight > 180 ? "auto" : "hidden";
-}
-
-/** `2 min ago` for the rejection stamp; the page re-renders on every state load. */
-function relativeOf(value: string): string {
-	const elapsed = Date.now() - Date.parse(value);
-	if (!Number.isFinite(elapsed) || elapsed < 0) return "just now";
-	const minutes = Math.floor(elapsed / 60_000);
-	if (minutes < 1) return "just now";
-	if (minutes < 60) return `${minutes} min ago`;
-	const hours = Math.floor(minutes / 60);
-	if (hours < 24) return `${hours} h ago`;
-	return `${Math.floor(hours / 24)} d ago`;
-}
-
-function dateOf(value: string): string {
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return "";
-	return date.toLocaleDateString(undefined, { month: "2-digit", day: "2-digit" });
-}
-
-function stampOf(value: string): string {
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return value;
-	return date.toLocaleString();
+function resizeField(field: PdTextareaHandle): void {
+	const element = field.element();
+	if (!element) return;
+	// 先回到 auto，引擎才会用真实内容高回答；否则内滚状态只会回报被压住的高度。
+	element.style.height = "auto";
+	field.refreshLayout();
+	const { content } = field.measure();
+	const height = Math.min(Math.max(content, 72), 180);
+	element.style.height = `${height}px`;
+	field.refreshLayout();
 }
 
 /** `2026-11-28_1042_sales-list-mode` → `11-28_1042`, keep the drawer readable. */

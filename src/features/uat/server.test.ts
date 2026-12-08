@@ -64,6 +64,7 @@ afterEach(async () => {
 async function start(options: {
 	busy?: () => boolean;
 	onContinue?: (message: string, items: readonly string[]) => void;
+	onRegenerate?: () => void;
 	onClose?: (reason: "continue" | "exit") => void;
 } = {}): Promise<UatServerHandle> {
 	handle = await startUatServer({
@@ -72,6 +73,7 @@ async function start(options: {
 		now: () => fixedNow,
 		isBusy: options.busy,
 		onContinue: options.onContinue,
+		onRegenerate: options.onRegenerate,
 		onClose: options.onClose,
 	});
 	return handle;
@@ -216,5 +218,71 @@ describe("continue and exit routes", () => {
 		expect(onContinue).not.toHaveBeenCalled();
 		expect(onClose).toHaveBeenCalledWith("exit");
 		expect((await requestJson(server, "/api/exit", {})).status).toBe(409);
+	});
+});
+
+describe("language and round summary routes", () => {
+	it("stores the page language and returns the new state", async () => {
+		const server = await start();
+		const before = await requestJson(server, "/api/state");
+		expect(before.body.lang).toBe("en");
+		expect(before.body.round).toMatchObject({ features: [], counts: { features: 0, items: 1 } });
+
+		const changed = await requestJson(server, "/api/lang", { lang: "cn" });
+		expect(changed.status).toBe(200);
+		expect(changed.body.state.lang).toBe("cn");
+		expect((await requestJson(server, "/api/state")).body.lang).toBe("cn");
+	});
+
+	it("accepts zh-CN as an alias and refuses anything else", async () => {
+		const server = await start();
+		expect((await requestJson(server, "/api/lang", { lang: "zh-CN" })).body.state.lang).toBe("cn");
+		const french = await requestJson(server, "/api/lang", { lang: "fr" });
+		expect(french.status).toBe(400);
+		expect(french.body.code).toBe("bad-lang");
+		expect((await requestJson(server, "/api/lang", {})).status).toBe(400);
+	});
+
+	it("asks for the summary while idle and refuses while the agent runs", async () => {
+		let busy = false;
+		const onRegenerate = vi.fn();
+		const server = await start({ busy: () => busy, onRegenerate });
+
+		const ok = await requestJson(server, "/api/regenerate", {});
+		expect(ok.status).toBe(200);
+		expect(onRegenerate).toHaveBeenCalledTimes(1);
+
+		busy = true;
+		const blocked = await requestJson(server, "/api/regenerate", {});
+		expect(blocked.status).toBe(409);
+		expect(blocked.body.code).toBe("busy");
+		expect(onRegenerate).toHaveBeenCalledTimes(1);
+	});
+
+	it("answers no-items when there is nothing to summarize", async () => {
+		const emptyRoot = mkdtempSync(join(tmpdir(), "uat-empty-"));
+		try {
+			handle = await startUatServer({
+				root: emptyRoot,
+				portStart: takePort(),
+				now: () => fixedNow,
+			});
+			const response = await requestJson(handle, "/api/regenerate", {});
+			expect(response.status).toBe(400);
+			expect(response.body.code).toBe("no-items");
+		} finally {
+			rmSync(emptyRoot, { recursive: true, force: true });
+		}
+	});
+
+	it("gives every page-visible error a stable code", async () => {
+		const server = await start();
+		await requestJson(server, "/api/reject", { item: "U-1", note: "   " });
+		const missing = await requestJson(server, "/api/continue", {});
+		expect(missing.body.code).toBe("note-required");
+		const unknown = await requestJson(server, "/api/reject", { item: "U-ghost", note: "x" });
+		expect(unknown.body.code).toBe("unknown-item");
+		const long = await requestJson(server, "/api/reject", { item: "U-1", note: "x".repeat(2001) });
+		expect(long.body.code).toBe("note-too-long");
 	});
 });

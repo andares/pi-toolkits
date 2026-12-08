@@ -1,0 +1,293 @@
+#!/usr/bin/env node
+/**
+ * Static + API mock for the browser regression.
+ *
+ * The pages fetch absolute paths (`/api/state`, `/api/events`) because the real
+ * server serves them from the root, so three profiles share one port and the
+ * mock picks the profile from the page's `Referer` path prefix (`/spec/`,
+ * `/talk/`, `/uat/`). Everything is in memory: the test asserts on geometry and
+ * on the POST bodies the page produced, never on a database.
+ */
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { createServer } from "node:http";
+import { dirname, join, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PORT = Number(process.argv[2] ?? process.env.PORT ?? 5199);
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = join(HERE, "..", "..");
+const REVIEW_ASSETS = join(REPO, "src", "features", "review-page", "assets");
+const UAT_ASSETS = join(REPO, "src", "features", "uat", "assets");
+
+const at = "2026-12-08T10:00:00+08:00";
+
+/** Two spec blocks: one changed (visible by default), one unchanged. */
+const specState = {
+	mode: "spec",
+	slug: "demo",
+	version: 1,
+	totalVersions: 1,
+	at,
+	items: [
+		{
+			id: "b1",
+			status: "modified",
+			label: "Task",
+			html: "<p>Task: ship the editor bridge</p>",
+			markdown: "Task: ship the editor bridge",
+		},
+		{
+			id: "b2",
+			status: "unchanged",
+			label: "Notes",
+			html: "<p>Notes: pd syntax in notes</p>",
+			markdown: "Notes: pd syntax in notes",
+		},
+	],
+	annotations: { global: [], blocks: [] },
+	decided: false,
+	history: [{ n: 1, at, changed: 1 }],
+	headings: [{ blockId: "b1", level: 2, text: "Task" }],
+};
+
+const talkState = {
+	mode: "talk",
+	title: "Browser regression",
+	reply: { model: "mock", at, chars: 120 },
+	items: [
+		{
+			id: "t1",
+			kind: "heading",
+			label: "Task",
+			html: "<h2>Task</h2>",
+			markdown: "## Task",
+		},
+		{
+			id: "t2",
+			kind: "text",
+			label: "Body",
+			html: "<p>Body: pd syntax in notes</p>",
+			markdown: "Body: pd syntax in notes",
+		},
+	],
+	headings: [{ blockId: "t1", level: 2, text: "Task" }],
+	notes: {},
+	draft: "",
+	sent: false,
+};
+
+const uatItem = (id, title, rejected = false) => ({
+	id,
+	title,
+	summary: `Summary for ${title}`,
+	steps: ["Step one", "Step two"],
+	edge: [],
+	reports: ["2026-12-08_1000_demo"],
+	createdAt: at,
+	reopened: false,
+	missingReports: [],
+	...(rejected ? { rejectedAt: at, rejectNote: "" } : {}),
+});
+
+const uatItems = [uatItem("U-1", "Editor bridge"), uatItem("U-2", "Composer")];
+
+const uatState = {
+	root: "/repo",
+	skipped: 0,
+	items: uatItems,
+	open: uatItems,
+	sentBack: [],
+	// 页面列表直接读 `review`（= open + sentBack），不是 `items`；留空会得到空列表。
+	review: uatItems,
+	checked: [],
+	pending: [],
+	retired: [],
+	batches: [],
+	lang: "en",
+	round: { features: [], counts: { features: 0, items: 0, records: 0, verified: 0 } },
+	counts: {
+		items: 2,
+		open: 2,
+		sentBack: 0,
+		checked: 0,
+		pending: 0,
+		pendingNew: 0,
+		pendingLegacy: 0,
+		retired: 0,
+		totalRecords: 2,
+	},
+	records: [],
+};
+
+/** POSTs the page made, so a test can assert the payload without a database. */
+const requests = [];
+
+const TYPES = {
+	".html": "text/html; charset=utf-8",
+	".js": "text/javascript; charset=utf-8",
+	".css": "text/css; charset=utf-8",
+	".json": "application/json; charset=utf-8",
+	".svg": "image/svg+xml",
+};
+
+function sendJson(response, value, status = 200) {
+	const body = JSON.stringify(value);
+	response.writeHead(status, {
+		"content-type": "application/json; charset=utf-8",
+		"content-length": Buffer.byteLength(body),
+		"cache-control": "no-store",
+	});
+	response.end(body);
+}
+
+function readBody(request) {
+	return new Promise((resolve) => {
+		let data = "";
+		request.on("data", (chunk) => {
+			data += chunk;
+		});
+		request.on("end", () => {
+			try {
+				resolve(data ? JSON.parse(data) : undefined);
+			} catch {
+				resolve(undefined);
+			}
+		});
+	});
+}
+
+function assetPath(name) {
+	for (const dir of [REVIEW_ASSETS, UAT_ASSETS]) {
+		const candidate = join(dir, name);
+		if (!candidate.startsWith(dir + sep)) continue;
+		if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+	}
+	return null;
+}
+
+function profileOf(request) {
+	const referer = request.headers.referer ?? "";
+	if (referer.includes("/talk/")) return "talk";
+	if (referer.includes("/uat/")) return "uat";
+	return "spec";
+}
+
+/** 启动时的干净快照：每个用例前恢复，避免状态跨用例泄漏。 */
+const pristineAnnotations = JSON.stringify(specState.annotations);
+
+function resetState() {
+	specState.annotations = JSON.parse(pristineAnnotations);
+	talkState.notes = {};
+	talkState.draft = "";
+	talkState.sent = false;
+	for (const item of uatState.items) {
+		delete item.rejectedAt;
+		delete item.rejectNote;
+	}
+	uatState.open = uatState.items.filter((item) => !item.rejectedAt);
+	uatState.sentBack = [];
+}
+
+const server = createServer(async (request, response) => {
+	const url = new URL(request.url ?? "/", "http://127.0.0.1");
+	const path = url.pathname;
+
+	if (path === "/__requests") {
+		sendJson(response, requests);
+		return;
+	}
+	if (path === "/__reset") {
+		requests.length = 0;
+		resetState();
+		sendJson(response, { ok: true });
+		return;
+	}
+
+	if (path === "/api/events") {
+		response.writeHead(200, {
+			"content-type": "text/event-stream",
+			"cache-control": "no-store",
+			connection: "keep-alive",
+		});
+		response.write(": connected\n\n");
+		return;
+	}
+
+	if (path === "/api/state") {
+		const profiles = { spec: specState, talk: talkState, uat: uatState };
+		sendJson(response, profiles[profileOf(request)] ?? specState);
+		return;
+	}
+
+	if (request.method === "POST") {
+		const body = await readBody(request);
+		requests.push({ path, body });
+		if (path === "/api/annotate" && body?.annotations) {
+			specState.annotations = body.annotations;
+		}
+		if (path === "/api/notes" && body) {
+			talkState.notes = body.notes ?? talkState.notes;
+			talkState.draft = body.draft ?? talkState.draft;
+		}
+		if (path === "/api/reject" && body) {
+			for (const item of uatState.items) {
+				if (item.id === body.item) {
+					item.rejectedAt = at;
+					item.rejectNote = body.note ?? "";
+				}
+			}
+			uatState.open = uatState.items.filter((item) => !item.rejectedAt);
+			uatState.sentBack = uatState.items.filter((item) => item.rejectedAt);
+		}
+		if (path === "/api/unreject" && body) {
+			for (const item of uatState.items) {
+				if (item.id === body.item) {
+					delete item.rejectedAt;
+					delete item.rejectNote;
+				}
+			}
+			uatState.open = uatState.items.filter((item) => !item.rejectedAt);
+			uatState.sentBack = uatState.items.filter((item) => item.rejectedAt);
+		}
+		sendJson(response, path.startsWith("/api/toggle") || path === "/api/reject" || path === "/api/unreject"
+			? { ok: true, state: uatState }
+			: { ok: true });
+		return;
+	}
+
+	if (path === "/spec/" || path === "/talk/" || path === "/uat/") {
+		// `/spec/` 与 `/talk/` 共用同一份评审 bundle；`/uat/` 是自己的产物。
+		const dir = path === "/uat/" ? UAT_ASSETS : REVIEW_ASSETS;
+		response.writeHead(200, {
+			"content-type": TYPES[".html"],
+			"cache-control": "no-store",
+		});
+		createReadStream(join(dir, "index.html")).pipe(response);
+		return;
+	}
+
+	const name = path.replace(/^\//, "");
+	const file = assetPath(name);
+	if (!file) {
+		response.writeHead(404).end("not found");
+		return;
+	}
+	const ext = file.slice(file.lastIndexOf("."));
+	response.writeHead(200, {
+		"content-type": TYPES[ext] ?? "application/octet-stream",
+		"cache-control": "no-store",
+	});
+	createReadStream(file).pipe(response);
+});
+
+// 启动时确认两个构建产物都在，缺了就明确失败（不把“没构建”当“通过”）。
+for (const dir of [REVIEW_ASSETS, UAT_ASSETS]) {
+	if (!existsSync(join(dir, "index.html"))) {
+		console.error(`missing build output: ${dir}/index.html — run pnpm ui:build first`);
+		process.exit(1);
+	}
+}
+
+server.listen(PORT, "127.0.0.1", () => {
+	console.log(`ui mock on http://127.0.0.1:${PORT}`);
+});

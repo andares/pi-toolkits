@@ -26,20 +26,24 @@ import {
 	MAX_ITEMS_PER_RUN,
 	RECORD_CHANGE_TOOL,
 	UAT_COMMAND,
+	UAT_FEATURES_TOOL,
 	UAT_IDLE_CLOSE_MS,
 	UAT_ITEM_TOOL,
 } from "./constants.js";
 import { registerUatItemTool } from "./item-tool.js";
+import { registerUatFeaturesTool } from "./features-tool.js";
+import { parseLang } from "./language.js";
 import {
 	deriveState,
 	ledgerPath,
 	readEvents,
 	appendEvent,
 	newEventId,
+	roundItems,
 	type PendingCandidate,
 } from "./ledger.js";
 import { listRecords } from "./records.js";
-import { buildUatKickoff, describeCounts, UAT_MODE_BANNER } from "./prompt.js";
+import { buildRoundSummaryKickoff, buildUatKickoff, describeCounts, UAT_MODE_BANNER } from "./prompt.js";
 import { registerRecordTool } from "./record-tool.js";
 import { startUatServer, type UatServerHandle } from "./server.js";
 import { frameworkInstalled, frameworkMissing, loadSnapshot, resolveProjectRoot } from "./state.js";
@@ -77,6 +81,8 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 	let batch: string | undefined;
 	let root: string | undefined;
 	let ctxRef: ExtensionContext | undefined;
+	/** True while a `/ask-uat summary` turn may write the summary with the phase closed. */
+	let summaryTurn = false;
 	let uatSessionId: string | undefined;
 	let lastActivity = Date.now();
 	let idleTimer: NodeJS.Timeout | undefined;
@@ -105,6 +111,14 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 	registerRecordTool(pi, { now, root: rootOf, canRecord: () => recordChangeAllowed() });
 	registerUatItemTool(pi, {
 		isActive: () => active,
+		currentBatch: () => batch,
+		now,
+		root: rootOf,
+	});
+	registerUatFeaturesTool(pi, {
+		// The phase owns item identity; a summary turn may only write the list,
+		// which is why it is a separate grant rather than `active`.
+		isActive: () => active || summaryTurn,
 		currentBatch: () => batch,
 		now,
 		root: rootOf,
@@ -138,7 +152,7 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 		batch = undefined;
 		clearIdle();
 		closeServer(code);
-		pi.setActiveTools(toolsWith([], [UAT_ITEM_TOOL]));
+		pi.setActiveTools(toolsWith([], [UAT_ITEM_TOOL, UAT_FEATURES_TOOL]));
 		ctx.ui.notify(`ask-uat: ${reason}`, "info");
 	}
 
@@ -210,8 +224,38 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 				maxItems,
 				legacy: includeLegacy,
 				legacyRemaining: planned.legacyRemaining,
+				lang: fresh.lang,
 			}),
 		);
+	}
+
+	/**
+	 * Ask the model to rewrite the round summary. Returns false when the round has
+	 * no items to describe, so callers can say so instead of queueing a turn.
+	 */
+	function dispatchRoundSummary(projectRoot: string): boolean {
+		const state = loadSnapshot(projectRoot).state;
+		// The previous summary may belong to an older round. Prefer the batch
+		// being clustered now, then the newest batch event, and only then the
+		// batch named by the previous summary (legacy ledgers).
+		const targetBatch = batch ?? state.batches[0]?.id ?? state.round.batch;
+		const items = roundItems(state.items, targetBatch);
+		if (items.length === 0) return false;
+		summaryTurn = true;
+		try {
+			const current = pi.getActiveTools();
+			if (!current.includes(UAT_FEATURES_TOOL)) {
+				pi.setActiveTools([...current, UAT_FEATURES_TOOL]);
+			}
+			pi.sendUserMessage(buildRoundSummaryKickoff({ items, lang: state.lang }));
+		} catch (error) {
+			// A failed dispatch starts no run, so `agent_end` cannot revoke the
+			// one-turn grant. Roll it back here instead of leaving a writer active.
+			summaryTurn = false;
+			if (!active) pi.setActiveTools(toolsWith([], [UAT_FEATURES_TOOL]));
+			throw error;
+		}
+		return true;
 	}
 
 	async function start(ctx: ExtensionContext, includeLegacy = false): Promise<void> {
@@ -293,13 +337,18 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 					reason,
 				);
 			},
+			onRegenerate: () => {
+				if (!root) throw new Error("no project root");
+				if (!dispatchRoundSummary(root)) throw new Error("nothing to summarize");
+			},
 		});
 		active = true;
 		touch();
 		startIdleTimer();
-		// The framework is installed here, so both tools belong in the request:
-		// clustering writes items, and the same turn may need to record a change.
-		pi.setActiveTools(toolsWith(["record_change", UAT_ITEM_TOOL]));
+		// The framework is installed here, so all three tools belong in the request:
+		// clustering writes items, the same turn may record a change, and the round
+		// summary is written last.
+		pi.setActiveTools(toolsWith(["record_change", UAT_ITEM_TOOL, UAT_FEATURES_TOOL]));
 		open(server.url);
 
 		const pending = snapshot.state.pending;
@@ -321,10 +370,41 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 
 	pi.registerCommand(UAT_COMMAND, {
 		description:
-			"Acceptance: cluster unaccepted change records into user-facing items, then open the page. `legacy` also includes records without a behaviour line, `open` reopens it, `off` closes it.",
+			"Acceptance: cluster unaccepted change records into user-facing items, then open the page. `legacy` also includes records without a behaviour line, `summary` rewrites the shipped list, `--lang cn|en` sets the page language, `open` reopens it, `off` closes it.",
 		handler: async (args: string, ctx: ExtensionContext) => {
 			const arg = args.trim();
 			ctxRef = ctx;
+
+			const langArg = /^--lang(?:=|\s+)(\S+)$/.exec(arg);
+			if (langArg) {
+				const projectRoot = rootOf(ctx.cwd || process.cwd());
+				if (!frameworkInstalled(projectRoot)) {
+					ctx.ui.notify(
+						`ask-uat: the agent framework is incomplete (missing: ${frameworkMissing(projectRoot).join(", ")}) — run /ask-init first.`,
+						"error",
+					);
+					return;
+				}
+				const lang = parseLang(langArg[1]);
+				if (!lang) {
+					ctx.ui.notify("ask-uat: --lang takes cn or en.", "warning");
+					return;
+				}
+				const at = now();
+				appendEvent(ledgerPath(projectRoot), {
+					v: 1,
+					id: newEventId(at),
+					ts: at.toISOString(),
+					type: "lang",
+					lang,
+				});
+				ctx.ui.notify(
+					`ask-uat: page language → ${lang === "cn" ? "Simplified Chinese" : "English"}.`,
+					"info",
+				);
+				return;
+			}
+
 			if (arg === "off") {
 				if (!active && !server) {
 					ctx.ui.notify("ask-uat: not open.", "info");
@@ -342,9 +422,30 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 				ctx.ui.notify(`ask-uat: ${server.url}`, "info");
 				return;
 			}
+			if (arg === "summary") {
+				const projectRoot = rootOf(ctx.cwd || process.cwd());
+				if (!frameworkInstalled(projectRoot)) {
+					ctx.ui.notify(
+						`ask-uat: the agent framework is incomplete (missing: ${frameworkMissing(projectRoot).join(", ")}) — run /ask-init first.`,
+						"error",
+					);
+					return;
+				}
+				if (!ctx.isIdle()) {
+					ctx.ui.notify("ask-uat: the agent is still running — finish or abort first.", "warning");
+					return;
+				}
+				root = projectRoot;
+				if (!dispatchRoundSummary(projectRoot)) {
+					ctx.ui.notify("ask-uat: nothing to summarize — run /ask-uat first.", "info");
+					return;
+				}
+				ctx.ui.notify("ask-uat: writing the round summary.", "info");
+				return;
+			}
 			if (arg !== "" && arg !== "legacy") {
 				ctx.ui.notify(
-					"ask-uat: usage — /ask-uat | /ask-uat legacy | /ask-uat open | /ask-uat off",
+					"ask-uat: usage — /ask-uat | /ask-uat legacy | /ask-uat summary | /ask-uat --lang cn|en | /ask-uat open | /ask-uat off",
 					"warning",
 				);
 				return;
@@ -362,8 +463,23 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 			const current = pi.getActiveTools();
 			if (!current.includes(UAT_ITEM_TOOL)) pi.setActiveTools([...current, UAT_ITEM_TOOL]);
 		}
+		if (active || summaryTurn) {
+			const current = pi.getActiveTools();
+			if (!current.includes(UAT_FEATURES_TOOL)) {
+				pi.setActiveTools([...current, UAT_FEATURES_TOOL]);
+			}
+		}
 		if (!active) return undefined;
 		return { systemPrompt: `${event.systemPrompt}\n\n${UAT_MODE_BANNER}` };
+	});
+
+	// A summary turn outside the phase is a one-turn grant: take it back as soon
+	// as the run settles, so the tool does not linger in the next turn.
+	pi.on("agent_end", () => {
+		if (!summaryTurn) return;
+		summaryTurn = false;
+		if (active) return;
+		pi.setActiveTools(toolsWith([], [UAT_FEATURES_TOOL]));
 	});
 
 	pi.on("session_start", (_event, ctx) => {
@@ -374,11 +490,12 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 		uatSessionId = next;
 		active = false;
 		batch = undefined;
+		summaryTurn = false;
 		clearIdle();
 		closeServer("session");
-		// Session state never leaks: remove the phase tool unconditionally, then
+		// Session state never leaks: remove the phase tools unconditionally, then
 		// recompute the record tool from the new project's framework and phase.
-		pi.setActiveTools(toolsWith([], [UAT_ITEM_TOOL]));
+		pi.setActiveTools(toolsWith([], [UAT_ITEM_TOOL, UAT_FEATURES_TOOL]));
 		root = rootOf(ctx.cwd || process.cwd());
 		syncRecordTool(frameworkInstalled(root));
 	});
@@ -387,6 +504,7 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 		clearIdle();
 		closeServer("shutdown");
 		active = false;
+		summaryTurn = false;
 	});
 }
 

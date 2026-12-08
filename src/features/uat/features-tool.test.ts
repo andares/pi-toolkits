@@ -1,0 +1,199 @@
+/**
+ * `uat_features` — the round summary writer.
+ *
+ * The tool is the only writer of the `Shipped this round` list, and the list is
+ * what the operator screenshots: these tests pin the write shape (one event,
+ * latest wins), the caps, and that a citation to an item that no longer exists
+ * drops the citation instead of failing the whole list.
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+	appendEvent,
+	deriveState,
+	ledgerPath,
+	newEventId,
+	readEvents,
+} from "./ledger.js";
+import { registerUatFeaturesTool } from "./features-tool.js";
+import { MAX_FEATURE_CHARS, MAX_FEATURES_PER_ROUND, UAT_FEATURES_TOOL } from "./constants.js";
+
+const fixedNow = new Date(2026, 11, 8, 13, 54);
+
+let root: string;
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "uat-features-"));
+});
+
+afterEach(() => {
+	rmSync(root, { recursive: true, force: true });
+});
+
+interface ToolDef {
+	execute: (
+		id: string,
+		params: Record<string, unknown>,
+		signal?: unknown,
+		update?: unknown,
+		ctx?: ExtensionContext,
+	) => Promise<{ content: Array<{ text: string }>; details: unknown; isError?: boolean }>;
+}
+
+function harness(options: { active?: boolean; batch?: string } = {}): ToolDef {
+	let definition: ToolDef | undefined;
+	const pi = {
+		registerTool: (def: ToolDef & { name: string }) => {
+			definition = def;
+		},
+	} as unknown as ExtensionAPI;
+	registerUatFeaturesTool(pi, {
+		isActive: () => options.active ?? true,
+		currentBatch: () => options.batch,
+		now: () => fixedNow,
+		root: () => root,
+	});
+	if (!definition) {
+		// The fake only captures registration; a missing definition is a wiring bug.
+		throw new Error(`tool ${UAT_FEATURES_TOOL} was not registered`);
+	}
+	return definition;
+}
+
+const ctx = { cwd: "" } as unknown as ExtensionContext;
+
+function row(text: string, items?: string[], area?: string): Record<string, unknown> {
+	return { text, items, area };
+}
+
+describe("uat_features", () => {
+	it("writes the whole list as one event bound to the current batch", async () => {
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: newEventId(fixedNow),
+			ts: fixedNow.toISOString(),
+			type: "item",
+			item: "U-1",
+			batch: "B-1",
+			title: "One",
+			summary: "Summary",
+			reports: [],
+		});
+		const tool = harness({ batch: "B-1" });
+		const result = await tool.execute(
+			"t",
+			{ features: [row("Alpha works end to end.", ["U-1"]), row("Beta reads faster.")] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(result.isError).toBeFalsy();
+		expect(result.content[0].text).toContain("Recorded 2 features for B-1");
+
+		const { events } = readEvents(ledgerPath(root));
+		const written = events.find((event) => event.type === "features");
+		expect(written).toMatchObject({
+			type: "features",
+			batch: "B-1",
+			features: [{ text: "Alpha works end to end.", items: ["U-1"] }, { text: "Beta reads faster." }],
+		});
+		const state = deriveState([], events);
+		expect(state.round.features.map((feature) => feature.text)).toEqual([
+			"Alpha works end to end.",
+			"Beta reads faster.",
+		]);	});
+
+	it("drops citations to items that no longer exist and says which", async () => {
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: newEventId(fixedNow),
+			ts: fixedNow.toISOString(),
+			type: "item",
+			item: "U-1",
+			batch: "B-1",
+			title: "One",
+			summary: "Summary",
+			reports: [],
+		});
+		const tool = harness({ batch: "B-1" });
+		const result = await tool.execute(
+			"t",
+			{ features: [row("Kept.", ["U-1", "U-ghost"])] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(result.content[0].text).toContain("Dropped unknown item id: U-ghost.");
+		const { events } = readEvents(ledgerPath(root));
+		const features = events.find((event) => event.type === "features");
+		expect(features).toMatchObject({ features: [{ items: ["U-1"] }] });
+	});
+
+	it("falls back to the latest batch when no clustering run is in flight", async () => {
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: newEventId(fixedNow),
+			ts: fixedNow.toISOString(),
+			type: "batch",
+			batch: "B-old",
+			candidates: 3,
+		});
+		const tool = harness();
+		await tool.execute("t", { features: [row("Alpha.")] }, undefined, undefined, ctx);
+		const { events } = readEvents(ledgerPath(root));
+		expect(events.find((event) => event.type === "features")).toMatchObject({ batch: "B-old" });
+	});
+
+	it("refuses outside a UAT turn", async () => {
+		const tool = harness({ active: false });
+		const result = await tool.execute("t", { features: [row("Alpha.")] }, undefined, undefined, ctx);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain("no UAT run is open");
+	});
+
+	it("refuses an empty list and names the offending row", async () => {
+		const tool = harness();
+		expect(
+			(await tool.execute("t", { features: [] }, undefined, undefined, ctx)).isError,
+		).toBe(true);
+		const blank = await tool.execute("t", { features: [row("Fine."), row("   ")] }, undefined, undefined, ctx);
+		expect(blank.isError).toBe(true);
+		expect(blank.content[0].text).toContain("row 2");
+	});
+
+	it("enforces the sentence and row caps", async () => {
+		const tool = harness();
+		const long = await tool.execute(
+			"t",
+			{ features: [row("x".repeat(MAX_FEATURE_CHARS + 1))] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(long.isError).toBe(true);
+		expect(long.content[0].text).toContain(`limit is ${MAX_FEATURE_CHARS}`);
+
+		const many = await tool.execute(
+			"t",
+			{
+				features: Array.from({ length: MAX_FEATURES_PER_ROUND + 1 }, (_, index) => row(`Feature ${index}.`)),
+			},
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(many.isError).toBe(true);
+		expect(many.content[0].text).toContain("merge related features");
+	});
+
+	it("replaces the previous list rather than appending to it", async () => {
+		const tool = harness({ batch: "B-1" });
+		await tool.execute("t", { features: [row("First list.")] }, undefined, undefined, ctx);
+		await tool.execute("t", { features: [row("Second list.")] }, undefined, undefined, ctx);
+		const state = deriveState([], readEvents(ledgerPath(root)).events);
+		expect(state.round.features.map((feature) => feature.text)).toEqual(["Second list."]);
+	});
+});

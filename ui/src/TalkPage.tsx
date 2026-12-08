@@ -13,6 +13,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import * as api from "./api";
 import { initialLang, rememberLang, translate, type Lang, type MessageKey } from "./i18n";
+import { buildTalkMarkdown, downloadMarkdown, exportFilename } from "./talk-export";
 import {
 	BackToTop,
 	ClosePageButton,
@@ -22,8 +23,13 @@ import {
 	preferredScrollBehavior,
 	useFooterHeight,
 } from "./shared";
+import { PdTextarea, type PdTextareaHandle } from "./PdTextarea";
 
 const SAVE_DEBOUNCE_MS = 300;
+
+/** 内部 padding 走引擎 styles；与 spec 批注同为 10px 12px（talk 的 `.note-input`
+   历史声明从未生效，见 styles.css 注释）。 */
+const NOTE_STYLES: Record<string, string> = { padding: "10px 12px" };
 
 export function TalkPage(props: { initial: api.TalkState }) {
 	const [lang, setLang] = createSignal<Lang>(initialLang());
@@ -39,6 +45,10 @@ export function TalkPage(props: { initial: api.TalkState }) {
 	/** undefined = open; true/false = manually closed, server reachable or not. */
 	const [manualClose, setManualClose] = createSignal<boolean>();
 	let stopEvents: (() => void) | undefined;
+	/** 当前打开的批注框句柄 */
+	let noteField: PdTextareaHandle | undefined;
+	/** 底栏输入框句柄（提交时读元素当前值） */
+	let composerField: PdTextareaHandle | undefined;
 
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -171,17 +181,53 @@ export function TalkPage(props: { initial: api.TalkState }) {
 		const next = { ...notes() };
 		const blockId = editing();
 		if (blockId !== undefined) {
-			if (noteDraft().trim() === "") delete next[blockId];
-			else next[blockId] = noteDraft();
+			// 组合输入中 signal 可能晚一拍：以元素当前值为准
+			const text = noteField?.value() ?? noteDraft();
+			if (text.trim() === "") delete next[blockId];
+			else next[blockId] = text;
 		}
 		return next;
+	}
+
+	/**
+	 * Download what is on screen: the reply, every note — including the one still
+	 * open in its editor — and the composer draft.
+	 *
+	 * Built in the browser on purpose: this stays available after Continue, after
+	 * a manual close and after `/reload`, when the port is already gone. It reads
+	 * the merged notes only; nothing is saved or sent, and the debounce timer is
+	 * left alone.
+	 */
+	function download() {
+		const current = state();
+		// An invalid/missing reply timestamp falls back to the click moment. Use
+		// one moment for both outputs so a minute boundary cannot split the name
+		// from the header's timestamp.
+		const now = new Date();
+		downloadMarkdown(
+			exportFilename(current.reply.at, now),
+			buildTalkMarkdown(
+				{
+					lang: lang(),
+					title: current.title,
+					model: current.reply.model,
+					at: current.reply.at,
+					chars: current.reply.chars,
+					blocks: current.items,
+					notes: notesForSubmit(),
+					draft: draft(),
+				},
+				now,
+			),
+		);
 	}
 
 	async function submit() {
 		if (locked()) return;
 		const pendingNotes = notesForSubmit();
 		const hasNotes = Object.values(pendingNotes).some((text) => text.trim() !== "");
-		if (!hasNotes && draft().trim() === "") {
+		const message = composerField?.value() ?? draft();
+		if (!hasNotes && message.trim() === "") {
 			setError(t("talkNothingToSend"));
 			return;
 		}
@@ -192,7 +238,7 @@ export function TalkPage(props: { initial: api.TalkState }) {
 		}
 		setSubmitting(true);
 		try {
-			await api.postContinue(pendingNotes, draft());
+			await api.postContinue(pendingNotes, message);
 			setSent(true);
 			setSubmitting(false);
 			setError(undefined);
@@ -217,7 +263,15 @@ export function TalkPage(props: { initial: api.TalkState }) {
 	return (
 		<Show
 			when={manualClose() === undefined}
-			fallback={<ManualCloseNotice lang={lang()} serverClosed={manualClose() === true} />}
+			fallback={
+				<ManualCloseNotice
+					lang={lang()}
+					serverClosed={manualClose() === true}
+					onDownload={download}
+					downloadLabel={t("download")}
+					downloadHint={t("downloadHint")}
+				/>
+			}
 		>
 		<div class="page">
 			<header class="topbar">
@@ -232,6 +286,9 @@ export function TalkPage(props: { initial: api.TalkState }) {
 						<span class="eyebrow">{t("talkTitle")}</span>
 					</div>
 					<div class="top-actions">
+						<button type="button" class="ghost" title={t("downloadHint")} onClick={download}>
+							{t("download")}
+						</button>
 						<button
 							type="button"
 							class="ghost lang"
@@ -324,15 +381,17 @@ export function TalkPage(props: { initial: api.TalkState }) {
 
 										<Show when={editing() === item.id && !locked()}>
 											<div class="editor">
-												<textarea
+												<PdTextarea
 													class="note-input"
 													placeholder={t("talkNotePlaceholder")}
-													value={noteDraft()}
-													onInput={(event) => setNoteDraft(event.currentTarget.value)}
+													value={noteDraft}
+													styles={NOTE_STYLES}
+													handle={(next) => (noteField = next)}
+													onInput={setNoteDraft}
 													onKeyDown={(event) => {
 														if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
 															event.preventDefault();
-															writeNote(item.id, noteDraft());
+															writeNote(item.id, noteField?.value() ?? noteDraft());
 															setEditing(undefined);
 														}
 													}}
@@ -346,7 +405,7 @@ export function TalkPage(props: { initial: api.TalkState }) {
 														class="primary"
 														disabled={noteDraft().trim() === ""}
 														onClick={() => {
-															writeNote(item.id, noteDraft());
+															writeNote(item.id, noteField?.value() ?? noteDraft());
 															setEditing(undefined);
 														}}
 													>
@@ -421,6 +480,7 @@ export function TalkPage(props: { initial: api.TalkState }) {
 						placeholder={t("talkPlaceholder")}
 						submitLabel={t("talkSubmitHint")}
 						disabled={locked()}
+						handle={(next) => (composerField = next)}
 					/>
 				</div>
 				<div class="footer-actions">

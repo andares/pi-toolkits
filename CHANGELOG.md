@@ -11,6 +11,12 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+- **ask-talk** — the reply page has a Download button that writes the reply to `ask-talk-YYYY-MM-DD-HHmm.md`, with a header naming the session, model, time and size, and every note right under the block it annotates.
+- **ask-uat** — the acceptance page has a second tab, `Shipped this round`: a two-column list of one-sentence features for the latest clustering batch, written by the agent at the end of clustering with related items merged (6–14 rows, never one per record). `Regenerate` rewrites it from the current items without touching the checklist, and `/ask-uat summary` does the same from the terminal with the page closed.
+- **ask-uat** — the page is bilingual: `中文 / EN` in the header, or `/ask-uat --lang cn|en`, switches the copy, the dates and the language of the generated list. The choice is a `lang` event in the project ledger, so it survives restarts and travels with the repo; switching leaves existing sentences alone until the next generation.
+- **ask-uat** — both tabs share one 1360px content width, so the header and the tab pill no longer move when you switch views; the checklist gains the space and the shipped list fits a round in two columns.
+- **ask-spec / ask-talk / ask-uat** — every multi-line box on the browser pages (spec notes, reply notes, the composer, UAT send-back notes) is now a promptdown editor: PD syntax is highlighted while you type, `Enter` continues a list item (`-`) and keeps the indentation, `Tab`/`Shift+Tab` indent, `Esc` then `Tab` moves focus out, and `Cmd/Ctrl+Enter` still submits. Heights, borders, padding, focus rings, manual resize and the 72–180px send-back growth are unchanged; the pages send the same raw text as before.
+
 ## 1.4.1 — 2026-12-08
 
 - **spec** — `/ask-spec --restore` resumes the unfinished review a lost session left behind: it finds this project's undecided (or sent-back) spec in the store, re-enters the phase, reopens the review page and sends a resume message that repeats the last feedback and tells the agent to continue instead of rewriting the spec. No unfinished review means a notice and nothing runs; several open a picker; approved reviews count as finished.

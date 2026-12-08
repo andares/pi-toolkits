@@ -102,7 +102,9 @@ button {
 
 .shell {
 	position: relative;
-	max-width: 1160px;
+	/* Both views share one width so the header controls never move when the tab
+	   changes: the checklist gained 200px, the round view gave back some. */
+	max-width: 1408px;
 	margin: 0 auto;
 	padding: 52px 24px 128px;
 }
@@ -765,13 +767,20 @@ h1 {
 	color: var(--muted);
 }
 
+/* 与原生 textarea 的 placeholder 观感一致（目标浏览器 #757575 / opacity 1）。 */
+pd-editor {
+	--pd-placeholder-color: #757575;
+	--pd-placeholder-opacity: 1;
+}
+
 .reject-input {
 	display: block;
 	width: 100%;
+	height: 72px;
 	min-height: 72px;
 	max-height: 180px;
 	margin-top: 10px;
-	padding: 10px 12px;
+	overflow-y: hidden;
 	border: 1px solid color-mix(in srgb, var(--danger) 25%, var(--line));
 	border-radius: 10px;
 	background: var(--surface);
@@ -779,15 +788,16 @@ h1 {
 	font: 13px/1.6 var(--font-sans);
 	resize: none;
 	outline: none;
-	overflow-y: hidden;
+	--pd-line-height: 1.6;
+	--pd-focus-ring: none;
 }
 
-.reject-input:focus {
+.reject-input:focus-within {
 	border-color: var(--danger);
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
-.reject-input:disabled {
+.reject-input[disabled] {
 	opacity: 0.65;
 }
 
@@ -1387,9 +1397,195 @@ h1 {
 	font-size: 12px;
 }
 
+/* ---------- view tabs and language switch ---------- */
+
+.langs,
+.viewtabs {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	height: 36px;
+	padding: 3px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--surface);
+	flex: none;
+}
+
+.lang,
+.viewtab {
+	height: 28px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: 999px;
+	background: none;
+	font-size: 11px;
+	line-height: 1;
+	color: var(--muted);
+	white-space: nowrap;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.viewtab {
+	padding: 0 16px;
+	font-size: 12px;
+}
+
+.lang:hover,
+.viewtab:hover {
+	color: var(--leaf-deep);
+	background: var(--leaf-soft);
+}
+
+.lang.on,
+.viewtab.on {
+	background: var(--leaf);
+	color: #fff;
+	font-weight: 700;
+}
+
+.lang.on:hover,
+.viewtab.on:hover {
+	background: var(--leaf-deep);
+	color: #fff;
+}
+
+/* ---------- round summary ---------- */
+
+.round {
+	margin-top: 32px;
+}
+
+.round-sheet {
+	padding: 34px 40px;
+	border: 1px solid var(--line);
+	border-radius: 20px;
+	background: var(--surface);
+	box-shadow: var(--shadow);
+}
+
+.round-sheet-head {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.round-count {
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	color: var(--leaf-deep);
+}
+
+.round-spacer {
+	flex: 1;
+}
+
+.round-generated {
+	font-size: 12px;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.round-regen {
+	border: 0;
+	background: none;
+	padding: 0;
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--leaf-deep);
+	white-space: nowrap;
+}
+
+.round-regen:hover:not(:disabled) {
+	text-decoration: underline;
+}
+
+.round-regen:disabled {
+	color: var(--muted);
+	cursor: default;
+}
+
+.round-rule {
+	height: 1px;
+	margin-top: 16px;
+	background: var(--line);
+}
+
+.round-cols {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0 48px;
+}
+
+.round-col {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.round-row {
+	display: grid;
+	grid-template-columns: 34px minmax(0, 1fr);
+	gap: 8px;
+	padding: 13px 0 12px;
+	border-bottom: 1px solid var(--line);
+}
+
+.round-col .round-row:last-child {
+	border-bottom: 0;
+}
+
+.round-n {
+	padding-top: 3px;
+	font: 700 12px/1 var(--font-mono);
+	color: var(--leaf-deep);
+}
+
+.round-body {
+	min-width: 0;
+}
+
+.round-text {
+	margin: 0;
+	font-size: 17px;
+	line-height: 1.5;
+	color: var(--ink);
+}
+
+.round-tag {
+	margin: 6px 0 0;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+
+.round-empty {
+	margin: 26px 0 6px;
+	font-size: 14px;
+	color: var(--muted);
+}
+
+.round-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-top: 16px;
+	font-size: 11px;
+	color: var(--muted);
+}
+
 /* ---------- narrow screens ---------- */
 
 @media (width <= 1040px) {
+	.head-actions {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+	}
+
 	.layout {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -1402,11 +1598,32 @@ h1 {
 	.rail > .card {
 		flex: 1 1 260px;
 	}
+
+	.round-cols {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+
+	.round-col:first-child .round-row:last-child {
+		border-bottom: 1px solid var(--line);
+	}
 }
 
 @media (width <= 680px) {
 	.shell {
 		padding: 32px 16px 80px;
+	}
+
+	.round-sheet {
+		padding: 24px 18px;
+	}
+
+	.round-sheet-head {
+		flex-wrap: wrap;
+	}
+
+	.round-text {
+		font-size: 16px;
 	}
 
 	.head-row {

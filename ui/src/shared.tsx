@@ -8,6 +8,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { postClose, type Heading } from "./api";
 import { translate, type Lang, type MessageKey } from "./i18n";
+import { PdTextarea, type PdTextareaHandle } from "./PdTextarea";
 
 /** Same mapping the server uses for outline depth: the levels present, capped at 4. */
 function depthOf(level: number, levels: readonly number[]): number {
@@ -389,7 +390,14 @@ export function ClosePageButton(props: ClosePageButtonProps) {
 }
 
 /** Terminal state shown when the browser refuses to close an external tab. */
-export function ManualCloseNotice(props: { lang: Lang; serverClosed: boolean }) {
+export function ManualCloseNotice(props: {
+	lang: Lang;
+	serverClosed: boolean;
+	/** Talk mode can still export the in-memory snapshot after its server stops. */
+	onDownload?: () => void;
+	downloadLabel?: string;
+	downloadHint?: string;
+}) {
 	const t = (key: MessageKey) => translate(props.lang, key);
 	return (
 		<div class="page page-closed">
@@ -400,6 +408,16 @@ export function ManualCloseNotice(props: { lang: Lang; serverClosed: boolean }) 
 						{props.serverClosed ? t("closePageServerClosed") : t("closePageUnreachable")}
 					</div>
 					<div class="done-hint">{t("closeHint")}</div>
+					<Show when={props.onDownload}>
+						<button
+							type="button"
+							class="ghost"
+							title={props.downloadHint}
+							onClick={() => props.onDownload?.()}
+						>
+							{props.downloadLabel ?? t("download")}
+						</button>
+					</Show>
 				</div>
 			</main>
 		</div>
@@ -413,28 +431,15 @@ export interface ComposerProps {
 	placeholder: string;
 	submitLabel: string;
 	disabled?: boolean;
+	/** 拿到底层句柄：提交时要读元素里的当前值，而不是可能晚一拍的 signal */
+	handle?: (handle: PdTextareaHandle | undefined) => void;
 }
 
 /** Tallest the composer grows before it scrolls internally. */
 const COMPOSER_MAX = 220;
 
-/**
- * One line's worth of box, and the border widths that `scrollHeight` omits.
- *
- * `scrollHeight` is content + padding; a CSS `height` is the border box. Copying
- * one into the other drops the borders, which clips the last line by a couple of
- * pixels — visible as text sitting too high in the field.
- */
-function composerMetrics(element: HTMLTextAreaElement): { oneLine: number; border: number } {
-	const style = getComputedStyle(element);
-	const px = (value: string) => Number.parseFloat(value) || 0;
-	const lineHeight = Number.parseFloat(style.lineHeight);
-	const fontSize = Number.parseFloat(style.fontSize);
-	const line = Number.isFinite(lineHeight) ? lineHeight : fontSize * 1.5;
-	const border = px(style.borderTopWidth) + px(style.borderBottomWidth);
-	const padding = px(style.paddingTop) + px(style.paddingBottom);
-	return { oneLine: line + padding + border, border };
-}
+/** 内部 padding 只能走 styles：写在外层会与高亮层叠成双份偏移。 */
+const COMPOSER_STYLES: Record<string, string> = { padding: "6px 12px" };
 
 /**
  * One line at rest, taller while focused, scrolling past ~40vh.
@@ -455,22 +460,30 @@ function composerMetrics(element: HTMLTextAreaElement): { oneLine: number; borde
  * that received the press.
  */
 export function Composer(props: ComposerProps) {
-	let element: HTMLTextAreaElement | undefined;
+	let field: PdTextareaHandle | undefined;
 	/** A press has not been released yet. */
 	let pressed = false;
 	/** Blur arrived while pressed: collapse once the press is over. */
 	let collapsePending = false;
 
+	/**
+	 * Measure-then-size, exactly as before the editor swap: the host goes back to
+	 * `auto`, the engine re-evaluates its own height mode, and only then does
+	 * `measure()` report the real content height (an internally scrolling editor
+	 * would otherwise report the clamped height).
+	 */
 	const resize = (expanded: boolean) => {
-		if (!element) return;
-		const { oneLine, border } = composerMetrics(element);
+		const element = field?.element();
+		if (!element || !field) return;
 		const cap = Math.min(window.innerHeight * 0.4, COMPOSER_MAX);
 		element.style.height = "auto";
-		const content = element.scrollHeight; // content + padding, no border
-		const full = content + border;
+		field.refreshLayout();
+		const { oneLine, full } = field.measure();
 		const wanted = expanded ? Math.min(full, cap) : oneLine;
 		element.style.height = `${Math.max(wanted, oneLine)}px`;
-		element.style.overflowY = expanded && full > cap ? "auto" : "hidden";
+		// Switch back synchronously when the cap bites, so no frame paints with
+		// the textarea taller than its clipped host.
+		field.refreshLayout();
 	};
 
 	const collapseNow = () => {
@@ -479,7 +492,7 @@ export function Composer(props: ComposerProps) {
 	};
 
 	onMount(() => {
-		resize(document.activeElement === element);
+		resize(document.activeElement === field?.element());
 		const press = () => {
 			pressed = true;
 		};
@@ -504,15 +517,19 @@ export function Composer(props: ComposerProps) {
 	});
 
 	return (
-		<textarea
-			ref={(node) => {
-				element = node;
-			}}
+		<PdTextarea
 			class="composer-input"
-			rows={1}
 			placeholder={props.placeholder}
-			value={props.value()}
+			value={props.value}
 			disabled={props.disabled}
+			styles={COMPOSER_STYLES}
+			ariaLabel={props.placeholder}
+			title={props.submitLabel}
+			handle={(next) => {
+				field = next;
+				props.handle?.(next);
+				if (next) resize(document.activeElement === next.element());
+			}}
 			onFocus={() => {
 				collapsePending = false;
 				resize(true);
@@ -521,8 +538,8 @@ export function Composer(props: ComposerProps) {
 				if (pressed) collapsePending = true;
 				else collapseNow();
 			}}
-			onInput={(event) => {
-				props.onInput(event.currentTarget.value);
+			onInput={(value) => {
+				props.onInput(value);
 				resize(true);
 			}}
 			onKeyDown={(event) => {
@@ -531,8 +548,6 @@ export function Composer(props: ComposerProps) {
 					props.onSubmit();
 				}
 			}}
-			aria-label={props.placeholder}
-			title={props.submitLabel}
 		/>
 	);
 }

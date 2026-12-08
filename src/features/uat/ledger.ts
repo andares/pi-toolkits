@@ -24,6 +24,8 @@ import {
 	readLedgerLines,
 } from "../../lib/event-ledger.js";
 import type { RecordEntry } from "./records.js";
+import { MAX_FEATURE_CHARS, MAX_FEATURES_PER_ROUND } from "./constants.js";
+import { DEFAULT_UAT_LANG, isUatLang, type UatLang } from "./language.js";
 
 export const LEDGER_VERSION = 1;
 
@@ -127,9 +129,29 @@ export interface SendEvent extends BaseEvent {
 	readonly items: string[];
 }
 
+/** The operator chose the page language (page switch or `/ask-uat --lang`; latest wins). */
+export interface LangEvent extends BaseEvent {
+	readonly type: "lang";
+	readonly lang: UatLang;
+}
+
+/** One row of the round summary as the model wrote it. */
+export interface FeaturePayload {
+	readonly text: string;
+	readonly area?: string;
+	readonly items?: readonly string[];
+}
+
+/** The whole `Shipped this round` list; a regeneration appends a new event. */
+export interface FeaturesEvent extends BaseEvent {
+	readonly type: "features";
+	/** Clustering batch this list describes. */
+	readonly batch?: string;
+	readonly features: readonly FeaturePayload[];
+}
+
 export type UatEvent =
-	| CandidateEvent
-	| BatchEvent
+	| CandidateEvent	| BatchEvent
 	| ItemEvent
 	| LinkEvent
 	| CheckEvent
@@ -138,7 +160,9 @@ export type UatEvent =
 	| DropEvent
 	| RejectEvent
 	| UnrejectEvent
-	| SendEvent;
+	| SendEvent
+	| LangEvent
+	| FeaturesEvent;
 
 export interface UatItemView {
 	id: string;
@@ -200,6 +224,25 @@ export interface UatBatchView {
 	candidates: number;
 }
 
+/** One sentence of the round summary, resolved against the live items it cites. */
+export interface UatFeatureView {
+	text: string;
+	area?: string;
+	/** Live item ids only; unknown, dropped or merged ids are removed on derive. */
+	items: string[];
+	/** Distinct change records behind those items. */
+	records: number;
+}
+
+/** What the `Shipped this round` tab shows. */
+export interface UatRoundView {
+	batch?: string;
+	/** Timestamp of the `features` event that won (latest wins). */
+	at?: string;
+	features: UatFeatureView[];
+	counts: { features: number; items: number; records: number; verified: number };
+}
+
 export interface UatState {
 items: UatItemView[];
 /** Items that still need the operator (never checked, never rejected, or reopened). */
@@ -213,6 +256,10 @@ pending: PendingCandidate[];
 /** Records retired in place (none: hint, or a drop that named no item). */
 retired: RetiredRecord[];
 batches: UatBatchView[];
+/** Page language; `en` until a `lang` event says otherwise. */
+lang: UatLang;
+/** The latest generated round summary, if any. */
+round: UatRoundView;
 lastEventTs?: string;
 counts: {
 items: number;
@@ -301,6 +348,30 @@ function isEvent(value: unknown): value is UatEvent {
 			return string(event.item);
 		case "send":
 			return strings(event.items);
+		case "lang":
+			return isUatLang(event.lang);
+		case "features": {
+			if (!optionalString(event.batch)) return false;
+			const features = event.features;
+			if (
+				!Array.isArray(features) ||
+				features.length < 1 ||
+				features.length > MAX_FEATURES_PER_ROUND
+			) {
+				return false;
+			}
+			return features.every((entry) => {
+				if (!entry || typeof entry !== "object") return false;
+				const feature = entry as Record<string, unknown>;
+				return (
+					typeof feature.text === "string" &&
+					feature.text.trim() !== "" &&
+					feature.text.trim().length <= MAX_FEATURE_CHARS &&
+					optionalString(feature.area) &&
+					optionalStrings(feature.items)
+				);
+			});
+		}
 		case "amend":
 			return (
 				string(event.item) &&
@@ -355,6 +426,9 @@ export function deriveState(
 	const byId = new Map(records.map((record) => [record.id, record]));
 	/** Records retired without an item, and why (drop wins over a none: hint). */
 	const retired = new Map<string, "none" | "dropped">();
+	let lang: UatLang = DEFAULT_UAT_LANG;
+	/** Latest `features` event wins: a regeneration replaces the list wholesale. */
+	let featuresEvent: FeaturesEvent | undefined;
 
 	const ensure = (id: string, ts: string): UatItemView => {
 		const existing = items.get(id);
@@ -492,6 +566,12 @@ export function deriveState(
 			case "candidate":
 				// Metadata only; the queue itself is derived from the records on disk.
 				break;
+			case "lang":
+				lang = event.lang;
+				break;
+			case "features":
+				featuresEvent = event;
+				break;
 		}
 	}
 
@@ -592,6 +672,7 @@ export function deriveState(
 	);
 	const sentBack = review.filter((item) => item.rejectedAt !== undefined);
 	const ordered = [...review, ...checked];
+	const round = buildRoundView(featuresEvent, live);
 	batches.sort((a, b) => b.at.localeCompare(a.at));
 
 	return {
@@ -603,6 +684,8 @@ export function deriveState(
 		pending,
 		retired: retiredRecords,
 		batches,
+		lang,
+		round,
 		lastEventTs: events.length > 0 ? events[events.length - 1]?.ts : undefined,
 		counts: {
 			items: ordered.length,
@@ -614,6 +697,57 @@ export function deriveState(
 			pendingLegacy: pending.filter((entry) => !entry.hasBehavior).length,
 			retired: retiredRecords.length,
 			totalRecords: records.length,
+		},
+	};
+}
+
+/**
+ * Items a round summary describes: the batch the `features` event names, or —
+ * when the ledger has no batch, or the batch has no live items — everything
+ * still on the page.
+ */
+export function roundItems(items: readonly UatItemView[], batch?: string): UatItemView[] {
+	const live = items.filter((item) => item.dropped === undefined && item.mergedInto === undefined);
+	const inBatch = batch === undefined ? [] : live.filter((item) => item.batch === batch);
+	return inBatch.length > 0 ? inBatch : live;
+}
+
+function buildRoundView(
+	event: FeaturesEvent | undefined,
+	live: readonly UatItemView[],
+): UatRoundView {
+	const byId = new Map(live.map((item) => [item.id, item]));
+	const roundScope = roundItems(live, event?.batch);
+	const records = new Set<string>();
+	for (const item of roundScope) for (const report of item.reports) records.add(report);
+
+	const features: UatFeatureView[] = (event?.features ?? []).map((feature) => {
+		// A dropped/merged/renamed item is no longer on the page: keep the
+		// sentence, forget the citation, and let the count shrink honestly.
+		const linked = unique((feature.items ?? []).map((id) => id.trim()))
+			.map((id) => byId.get(id))
+			.filter((item): item is UatItemView => item !== undefined);
+		const evidence = new Set<string>();
+		for (const item of linked) for (const report of item.reports) evidence.add(report);
+		return {
+			text: feature.text,
+			area: feature.area ?? linked[0]?.area,
+			items: linked.map((item) => item.id),
+			records: evidence.size,
+		};
+	});
+
+	return {
+		batch: event?.batch,
+		at: event?.ts,
+		features,
+		counts: {
+			features: features.length,
+			items: roundScope.length,
+			records: records.size,
+			verified: roundScope.filter(
+				(item) => item.checkedAt !== undefined && !item.reopened,
+			).length,
 		},
 	};
 }

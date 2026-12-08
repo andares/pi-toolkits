@@ -299,6 +299,7 @@ After a development task is done, type the `/ask-review` command to summon **a d
 
 - **Blocks are the unit of review.** Each paragraph is one block, with a badge telling you what changed since the previous round: `new`, `modified`, `moved`, `removed`. Unchanged blocks collapse, so a three-line edit does not look like a rewrite. Fenced code blocks stay whole.
 - **Two levels of notes.** On a block, or global. Nothing finer — no text ranges to re-anchor after an edit.
+- **Notes are pd.** Every note box is a promptdown editor: PD syntax is highlighted as you type, `Enter` continues a list item (`-`) and keeps the indentation, `Tab`/`Shift+Tab` indent at the caret, and `Esc` followed by `Tab` moves focus out. Height, border, padding, focus ring and the manual resize handle are unchanged.
 - **The page keeps the review in view.** A two-column layout: the spec on the left; the revision stats and a clickable annotation index on the right. Global notes stay visible above the blocks even when the editor is closed.
 - **Approve and deny both carry your notes.** They only choose the next step: approve means "start implementing" (with every note applied on the way), deny means "revise the spec and submit again".
 - **History is kept.** Every submitted revision is stored under `<agent-dir>/ask-spec/<slug>/` and the header lets you reopen any of them read-only. Existing `<agent-dir>/ask-plan/` histories are migrated on first use.
@@ -340,6 +341,8 @@ No tool is registered, no tool set changes, no permission mode is touched and no
 - **One note per paragraph, no verdicts.** A conversation annotation is "here is what I think about this part", not a change request to triage; clicking the note edits it. Headings are navigation only — they appear in the contents but carry no notes.
 - **No versions, no diff, no approval.** It is a snapshot, not a document under revision. Running `/ask-talk` again refreshes it: the same reply keeps your notes, a new reply starts empty.
 - **Titled by session, and every run opens the window.** The page is named after the current session (its first prompt until the session gets a name), so pages from parallel sessions are told apart at a glance; each `/ask-talk` re-opens the window — same reply included — because the previous tab may be gone.
+- **Download it as markdown.** The **Download** button writes the reply to `ask-talk-YYYY-MM-DD-HHmm.md`: a header with the session title, the model, the reply's timestamp and its size (characters, blocks, notes), then the reply itself with every note right under the block it annotates, then the composer draft if you typed one. Labels follow the page language; the reply is never translated. It also includes a note still open in its editor — the file is a snapshot of the screen, so that note reaches the file even if you never save it, and it keeps working after Continue or Close because the file is assembled in the browser.
+- **Notes and the composer are pd.** Same editor as the spec page — highlighting, `Enter` list continuation, `Tab` indent, `Esc` then `Tab` to leave. The composer still starts at one line, grows while focused and collapses on blur, and `Cmd/Ctrl+Enter` still submits without inserting a newline.
 - **Continue commits once.** It saves the notes and the composer text, sends one message and closes the port; the page then offers to be closed (a tab opened by an external launcher cannot be closed by script).
 - **Or close without Continue.** The top-right **Close** button asks for confirmation and stops the review server without sending notes, the draft, or any message to the agent. It also works as a closed-state fallback when `/reload` has already made the server unreachable.
 - **It refuses while the agent is running.** The host persists an assistant message at the end of a run, so annotating mid-run would silently show the *previous* reply.
@@ -378,6 +381,8 @@ record_change (implementation)  →  /ask-uat (cluster)  →  browser (tick)  �
 | `/ask-uat` | cluster new change records into acceptance items, then open the page |
 | `/ask-uat legacy` | same, but also cluster records that have no behaviour line (clustering those means reading them) |
 | `/ask-uat open` | reopen the page without a model turn |
+| `/ask-uat summary` | rewrite the shipped list from this round's items (works with the page closed) |
+| `/ask-uat --lang cn\|en` | set the page language; the choice is stored in the project ledger |
 | `/ask-uat off` | stop the page server |
 
 The page exits on its own: **Close & exit** (top right) leaves `/ask-uat`
@@ -389,21 +394,35 @@ still unclustered), then lists open and sent-back items newest-first. Each item 
 sentence summary and an expandable test plan (steps, edge cases, what not to test) with the
 evidence records one click away in a drawer. Ticking an item appends a `check` event immediately;
 **Send back** rejects it and opens a remediation note that grows as you type and saves as you
-type — closing the page cannot lose a decision. **Continue** in the footer bar is the one
+type — **it is a pd editor**, so PD syntax is highlighted, `Enter` continues lists and `Tab`
+indents, while the 72→180px growth, the 2000-character limit and the autosave/blur timing stay
+exactly as before. Closing the page cannot lose a decision. **Continue** in the footer bar is the one
 delivery step: it sends every rejected note to the agent as one compact message, closes the page
 and leaves `/ask-uat` (a rejection without a note blocks it until text is added). **Close &
 exit** leaves without sending anything; undelivered notes stay in the ledger. Accepted items fold
 into a section you can expand to undo a tick; a side rail shows the current batch, the queue
 commands, what was accepted last and which records were retired.
 
+**The page has two tabs.** *Checklist* is everything above. *Shipped this round* is a two-column
+list of one-sentence features for the latest clustering batch: what you screenshot to show people
+who did not watch the work. The agent writes it at the end of clustering — merging related items,
+never one row per record — and **Regenerate** rewrites it from the current items without touching
+the checklist. `/ask-uat summary` does the same from the terminal, with the page closed.
+
+**The page is bilingual.** The `中文 / EN` switch in the header (or `/ask-uat --lang cn|en`)
+changes the copy, the dates and the language of the generated list. The choice is one `lang`
+event in the project ledger, so it survives restarts and travels with the repo. Switching leaves
+existing sentences alone; the next generation follows the new choice. Acceptance items keep the
+project's own language — only the summary is written for the language you picked.
+
 **The rules that keep it honest**:
 
 - **Append-only ledger, immediate decisions.** `.agents/uat/ledger.jsonl` is an event stream
   (`candidate`, `batch`, `item`, `link`, `check`, `uncheck`, `reject`, `unreject`, `send`,
-  `amend`, `merge`, `drop`), committed to git, deduplicated by event id, and safe for two
-  processes appending at once (no lock, no merge). Checking and sending back write their events
-  at once; `Continue` delivers the notes and records a `send` event. A reject clears a tick, a
-  tick clears a rejection, and a newer note clears the delivered mark.
+  `amend`, `merge`, `drop`, `features`, `lang`), committed to git, deduplicated by event id, and
+  safe for two processes appending at once (no lock, no merge). Checking and sending back write
+  their events at once; `Continue` delivers the notes and records a `send` event. A reject clears
+  a tick, a tick clears a rejection, and a newer note clears the delivered mark.
 - **Newer evidence reopens an item.** An item counts as accepted only against the evidence it was
   ticked with: attaching a record whose own timestamp is newer than the tick shows it as
   `reopened`. Attaching an older record (backfilling history) leaves it accepted.

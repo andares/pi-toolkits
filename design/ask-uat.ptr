@@ -4109,12 +4109,1235 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "round-page",
+      "name": "Acceptance — shipped this round",
+      "x": 3120,
+      "y": 0,
+      "width": 1440,
+      "height": 1020,
+      "layout": "none",
+      "fill": {
+        "type": "gradient",
+        "gradientType": "linear",
+        "rotation": 180,
+        "colors": [
+          {
+            "color": "$color-mint-paper",
+            "position": 0
+          },
+          {
+            "color": "$color-mint-paper-deep",
+            "position": 1
+          }
+        ]
+      },
+      "clip": true,
+      "children": [
+        {
+          "type": "frame",
+          "id": "round-bg",
+          "name": "background",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 1020,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "type": "ellipse",
+              "id": "round-glow-leaf",
+              "width": 720,
+              "height": 720,
+              "x": -220,
+              "y": -240,
+              "fill": "#BFE7CD",
+              "opacity": 0.5,
+              "effect": [
+                {
+                  "type": "blur",
+                  "radius": 130
+                }
+              ]
+            },
+            {
+              "type": "ellipse",
+              "id": "round-glow-lime",
+              "width": 620,
+              "height": 620,
+              "x": 1240,
+              "y": 120,
+              "fill": "#E4F6C6",
+              "opacity": 0.42,
+              "effect": [
+                {
+                  "type": "blur",
+                  "radius": 130
+                }
+              ]
+            },
+            {
+              "type": "ellipse",
+              "id": "round-glow-sky",
+              "width": 560,
+              "height": 560,
+              "x": 160,
+              "y": 640,
+              "fill": "#CDEAF0",
+              "opacity": 0.22,
+              "effect": [
+                {
+                  "type": "blur",
+                  "radius": 130
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "round-header",
+          "name": "header",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 182,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "type": "frame",
+              "id": "round-brand-mark",
+              "x": 40,
+              "y": 40,
+              "width": 34,
+              "height": 34,
+              "cornerRadius": 10,
+              "layout": "none",
+              "fill": {
+                "type": "gradient",
+                "gradientType": "linear",
+                "rotation": 135,
+                "colors": [
+                  {
+                    "color": "$color-leaf",
+                    "position": 0
+                  },
+                  {
+                    "color": "#7BC96F",
+                    "position": 1
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "round-brand-check",
+                  "icon": "check",
+                  "library": "lucide",
+                  "width": 15,
+                  "height": 15,
+                  "x": 9.5,
+                  "y": 9.5,
+                  "fill": "#FFFFFF"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "round-brand-text",
+              "content": "ACCEPTANCE · UAT",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 86,
+              "y": 47,
+              "width": 320,
+              "fontWeight": "700",
+              "letterSpacing": 1.6
+            },
+            {
+              "type": "text",
+              "id": "round-title",
+              "content": "Shipped this round",
+              "fontFamily": "$font-display",
+              "fontSize": 42,
+              "fill": "$color-mint-ink",
+              "height": 54,
+              "x": 40,
+              "y": 84,
+              "width": 900,
+              "lineHeight": 1.1
+            },
+            {
+              "type": "frame",
+              "id": "round-meta",
+              "x": 40,
+              "y": 144,
+              "width": 1100,
+              "height": 18,
+              "layout": "horizontal",
+              "alignItems": "center",
+              "gap": 10,
+              "fill": "#00000000",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "round-meta-project",
+                  "content": "pi-toolkits",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 82
+                },
+                {
+                  "type": "ellipse",
+                  "id": "round-meta-dot-1",
+                  "width": 4,
+                  "height": 4,
+                  "fill": "#C3D6C9"
+                },
+                {
+                  "type": "text",
+                  "id": "round-meta-span",
+                  "content": "2026-12-02 → 2026-12-08",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 152
+                },
+                {
+                  "type": "ellipse",
+                  "id": "round-meta-dot-2",
+                  "width": 4,
+                  "height": 4,
+                  "fill": "#C3D6C9"
+                },
+                {
+                  "type": "text",
+                  "id": "round-meta-counts",
+                  "content": "38 change records · 12 items · 6 verified",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 300
+                },
+                {
+                  "type": "ellipse",
+                  "id": "round-meta-dot-3",
+                  "width": 4,
+                  "height": 4,
+                  "fill": "#C3D6C9"
+                },
+                {
+                  "type": "text",
+                  "id": "round-meta-batch",
+                  "content": "B-20261208-1042",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12,
+                  "fill": "$color-leaf-deep",
+                  "height": 16,
+                  "width": 140
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "round-tabs",
+              "x": 1100,
+              "y": 42,
+              "width": 300,
+              "height": 40,
+              "layout": "none",
+              "fill": "$color-surface",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "cornerRadius": "$radius-full",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "round-tab-active",
+                  "x": 4,
+                  "y": 4,
+                  "width": 160,
+                  "height": 32,
+                  "layout": "none",
+                  "fill": "$color-leaf",
+                  "cornerRadius": "$radius-full",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-tab-active-text",
+                      "content": "Shipped this round",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "#FFFFFF",
+                      "height": 16,
+                      "x": 18,
+                      "y": 8,
+                      "width": 130,
+                      "fontWeight": "700",
+                      "textAlign": "center"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "round-tab-items-text",
+                  "content": "Checklist",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "x": 174,
+                  "y": 12,
+                  "width": 116,
+                  "textAlign": "center"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "round-close",
+              "content": "Close & exit",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 948,
+              "y": 54,
+              "width": 120,
+              "textAlign": "right"
+            },
+            {
+              "type": "frame",
+              "id": "round-header-rule",
+              "x": 40,
+              "y": 182,
+              "width": 1360,
+              "height": 1,
+              "fill": "$color-mint-border"
+            },
+            {
+              "type": "frame",
+              "id": "round-lang",
+              "name": "language switch",
+              "x": 988,
+              "y": 46,
+              "width": 96,
+              "height": 32,
+              "layout": "none",
+              "fill": "$color-surface",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "cornerRadius": "$radius-full",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "round-lang-cn",
+                  "content": "中文",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 11,
+                  "fill": "$color-mint-muted",
+                  "height": 14,
+                  "x": 4,
+                  "y": 9,
+                  "width": 44,
+                  "textAlign": "center"
+                },
+                {
+                  "type": "frame",
+                  "id": "round-lang-en-pill",
+                  "x": 48,
+                  "y": 4,
+                  "width": 44,
+                  "height": 24,
+                  "layout": "none",
+                  "fill": "$color-leaf",
+                  "cornerRadius": "$radius-full",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-lang-en",
+                      "content": "EN",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "#FFFFFF",
+                      "height": 14,
+                      "x": 0,
+                      "y": 5,
+                      "width": 44,
+                      "fontWeight": "700",
+                      "textAlign": "center"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "round-sheet",
+          "name": "summary sheet",
+          "x": 40,
+          "y": 212,
+          "width": 1360,
+          "height": 716,
+          "layout": "none",
+          "fill": "$color-surface",
+          "stroke": "$color-mint-border",
+          "strokeWidth": 1,
+          "effect": [
+            {
+              "type": "shadow",
+              "shadowType": "outer",
+              "offset": {
+                "x": 0,
+                "y": 10
+              },
+              "blur": 32,
+              "color": "rgba(22, 58, 38, 0.07)"
+            }
+          ],
+          "cornerRadius": "$radius-20",
+          "children": [
+            {
+              "type": "text",
+              "id": "round-sheet-kicker",
+              "content": "ROUND SUMMARY",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 40,
+              "y": 34,
+              "width": 180,
+              "fontWeight": "700",
+              "letterSpacing": 1.6
+            },
+            {
+              "type": "text",
+              "id": "round-sheet-count",
+              "content": "12 features",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-leaf-deep",
+              "height": 16,
+              "x": 190,
+              "y": 34,
+              "width": 120,
+              "fontWeight": "700",
+              "letterSpacing": 1.2
+            },
+            {
+              "type": "text",
+              "id": "round-sheet-generated",
+              "content": "generated 2 minutes ago",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 1008,
+              "y": 34,
+              "width": 200,
+              "textAlign": "right"
+            },
+            {
+              "type": "text",
+              "id": "round-sheet-regen",
+              "content": "Regenerate",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-leaf-deep",
+              "height": 16,
+              "x": 1224,
+              "y": 34,
+              "width": 96,
+              "fontWeight": "700",
+              "textAlign": "right"
+            },
+            {
+              "type": "frame",
+              "id": "round-sheet-rule",
+              "x": 40,
+              "y": 78,
+              "width": 1280,
+              "height": 1,
+              "fill": "$color-mint-border"
+            },
+            {
+              "type": "frame",
+              "id": "round-col-left",
+              "name": "column 1",
+              "x": 40,
+              "y": 104,
+              "width": 616,
+              "height": 576,
+              "layout": "vertical",
+              "gap": 0,
+              "fill": "#00000000",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "round-row-1",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-1",
+                      "content": "01",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-1",
+                      "content": "Approve project reads and writes, and let a boundary prompt decide what happens outside it.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-1",
+                      "content": "PERMISSION · 4 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "round-r-1",
+                      "x": 0,
+                      "y": 95,
+                      "width": 616,
+                      "height": 1,
+                      "fill": "$color-mint-border"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "round-row-2",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-2",
+                      "content": "02",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-2",
+                      "content": "Keep credentials and destructive commands behind a fixed ask, whatever mode is active.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-2",
+                      "content": "PERMISSION · 2 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "round-r-2",
+                      "x": 0,
+                      "y": 95,
+                      "width": 616,
+                      "height": 1,
+                      "fill": "$color-mint-border"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "round-row-3",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-3",
+                      "content": "03",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-3",
+                      "content": "Park an unfinished session, load it back by number, and see which sessions are already open.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-3",
+                      "content": "KEEP · 6 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "round-r-3",
+                      "x": 0,
+                      "y": 95,
+                      "width": 616,
+                      "height": 1,
+                      "fill": "$color-mint-border"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "round-row-4",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-4",
+                      "content": "04",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-4",
+                      "content": "Annotate the agent's last reply block by block in the browser, then send every note as one message.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-4",
+                      "content": "TALK · 3 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "round-r-4",
+                      "x": 0,
+                      "y": 95,
+                      "width": 616,
+                      "height": 1,
+                      "fill": "$color-mint-border"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "round-row-5",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-5",
+                      "content": "05",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-5",
+                      "content": "Draft the spec with the operator in the browser, revise paragraph by paragraph, and code only after approval.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-5",
+                      "content": "SPEC · 8 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "round-r-5",
+                      "x": 0,
+                      "y": 95,
+                      "width": 616,
+                      "height": 1,
+                      "fill": "$color-mint-border"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "round-row-6",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-6",
+                      "content": "06",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-6",
+                      "content": "Cluster change records into a few acceptance items, tick what passes, and send back what does not.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-6",
+                      "content": "UAT · 7 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "round-col-right",
+              "name": "column 2",
+              "x": 704,
+              "y": 104,
+              "width": 616,
+              "height": 576,
+              "layout": "vertical",
+              "gap": 0,
+              "fill": "#00000000",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "round-row-7",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-7",
+                      "content": "07",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-7",
+                      "content": "See what changed since the last version you ran, once, on the first interactive start.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-7",
+                      "content": "WHAT'S NEW · 2 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "round-r-7",
+                      "x": 0,
+                      "y": 95,
+                      "width": 616,
+                      "height": 1,
+                      "fill": "$color-mint-border"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "round-row-8",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-8",
+                      "content": "08",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-8",
+                      "content": "Consult read-only with a scratchpad for notes while project writes stay blocked.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-8",
+                      "content": "ASK · 5 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "round-r-8",
+                      "x": 0,
+                      "y": 95,
+                      "width": 616,
+                      "height": 1,
+                      "fill": "$color-mint-border"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "round-row-9",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-9",
+                      "content": "09",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-9",
+                      "content": "Replay start-up commands from a config file, but only in trusted projects and only on new sessions.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-9",
+                      "content": "AUTOSTART · 2 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "round-r-9",
+                      "x": 0,
+                      "y": 95,
+                      "width": 616,
+                      "height": 1,
+                      "fill": "$color-mint-border"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "round-row-10",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-10",
+                      "content": "10",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-10",
+                      "content": "Install the agent memory framework in a project and audit it for drift later.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-10",
+                      "content": "INIT · 9 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "round-r-10",
+                      "x": 0,
+                      "y": 95,
+                      "width": 616,
+                      "height": 1,
+                      "fill": "$color-mint-border"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "round-row-11",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-11",
+                      "content": "11",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-11",
+                      "content": "Pin the models and thinking levels you actually use, and cycle favourites with one key.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-11",
+                      "content": "FAVORITES · 3 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    },
+                    {
+                      "type": "frame",
+                      "id": "round-r-11",
+                      "x": 0,
+                      "y": 95,
+                      "width": 616,
+                      "height": 1,
+                      "fill": "$color-mint-border"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "round-row-12",
+                  "width": 616,
+                  "height": 96,
+                  "layout": "none",
+                  "fill": "#00000000",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "round-n-12",
+                      "content": "12",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12,
+                      "fill": "$color-leaf-deep",
+                      "height": 16,
+                      "x": 0,
+                      "y": 4,
+                      "width": 34,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-s-12",
+                      "content": "Summarise long conversations with the host's own budget model, so compaction matches pi exactly.",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 17,
+                      "fill": "$color-mint-ink",
+                      "height": 54,
+                      "x": 42,
+                      "y": -2,
+                      "width": 574,
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "round-m-12",
+                      "content": "COMPACT · 4 RECORDS",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 11,
+                      "fill": "$color-mint-muted",
+                      "height": 14,
+                      "x": 42,
+                      "y": 70,
+                      "width": 440,
+                      "fontWeight": "700",
+                      "letterSpacing": 1.2
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "round-footer",
+          "x": 0,
+          "y": 946,
+          "width": 1680,
+          "height": 40,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "type": "text",
+              "id": "round-footer-left",
+              "content": "pi-toolkits · acceptance round summary · generated by /ask-uat",
+              "fontFamily": "$font-sans",
+              "fontSize": 11,
+              "fill": "$color-mint-muted",
+              "height": 14,
+              "x": 40,
+              "y": 12,
+              "width": 900,
+              "letterSpacing": 0.4
+            },
+            {
+              "type": "text",
+              "id": "round-footer-right",
+              "content": "2026-12-08 13:54",
+              "fontFamily": "$font-mono",
+              "fontSize": 11,
+              "fill": "$color-mint-muted",
+              "height": 14,
+              "x": 1270,
+              "y": 12,
+              "width": 130,
+              "textAlign": "right"
+            }
+          ]
+        }
+      ]
     }
   ],
   "x-paintress": {
     "spec": "1",
     "generator": "paintress/0.11.0",
-    "updated_at": "2026-12-03T03:15:10.720Z",
+    "updated_at": "2026-12-08T08:31:34.366Z",
     "created_at": "2026-12-02T06:05:44.147Z"
   }
 }

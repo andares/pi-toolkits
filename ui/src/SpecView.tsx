@@ -2,6 +2,13 @@ import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount }
 import * as api from "./api";
 import { initialLang, rememberLang, translate, type Lang, type MessageKey } from "./i18n";
 import { BackToTop, ClosePageButton, ManualCloseNotice, Outline, useFooterHeight } from "./shared";
+import { PdTextarea, type PdTextareaHandle } from "./PdTextarea";
+
+/**
+ * 批注框的内部 padding：必须走引擎的 `styles`，不能写进 CSS。
+ * 写在外层会让高亮层再叠一份偏移。
+ */
+const NOTE_STYLES: Record<string, string> = { padding: "10px 12px" };
 
 type EditorTarget = { blockId?: string } | undefined;
 
@@ -36,6 +43,8 @@ export function SpecView(props: { initial: api.SpecState }) {
 	/** undefined = open; true/false = manually closed, server reachable or not. */
 	const [manualClose, setManualClose] = createSignal<boolean>();
 	let stopEvents: (() => void) | undefined;
+	/** 当前打开的批注框句柄（全局与段落共用，同一时刻只开一个） */
+	let noteField: PdTextareaHandle | undefined;
 
 	const t = (key: MessageKey, vars?: Record<string, string | number>) => translate(lang(), key, vars);
 
@@ -158,7 +167,9 @@ export function SpecView(props: { initial: api.SpecState }) {
 	}
 
 	async function addAnnotation(blockId: string | undefined) {
-		const comment = draft().trim();
+		// 保存边界读元素里的当前值：中文组合输入期间 pd-input 会推迟，
+		// signal 可能比输入法里的文本晚一拍。
+		const comment = (noteField?.value() ?? draft()).trim();
 		if (comment === "") return;
 		const current = state();
 		if (!current) return;
@@ -406,6 +417,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 									setVerdict={setVerdict}
 									onSave={() => void addAnnotation(undefined)}
 									onCancel={() => setEditor(undefined)}
+									handle={(next) => (noteField = next)}
 									t={t}
 								/>
 							</Show>
@@ -478,6 +490,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 												setVerdict={setVerdict}
 												onSave={() => void addAnnotation(item.id)}
 												onCancel={() => setEditor(undefined)}
+												handle={(next) => (noteField = next)}
 												t={t}
 											/>
 										</Show>
@@ -601,6 +614,8 @@ interface NoteEditorProps {
 	setVerdict: (value: api.Verdict) => void;
 	onSave: () => void;
 	onCancel: () => void;
+	/** 回传底层句柄：保存时要读元素当前值，而不是可能晚一拍的 signal */
+	handle?: (handle: PdTextareaHandle | undefined) => void;
 	t: (key: MessageKey, vars?: Record<string, string | number>) => string;
 }
 
@@ -622,10 +637,12 @@ function NoteEditor(props: NoteEditorProps) {
 					)}
 				</For>
 			</div>
-			<textarea
+			<PdTextarea
 				placeholder={props.t("notePlaceholder")}
-				value={props.draft()}
-				onInput={(event) => props.setDraft(event.currentTarget.value)}
+				value={props.draft}
+				onInput={props.setDraft}
+				styles={NOTE_STYLES}
+				handle={props.handle}
 			/>
 			<div class="editor-actions">
 				<button class="ghost" onClick={props.onCancel}>

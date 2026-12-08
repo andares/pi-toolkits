@@ -35,11 +35,16 @@
 - **运行时能看到的文本一律英文**：`ctx.ui.notify`、选择器标题/选项、footer 状态、拒绝理由与
   审计报告、工具声明（`description` / `promptGuidelines` / 参数描述）、发给模型的提示词
   （如 `REVIEW_PROMPT`、`scratchpad` 声明）与系统提示横幅。测试断言写对应英文子串。
+  唯一例外是下一条的 UAT 浏览器页面；终端通知与命令面板仍保持英文。
 - **全仓禁止对模型的语言指令（每一字节）**：不得在任何提示词、工作单、落盘字段里要求模型
   用某种语言写文件或沟通——语言由模型自判（看项目文档自然跟随）。库内文案用英语是我们
   自己的输出选择，不是对模型的要求（2026-11-06 崔总定稿；init 曾在工作单里写
   `Prose language for anything you write: English.`、在 state.toml/plans 落盘 `lang`/
   `language` 字段，模型把它们连成「用英语」的证据链，全部清除并加了 `/ask-init scrub`）。
+- **窄例外（UAT 页面与它的摘要段，2026-12-08 崔总定）**：`/ask-uat` 的浏览器页面整页双语，
+  文案跟随项目账本里的 `lang`（`en` / `cn`，默认 `en`）；`buildRoundSummaryStep` 是全仓
+  **唯一**允许写「用某种语言写这份清单」的地方。聚类工作单、验收项字段说明、其它任何工作单
+  都不带语言要求；`lang` 只作为 UAT 账本事件存在，不进 state.toml/plans。例外之外仍按上面两条执行。
 - 中文只保留在：源码注释、`README.zh-CN.md`、`AGENTS.md` 与本仓内部维护脚本；以及 init 按
   `--lang` 渲染的框架生成文件（见 Feature: init）。
 
@@ -1350,6 +1355,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证
 
+- 2026-12-08 多行输入换成 `@andares/pdeditor`（`ui/src/PdTextarea.tsx` 是唯一的无视觉 Solid bridge）：批注框保持 62px 高、`resize: vertical`、10px 12px padding（走引擎 `styles`）、原焦点 box-shadow；PD 高亮 / Enter 续行 / Tab 缩进 / `Esc` 后 Tab 移焦。浏览器回归 `pnpm ui:test:browser` 覆盖几何、原文提交（不含高亮 HTML）与手动拖拽。
 - 2026-12-08 `--restore`：全量 `pnpm test` **65 文件 / 1133 测试**全绿（spec 136 例：新增 `restore.test.ts`
   与 `index.test.ts` 的 restore 系列——空仓不跑/两种拼写/active 拒绝/同 session 续 v2/deny 后重发 feedback/
   approved 不算/跨项目排除/legacy 恢复/多候选选择与取消/无 UI 拒选/快照引用/工作区盖章；`prompt.test.ts` 补
@@ -1409,6 +1415,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 - **页面标题 = 当前会话标题**：并行会话里每个窗口都在批注「最近一条回复」，不写会话名就分不清谁是谁。取 `sessionManager.getSessionName()`，没有名字时回落首条 user 消息；两者都没有才显示 "Untitled session"。
 - **`!ctx.isIdle()` 一律拒绝**：assistant 消息在 `message_end` 才落盘，跑到一半打开只会静默显示上一轮。
 - **`Continue` 只提交一次**：会收集仍在编辑器里、尚未点 Save 的批注；`sent` 之后写路由全 409、端口 1.2 s 后关闭；页面是 OS 打开的标签页，`window.close()` 多半被拦，sent 态才是真正的兜底。
+- **导出是浏览器里拼的**：顶栏「下载」用页面手里已有的块原文 + 批注 + 草稿拼 markdown（`ui/src/talk-export.ts` 纯函数 + 一次 `a[download]`），**不开服务端路由**——Continue / 手动关闭 / `/reload` 之后端口就没了，而标签页还在。文件取「此刻屏幕」：正在编辑、尚未 Save 的批注也算进去；块间空行归一为一个，围栏内字节不动；文件名与题头时间都取**回复自己的** `reply.at`（`ask-talk-YYYY-MM-DD-HHmm.md`），缺时间戳才退化为点击时刻。
 - 运行时文案英文。
 
 ### 取「最后一次正式回复」
@@ -1440,6 +1447,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | --- | --- |
 | `src/features/review-page/{blocks,render,headings}.ts` + `assets/` | 两种模式共用的块模型、markdown 子集渲染、标题索引、构建产物（目录名不能用 `review/`——那是 `/ask-review`） |
 | `src/features/talk/reply.ts` | 取最后一条正式回复（回合边界、thinking/tool 排除、fingerprint） |
+| `ui/src/talk-export.ts` | 导出的纯函数（题头、就地批注引用块、时间戳/文件名）与浏览器下载 |
 | `src/features/talk/sections.ts` | 块 → 章节路径（外层在前，` > ` 连接） |
 | `src/features/talk/message.ts` | 两段式消息（裁剪、补围栏、标题去 `#`、两种省略、compact 兜底） |
 | `src/features/talk/server.ts` | talk 路由（`/api/state`、`/api/notes`、`/api/continue`、`/api/close`）与载荷 |
@@ -1449,7 +1457,10 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证（2026-11-25）
 
-- `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（新增 talk 命令生命周期、快照刷新、Continue 时 compact 等回归）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 产物在 `src/features/review-page/assets/`。
+- 2026-12-08 输入层换成 `@andares/pdeditor`：批注框与底栏 `Composer` 都走 `ui/src/PdTextarea.tsx`；Composer 的「1 行 ↔ 40vh/220px 封顶」「pointerup 之后才收缩」保持不变，`Cmd/Ctrl+Enter` 由宿主处理、PD 不插换行；提交边界读元素当前值而不是可能晚一拍的 signal。
+
+- 2026-12-08 导出 markdown：`pnpm typecheck` 绿；`pnpm test` **66 文件 / 1151 测试**全绿（新增 `ui/src/talk-export.test.ts` 17 例 + `server.test.ts` 的 `markdown` 字段断言）；`pnpm ui:typecheck` / `pnpm ui:build` 绿（`ui:check` 的构建通过，git-clean 断言待 assets 随本轮提交后成立）。Playwright（mock state + 构建产物 + 真实 `download` 事件）：文件名 `ask-talk-2026-12-09-1530.md`、英文题头 `Model/Time/Characters·Blocks·Notes`、中文题头 `模型：`、批注紧跟所在块、多行批注共一个引用块、代码围栏含内部空行逐字节不变、草稿节 `## My message` / `## 我的补充`、`sent` 态仍可下载；真实 pi 1.8.0 会话（tmux）`/ask-talk` → 页面 `/api/state` 每项都有 `markdown`、点下载落盘内容与页面一致；`pi -p … --tools ''` 回 `OK`。
+- 2026-11-25：`pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（新增 talk 命令生命周期、快照刷新、Continue 时 compact 等回归）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 产物在 `src/features/review-page/assets/`。
 - `pnpm check:compat`：窗口 1.5.0–1.8.0 全绿（矩阵每版 1101 项全过），探针 1.4 / 1.3 / 1.2 / 1.1 全绿，**floor 1.1.0**、peer 声明一致（新代码只碰 `getBranch` / `buildContextEntries` / `sendUserMessage` / `isIdle`）。
 - 真实 pi 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`。
 - 真实会话端到端（tmux + 独立 `PI_CODING_AGENT_DIR`）：模型回答后 `/ask-talk` → 页面在 3501 打开、`/api/state` 报 `items=4 headings=[(2,Alpha),(2,Beta)]` → `POST /api/continue` 带一条 note + 一句话 → 会话里出现**逐字节符合模板**的两段式消息（`### Alpha` / `> Alpha` / `- …` / `## Operator's message`），模型据此改了标题，端口随即关闭（curl exit 7）。
@@ -1494,6 +1505,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `check` / `uncheck` | 页面 | 验收决定，即时落盘 |
 | `reject` / `unreject` / `send` | 页面 | 打回（带整改备注，≤2000 字）、撤销打回、Continue 的交付标记 |
 | `amend` / `merge` / `drop` | `uat_item` | 修订 / 合并 / 作废（`drop` 可只读记录 id 而不建项） |
+| `features` | `uat_features` | 整份「本轮交付」清单（一次调用写全，最新一条生效；每条带 `text` + 可选 `area` + 关联 item id） |
+| `lang` | 页面语言开关 / `/ask-uat --lang` | 页面语言（`en`/`cn`，最新一条生效，默认 `en`） |
 
 派生（`deriveState`，纯函数）：
 - `pending` = 磁盘上未被任何存活项引用、且未被退休的记录。**目录是兜底索引**，手写的记录也算待验收；
@@ -1509,6 +1522,10 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 - 退休两条通道：`drop` 事件的 `reports`（不建项）与 `candidate.hint` 以 `none:` 开头的派生过滤（不写账本）。
   两者都不回队列，但都在 `state.retired` 里可见。
 - `merge` 把源项的记录并入目标并隐藏源；`drop` 只标记，事件不删。
+- `lang` = 最后一条 `lang` 事件的取值，没有就是 `en`（老账本行为不变）。
+- `round` = 最后一条 `features` 事件 + 解析后的项：`feature.items` 只保留存活 id（dropped/merged/未知都丢掉，
+  句子留着、记录数诚实地缩小）；`area` 取事件自带值，否则第一条存活项的 `area`；
+  `counts` 的统计集 = 该清单声明的批次（不存在或已无存活项时退到全部存活项），`verified` = 其中已勾且未重开。
 
 ### 决策（崔总 2026-11-12 定）
 
@@ -1546,6 +1563,24 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 5. **文档口径**从「没有提交」改为「决定即时写入；Continue 是交付步骤」（README × 2、UAT 合同、
    init 模板、CHANGELOG 同步）。
 
+### 决策（崔总 2026-12-08 定：本轮交付视图 + 全页双语）
+
+1. **功能清单是页面内的 tab**（`Checklist` / `Shipped this round`），不另开页面：同一服务器、同一条 SSE、
+   同一份状态，切视图不丢正在编辑的备注。
+2. **两个视图统一内容宽 1360**（`shell` max-width 1408 + 24px 内边距）：清单从 1112 放宽、交付页从 1536 收窄，
+   切 tab 时顶栏控件不位移（Playwright 量过：`.head-actions` / `.viewtabs` 右缘恒为容器右缘）。
+3. **「本轮」= 清单自己声明的聚类批次**：`features` 事件带 `batch`，Regenerate 不换批次；批次不存在或
+   已无存活项时页头数字退回全部存活项。
+4. **生成只有一个入口 `uat_features`**，一次调用写整份清单（原子；模型中断不会留半份）；工具只在相位内或
+   `/ask-uat summary` 的那一轮可写（`summaryTurn` 授权 + `agent_end` 收回）。
+5. **合并优先**：典型 6–14 条、硬顶 16 条、单句 ≤200 字符；记录数由关联项反算，不靠模型数数。
+6. **落账本、最新一条生效**：重开页面不需要重新生成，随 git 走。
+7. **双语是整页的**：页面自有文案进 `ui/uat/i18n.ts` 两张表（类型约束键集合），日期与相对时间也跟随；
+   服务端错误带稳定 `code`，页面按 code 取文案。终端通知与命令面板仍英文。
+8. **只有生成的句子跟随语言**：验收项继续跟随项目文档；切语言不动已有句子（下一次生成才跟随）。
+9. **交付视图不显示验收状态**：只有编号 + 一句话 + area/记录数，截图保持干净。
+10. **页面关着也能重写**：`/ask-uat summary` 走同一份工作单（`buildRoundSummaryKickoff`）。
+
 ### 落位
 
 | 文件 | 职责 |
@@ -1555,15 +1590,27 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `src/features/uat/state.ts` | 主仓解析（worktree）、框架检测、快照加载 |
 | `src/features/uat/record-tool.ts` | `record_change`（框架存在时激活） |
 | `src/features/uat/item-tool.ts` | `uat_item`（仅 `/ask-uat` 期间） |
-| `src/features/uat/prompt.ts` | 聚类工作单、阶段横幅、计数行 |
-| `src/features/uat/server.ts` | `/api/state`、`/api/toggle`、`/api/reject`、`/api/unreject`、`/api/continue`、`/api/exit`、`/api/report`、closed 广播、closing/busy 锁、ledger mtime 监听 |
+| `src/features/uat/features-tool.ts` | `uat_features`（相位内或 summary 那一轮可写；整份原子写入、悬空 id 丢弃） |
+| `src/features/uat/language.ts` | `en`/`cn` 解析（含 `zh`/`zh-CN`/`english` 别名）、默认值、`langName`（唯一向模型点名语言的地方） |
+| `src/features/uat/prompt.ts` | 聚类工作单（末尾接摘要段）、`buildRoundSummaryStep`（语言指令唯一所在）、`buildRoundSummaryKickoff`、阶段横幅、计数行 |
+| `src/features/uat/server.ts` | `/api/state`、`/api/toggle`、`/api/reject`、`/api/unreject`、`/api/continue`、`/api/exit`、`/api/lang`、`/api/regenerate`、`/api/report`、closed 广播、closing/busy 锁、ledger mtime 监听；错误统一带 `code` |
 | `src/features/uat/feedback.ts` | Continue 的消息构建（纯函数） |
-| `src/features/uat/index.ts` | 命令、相位、工具激活、空闲关服、Continue 发消息 + `send` 事件 |
+| `src/features/uat/index.ts` | 命令（含 `--lang` / `summary`）、相位、工具激活与 summary 单轮授权、空闲关服、Continue 发消息 + `send` 事件 |
 | `ui/uat/` + `ui/vite.config.uat.ts` | 第二套 Solid 单页（产物 `src/features/uat/assets/`） |
+| `ui/uat/i18n.ts` | 两张文案表 + `copyFor` / `localeOf`；新键两边都缺一不可 |
+| `ui/uat/round.ts` | 两列切分、相对时间、日期/时间戳、批次取项、meta 行（纯函数，可测） |
+| `design/ask-uat.ptr` | 三块板：Acceptance — items / decisions / shipped this round |
 | `src/lib/web-review.ts` | spec/uat 共用的 HTTP 壳（token、Host/Origin、端口池、静态文件、SSE） |
 
 ### 已验证
 
+- 2026-12-08 打回备注换成 `@andares/pdeditor`：仍然是 72px 起、180px 封顶（超出由内部输入区滚动）、2000 字上限、500ms 防抖与 blur/Hide/Close/Continue 全量 flush；`resizeField` 改为「切回 auto → refreshLayout() → getContentHeight()」——内滚状态只会回报被压住的高度。
+
+- 2026-12-08 本轮交付 + 双语：`pnpm typecheck` 绿；全量 Vitest（排除另一会话新增的 Playwright spec）**70 文件 / 1201 测试**全绿
+  （UAT 相关 11 文件 / 143 用例，含 `ui/uat/round.test.ts` 10 例与 `ui/uat/i18n.test.ts` 3 例）；`pnpm ui:typecheck` / `pnpm ui:build` 绿，
+  `ui:check` 的构建通过、git-clean 断言待 assets 随本轮提交后成立。Playwright（mock state + 构建产物）：
+  英文/中文两套截图；12 条时两列、第 7 条起在右列；切 tab 前后 `.head-actions` / `.viewtabs` 右缘恒为容器右缘；
+  空状态文案 + Regenerate 禁用；1024px 单列（`grid-template-columns` 单值）。验收项语言不受开关影响。
 - 2026-12-05 随 1.8 迁移复验：窗口 1.5.0–1.8.0 + 探针 1.4/1.3/1.2/1.1 全绿
   （每版 1101 项），floor 1.1.0；真实 pi 1.8.0 冒烟回 `OK`。`server.test.ts` 去掉
   `portAttempts: 1`，避免四个兼容沙箱并发时撞同一固定端口（EADDRINUSE flake）。
@@ -1591,6 +1638,9 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 - `send` 事件写失败只 warn（消息已发出，不把 Continue 变成失败）；已交付标记以账本为准。
 - `record_change` 只在框架完备的项目激活（`state.toml` + `AGENTS.md` + 记忆合同 + `.agents/implementations/`）；缺失时 `/ask-uat` 直接拒绝并列出缺失项。
 - 聚类质量由实施侧行为句决定；`hint` 允许写 `none: <理由>`，让「这次不用测」也是明确记录。
+- 旧版本插件读到 `features` / `lang` 会当坏行计入 `skipped` 并弹警告（账本事件向前兼容的既有行为）。
+- 交付视图是目标不是保证：16 条上限在常见 1080p 屏能一屏放下，更多行就滚页面（行高自适应，不截断）。
+- 功能清单不显示验收状态（有意为之）：勾选、打回、验证数只留在清单页与页头数字里，截图保持干净。
 - 无 behaviour 的旧记录默认不聚类：它们留在 pending 段（页面显示 unlabeled），要清就得跑
   `/ask-uat legacy`，或用 `uat_item drop reports` 按记录退休。
 

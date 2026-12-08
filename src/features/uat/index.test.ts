@@ -13,7 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { setAskControl } from "../../lib/ask-control.js";
 import { registerUat, uatSummary } from "./index.js";
-import { RECORD_CHANGE_TOOL, UAT_COMMAND, UAT_ITEM_TOOL } from "./constants.js";
+import { RECORD_CHANGE_TOOL, UAT_COMMAND, UAT_FEATURES_TOOL, UAT_ITEM_TOOL } from "./constants.js";
+import { appendEvent, ledgerPath, newEventId, type UatEvent } from "./ledger.js";
 import { createRecord, isoMinute } from "./records.js";
 
 /**
@@ -612,6 +613,178 @@ describe("page exit and feedback", () => {
 		idle.isIdle = () => true;
 		expect((await post(url, "/api/unreject", { item: itemId })).status).toBe(200);
 		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		h.shutdown();
+	});
+});
+
+describe("round summary and page language", () => {
+	async function createItem(h: Harness): Promise<string> {
+		const record = createRecord(root, {
+			title: "alpha change",
+			body: "body",
+			now: new Date(2026, 10, 12, 9, 0),
+		});
+		const created = await h.tools.get(UAT_ITEM_TOOL)!.execute(
+			"t",
+			{
+				op: "create",
+				title: "One behaviour",
+				summary: "The operator can do the thing.",
+				reports: [record.entry.id],
+			},
+			undefined,
+			undefined,
+			h.ctx,
+		);
+		return (created.details as { item: string }).item;
+	}
+
+	it("ends the clustering work order with the summary step", async () => {
+		const h = harness();
+		await recordChange(h, "alpha change", "The operator sees alpha.");
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		const kickoff = h.sendUserMessage.mock.calls[0][0] as string;
+		expect(kickoff).toContain("uat_features");
+		expect(kickoff).toContain("Language for this list: English");
+		expect(h.activeTools()).toContain(UAT_FEATURES_TOOL);
+
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		expect(h.activeTools()).not.toContain(UAT_FEATURES_TOOL);
+		h.shutdown();
+	});
+
+	it("writes the page language through --lang, including aliases", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("--lang zh-CN", h.ctx);
+		expect(uatSummary(root).lang).toBe("cn");
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("Simplified Chinese"), "info");
+
+		await h.commands.get(UAT_COMMAND)!.handler("--lang en", h.ctx);
+		expect(uatSummary(root).lang).toBe("en");
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		h.shutdown();
+	});
+
+	it("refuses an unknown --lang and leaves the ledger alone", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("--lang fr", h.ctx);
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("cn or en"), "warning");
+		expect(existsSync(join(root, ".agents/uat/ledger.jsonl"))).toBe(false);
+		h.shutdown();
+	});
+
+	it("rewrites the list with the page closed and hands the tool back afterwards", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		await createItem(h);
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		h.sendUserMessage.mockClear();
+
+		await h.commands.get(UAT_COMMAND)!.handler("summary", h.ctx);
+		expect(h.sendUserMessage).toHaveBeenCalledTimes(1);
+		const kickoff = h.sendUserMessage.mock.calls[0][0] as string;
+		expect(kickoff).toContain("UAT round summary");
+		expect(kickoff).toContain("One behaviour");
+		expect(kickoff).toContain("Do not create, link, amend, merge or drop");
+		expect(h.activeTools()).toContain(UAT_FEATURES_TOOL);
+
+		for (const handler of h.handlers.agent_end ?? []) handler({ systemPrompt: "" }, h.ctx);
+		expect(h.activeTools()).not.toContain(UAT_FEATURES_TOOL);
+		const refused = await h.tools.get(UAT_FEATURES_TOOL)!.execute(
+			"t",
+			{ features: [{ text: "Late list." }] },
+			undefined,
+			undefined,
+			h.ctx,
+		);
+		expect(refused.isError).toBe(true);
+		h.shutdown();
+	});
+
+	it("says there is nothing to summarize on an empty project", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("summary", h.ctx);
+		expect(h.notify).toHaveBeenCalledWith(
+			expect.stringContaining("nothing to summarize"),
+			"info",
+		);
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		h.shutdown();
+	});
+
+	it("refuses --lang and summary outside a framework project", async () => {
+		rmSync(join(root, ".agents/framework"), { recursive: true, force: true });
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("--lang cn", h.ctx);
+		expect(h.notify).toHaveBeenLastCalledWith(expect.stringContaining("run /ask-init first"), "error");
+		await h.commands.get(UAT_COMMAND)!.handler("summary", h.ctx);
+		expect(h.notify).toHaveBeenLastCalledWith(expect.stringContaining("run /ask-init first"), "error");
+		h.shutdown();
+	});
+
+	it("targets the latest batch, not the batch of the previous summary", async () => {
+		const h = harness();
+		let stamp = 0;
+		const write = (event: Record<string, unknown>): void => {
+			appendEvent(ledgerPath(root), {
+				v: 1,
+				id: newEventId(fixedNow),
+				ts: new Date(fixedNow.getTime() + stamp++ * 1000).toISOString(),
+				...event,
+			} as UatEvent);
+		};
+		write({ type: "batch", batch: "B-old", candidates: 1 });
+		write({
+			type: "item",
+			item: "U-old",
+			batch: "B-old",
+			title: "Old behaviour",
+			summary: "The old round.",
+			reports: [],
+		});
+		write({
+			type: "features",
+			batch: "B-old",
+			features: [{ text: "The old round.", items: ["U-old"] }],
+		});
+		write({ type: "batch", batch: "B-new", candidates: 1 });
+		write({
+			type: "item",
+			item: "U-new",
+			batch: "B-new",
+			title: "New behaviour",
+			summary: "The new round.",
+			reports: [],
+		});
+
+		await h.commands.get(UAT_COMMAND)!.handler("summary", h.ctx);
+		const kickoff = h.sendUserMessage.mock.calls[0][0] as string;
+		expect(kickoff).toContain("New behaviour");
+		expect(kickoff).not.toContain("Old behaviour");
+		h.shutdown();
+	});
+
+	it("revokes the summary grant when the dispatch itself fails", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		await createItem(h);
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		h.sendUserMessage.mockImplementationOnce(() => {
+			throw new Error("send failed");
+		});
+
+		await expect(h.commands.get(UAT_COMMAND)!.handler("summary", h.ctx)).rejects.toThrow(
+			"send failed",
+		);
+		expect(h.activeTools()).not.toContain(UAT_FEATURES_TOOL);
+		const refused = await h.tools.get(UAT_FEATURES_TOOL)!.execute(
+			"t",
+			{ features: [{ text: "Must not be written." }] },
+			undefined,
+			undefined,
+			h.ctx,
+		);
+		expect(refused.isError).toBe(true);
 		h.shutdown();
 	});
 });

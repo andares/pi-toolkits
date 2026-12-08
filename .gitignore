@@ -23,3 +23,7 @@ Thumbs.db
 # Misc
 *.tgz
 .tmp/
+
+# Playwright 运行产物（ui/tests 的真实浏览器回归）
+test-results/
+playwright-report/

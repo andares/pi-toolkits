@@ -9,12 +9,14 @@ import {
 	newEventId,
 	parseEvents,
 	readEvents,
+	roundItems,
 	type CandidateEvent,
 	type CheckEvent,
 	type ItemEvent,
 	type UatEvent,
 } from "./ledger.js";
 import { createRecord, type RecordEntry } from "./records.js";
+import { MAX_FEATURE_CHARS } from "./constants.js";
 
 let root: string;
 
@@ -611,5 +613,196 @@ describe("rejections and delivery", () => {
 		expect(state.open.map((candidateItem) => candidateItem.id)).toEqual(["U-3", "U-1"]);
 		expect(state.sentBack.map((candidateItem) => candidateItem.id)).toEqual(["U-2"]);
 		expect(state.counts).toMatchObject({ open: 2, sentBack: 1, checked: 0, items: 3 });
+	});
+});
+
+describe("page language and round summary", () => {
+	function itemIn(
+		id: string,
+		reports: string[],
+		batch?: string,
+		area?: string,
+		ts = isoSeconds(new Date(2026, 10, 13, 21, 0)),
+	): ItemEvent {
+		return event(
+			{ type: "item", item: id, title: id, summary: "summary", reports, batch, area },
+			ts,
+		) as ItemEvent;
+	}
+
+	function features(
+		batch: string | undefined,
+		list: Array<{ text: string; area?: string; items?: string[] }>,
+		ts = isoSeconds(new Date(2026, 10, 13, 21, 0)),
+	): UatEvent {
+		return event({ type: "features", batch, features: list }, ts);
+	}
+
+	it("defaults to English and lets the latest lang event win", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		expect(deriveState([a], [item("U-1", [a.id])]).lang).toBe("en");
+		const state = deriveState(
+			[a],
+			[
+				item("U-1", [a.id]),
+				event({ type: "lang", lang: "cn" }),
+				event({ type: "lang", lang: "en" }),
+				event({ type: "lang", lang: "cn" }),
+			],
+		);
+		expect(state.lang).toBe("cn");
+	});
+
+	it("skips a lang event with an unknown value", () => {
+		const parsed = parseEvents(
+			JSON.stringify({ v: 1, id: "e-lang", ts: "2026-11-13T21:00:00+08:00", type: "lang", lang: "fr" }),
+		);
+		expect(parsed.events).toEqual([]);
+		expect(parsed.skipped).toBe(1);
+	});
+
+	it("keeps only the latest features list", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[a],
+			[
+				item("U-1", [a.id]),
+				features("B1", [{ text: "first" }]),
+				features("B1", [{ text: "second" }]),
+			],
+		);
+		expect(state.round.features.map((feature) => feature.text)).toEqual(["second"]);
+	});
+
+	it("drops citations to items that are no longer on the page", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[a],
+			[
+				item("U-1", [a.id]),
+				features("B1", [{ text: "one", items: ["U-1", "U-ghost"] }]),
+			],
+		);
+		expect(state.round.features[0]?.items).toEqual(["U-1"]);
+		expect(state.round.features[0]?.records).toBe(1);
+	});
+
+	it("takes the area from the first cited item when the row omits it", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[a],
+			[
+				itemIn("U-1", [a.id], "B1", "permission"),
+				features("B1", [{ text: "one", items: ["U-1"] }]),
+			],
+		);
+		expect(state.round.features[0]?.area).toBe("permission");
+	});
+
+	it("counts records behind the cited items, not the whole batch", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const b = record("beta", new Date(2026, 10, 13, 10, 0));
+		const c = record("gamma", new Date(2026, 10, 13, 11, 0));
+		const state = deriveState(
+			[a, b, c],
+			[
+				itemIn("U-1", [a.id, b.id], "B1"),
+				itemIn("U-2", [c.id], "B1"),
+				features("B1", [{ text: "one", items: ["U-1"] }]),
+			],
+		);
+		expect(state.round.features[0]?.records).toBe(2);
+		expect(state.round.counts).toMatchObject({ features: 1, items: 2, records: 3 });
+	});
+
+	it("scopes header counts to the batch, falling back to every live item", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const b = record("beta", new Date(2026, 10, 13, 10, 0));
+		const c = record("gamma", new Date(2026, 10, 13, 11, 0));
+		const scoped = deriveState(
+			[a, b, c],
+			[
+				itemIn("U-1", [a.id], "B1"),
+				itemIn("U-2", [b.id], "B1"),
+				itemIn("U-3", [c.id], "B0"),
+				features("B1", [{ text: "one", items: ["U-1"] }]),
+			],
+		);
+		expect(scoped.round.counts.items).toBe(2);
+
+		const missingBatch = deriveState(
+			[a, b, c],
+			[
+				itemIn("U-1", [a.id], "B1"),
+				itemIn("U-2", [b.id], "B1"),
+				itemIn("U-3", [c.id], "B0"),
+				features("B-gone", [{ text: "one" }]),
+			],
+		);
+		expect(missingBatch.round.counts.items).toBe(3);
+	});
+
+	it("counts verified only when accepted and not reopened", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const b = record("beta", new Date(2026, 10, 13, 10, 0));
+		const state = deriveState(
+			[a, b],
+			[
+				itemIn("U-1", [a.id], "B1"),
+				itemIn("U-2", [b.id], "B1"),
+				check("U-1", isoSeconds(new Date(2026, 10, 13, 22, 0))),
+				features("B1", [{ text: "one" }]),
+			],
+		);
+		expect(state.round.counts).toMatchObject({ items: 2, verified: 1 });
+	});
+
+	it("roundItems prefers the batch and falls back when it is empty", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const b = record("beta", new Date(2026, 10, 13, 10, 0));
+		const state = deriveState(
+			[a, b],
+			[itemIn("U-1", [a.id], "B1"), itemIn("U-2", [b.id], "B0")],
+		);
+		expect(roundItems(state.items, "B1").map((entry) => entry.id)).toEqual(["U-1"]);
+		expect(roundItems(state.items, "B-gone").map((entry) => entry.id).sort()).toEqual([
+			"U-1",
+			"U-2",
+		]);
+	});
+
+	it("skips a features event beyond the row cap", () => {
+		const list = Array.from({ length: 17 }, (_, index) => ({ text: `feature ${index}` }));
+		const parsed = parseEvents(
+			JSON.stringify({
+				v: 1,
+				id: "e-many",
+				ts: "2026-11-13T21:00:00+08:00",
+				type: "features",
+				features: list,
+			}),
+		);
+		expect(parsed.events).toEqual([]);
+		expect(parsed.skipped).toBe(1);
+	});
+
+	it("enforces the sentence cap while reading a hand-written event", () => {
+		const valid = JSON.stringify({
+			v: 1,
+			id: "e-valid",
+			ts: "2026-11-13T21:00:00+08:00",
+			type: "features",
+			features: [{ text: "x".repeat(MAX_FEATURE_CHARS) }],
+		});
+		const invalid = JSON.stringify({
+			v: 1,
+			id: "e-too-long",
+			ts: "2026-11-13T21:01:00+08:00",
+			type: "features",
+			features: [{ text: "x".repeat(MAX_FEATURE_CHARS + 1) }],
+		});
+		const parsed = parseEvents(`${valid}\n${invalid}`);
+		expect(parsed.events).toHaveLength(1);
+		expect(parsed.skipped).toBe(1);
 	});
 });

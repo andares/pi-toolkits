@@ -806,10 +806,21 @@ button:disabled {
 	font-weight: 600;
 }
 
-.editor textarea {
+/* 原生 textarea 的 placeholder 在目标浏览器里是 #757575 / opacity 1；
+   引擎默认是“继承正文色 + 0.5 透明度”，这里显式保持原来的观感。 */
+pd-editor {
+	--pd-placeholder-color: #757575;
+	--pd-placeholder-opacity: 1;
+}
+
+/* 批注框：固定高度 + 手动纵向拖拽，与原来的 textarea 一致（不随内容自增，内部滚动）。
+   给定高度而不是只写 min-height：引擎的“铺满”靠百分比，只在宿主高度确定时生效。 */
+.editor pd-editor {
+	display: block;
 	width: 100%;
+	height: 62px;
 	min-height: 62px;
-	padding: 10px 12px;
+	overflow: hidden;
 	resize: vertical;
 	border: 1px solid var(--border);
 	border-radius: 10px;
@@ -819,9 +830,12 @@ button:disabled {
 	font-size: 13px;
 	line-height: 1.5;
 	outline: none;
+	--pd-line-height: 1.5;
+	/* 引擎自己的焦点环关掉：外观继续用下面这条 box-shadow */
+	--pd-focus-ring: none;
 }
 
-.editor textarea:focus {
+.editor pd-editor:focus-within {
 	border-color: var(--brand);
 	box-shadow: 0 0 0 3px rgba(224, 68, 107, 0.12);
 }
@@ -1197,23 +1211,12 @@ button:disabled {
 
 .note-input {
 	width: 100%;
-	min-height: 84px;
-	padding: 12px 14px;
-	border: 1px solid #e7c9c1;
-	border-radius: 12px;
-	background: var(--surface);
-	color: var(--ink);
-	font: inherit;
-	font-size: 13px;
-	line-height: 1.55;
-	resize: vertical;
 }
 
-.note-input:focus {
-	outline: none;
-	border-color: rgba(224, 68, 107, 0.55);
-	box-shadow: 0 0 0 3px rgba(224, 68, 107, 0.12);
-}
+/* talk 的批注框与 spec 共用 `.editor pd-editor` 基线。
+   历史上的 `.note-input { min-height:84px; padding:12px 14px; ... }` 从未生效：
+   `.editor textarea`（0,1,1）的优先级一直盖过 `.note-input`（0,1,0），
+   所以实际渲染一直是 62px / 10px 12px。这里只保留宽度，不再留一组“看起来生效”的值。 */
 
 .rail-hint {
 	margin: 10px 0 14px;
@@ -1259,7 +1262,7 @@ button:disabled {
 	   sync at runtime, this value is only the pre-hydration paint. */
 	height: 35px;
 	max-height: 220px;
-	padding: 6px 12px;
+	overflow-y: hidden;
 	border: 1px solid #e7c9c1;
 	border-radius: 14px;
 	background: var(--surface);
@@ -1268,11 +1271,12 @@ button:disabled {
 	font-size: 13.5px;
 	line-height: 1.55;
 	resize: none;
-	overflow-y: hidden;
+	--pd-line-height: 1.55;
+	--pd-focus-ring: none;
 	transition: border-color 0.15s ease, box-shadow 0.15s ease, height 0.12s ease;
 }
 
-.composer-input:focus {
+.composer-input:focus-within {
 	outline: none;
 	border-color: rgba(224, 68, 107, 0.5);
 	box-shadow: 0 0 0 3px rgba(224, 68, 107, 0.1);

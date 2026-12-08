@@ -8,9 +8,12 @@
     "dev": "vite",
     "dev:uat": "vite -c vite.config.uat.ts",
     "build": "vite build && vite build -c vite.config.uat.ts",
+    "test:browser": "pnpm build && playwright test",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
+    "@andares/pdeditor": "^0.5.1",
+    "@playwright/test": "^1.65.2",
     "solid-js": "^1.9.18",
     "typescript": "^5.9.0",
     "vite": "^8.0.0",

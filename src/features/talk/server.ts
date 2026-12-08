@@ -53,6 +53,14 @@ export interface TalkStateItem {
 	kind: Block["kind"];
 	html: string;
 	label: string;
+	/**
+	 * The block's raw markdown.
+	 *
+	 * The page can annotate a rendered block but cannot rebuild markdown from
+	 * HTML, and the download is exactly that rebuild. Sending the source is the
+	 * only way the exported file matches the reply instead of approximating it.
+	 */
+	markdown: string;
 }
 
 export interface TalkStatePayload {
@@ -77,6 +85,7 @@ export function buildTalkState(session: TalkSession): TalkStatePayload {
 			kind: block.kind,
 			html: "",
 			label: blockLabel(block),
+			markdown: block.text,
 		})),
 		headings: session.headings,
 		notes: { ...session.notes },

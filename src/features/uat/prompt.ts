@@ -1,9 +1,10 @@
 /**
  * UAT prompt — the clustering work order and the phase banner.
  *
- * English on purpose: everything the model and the operator see at runtime is
- * English (see AGENTS.md). The text never asks for a particular language in the
- * items it produces; the model follows the project's own documentation.
+ * Runtime work orders are English, and acceptance items follow the project's
+ * own documentation. The single documented exception is `buildRoundSummaryStep`:
+ * the round summary is written in the page language the operator selected. No
+ * other section names a language (see AGENTS.md, feature uat).
  *
  * The work order is a *contract about shape*, not a template to fill in. The
  * number that matters is the ratio: many change records collapse into few
@@ -15,6 +16,7 @@
  * cost — a default run stays in the cheap lane and says how much it left out.
  */
 import type { PendingCandidate, UatItemView, UatState } from "./ledger.js";
+import { langName, type UatLang } from "./language.js";
 
 export interface KickoffInput {
 	/** The records this run may cluster (already selected by the caller). */
@@ -26,6 +28,8 @@ export interface KickoffInput {
 	legacy?: boolean;
 	/** Historical records this run still leaves out. */
 	legacyRemaining?: number;
+	/** Page language; the round-summary step is written in it. */
+	lang: UatLang;
 }
 
 function describeCandidate(candidate: PendingCandidate): string {
@@ -85,7 +89,12 @@ export function buildUatKickoff(input: KickoffInput): string {
 		"- Prefer `uat_item` op=\"link\" onto an existing open item over creating a near-duplicate.",
 		`- Create at most ${input.maxItems} new items in this run; leftovers stay pending and show up next time.`,
 		"- Call `uat_item` once per item (or per link). Do not edit the ledger by hand, and do not change code in this phase.",
-		"- When you are done, reply with one line: how many items and links you recorded.",
+	);
+
+	lines.push("", buildRoundSummaryStep({ lang: input.lang }));
+	lines.push(
+		"",
+		"- When you are done, reply with one line: how many items, links and summary rows you recorded.",
 	);
 
 	if (input.legacy !== true && (input.legacyRemaining ?? 0) > 0) {
@@ -96,6 +105,57 @@ export function buildUatKickoff(input: KickoffInput): string {
 	}
 
 	return lines.join("\n");
+}
+
+/** One line describing an item to the summarizer: id, title, summary, area, evidence. */
+function describeItemForSummary(item: UatItemView): string {
+	const records = `${item.reports.length} record${item.reports.length === 1 ? "" : "s"}`;
+	return `- ${item.id} | ${item.title} | ${item.summary} | ${item.area ?? "no area"} | ${records}`;
+}
+
+/**
+ * The round-summary step: the only place that names a target language.
+ *
+ * It is shared by the clustering turn (appended to `buildUatKickoff`) and the
+ * Regenerate work order, so the two paths cannot drift apart. Everything else
+ * the model is asked to write — acceptance items included — follows the
+ * project's own documentation instead (see AGENTS.md, feature uat).
+ */
+export function buildRoundSummaryStep(input: { lang: UatLang }): string {
+	return [
+		"Round summary (one extra tool call):",
+		"- Call `uat_features` once with the complete list. It becomes the `Shipped this round` tab the operator screenshots.",
+		"- One sentence per feature: what the operator can now do, see, or stop worrying about. No file names, no function names, no versions.",
+		"- Merge hard: two sentences about the same screen or the same command are one feature. Aim for 6-14 rows, never more than 16, and never one row per change record.",
+		'- Every sentence has to stand alone: no "this", no "above", no reference to another row.',
+		"- `items` on a row: the acceptance item ids it summarizes; they drive the record count under the sentence. Unknown ids are dropped.",
+		`- Language for this list: ${langName(input.lang)}.`,
+	].join("\n");
+}
+
+/**
+ * Regenerate work order (page button or `/ask-uat summary`): rewrite the list
+ * from the round's current items. It must not touch item identity.
+ */
+export function buildRoundSummaryKickoff(input: {
+	items: readonly UatItemView[];
+	lang: UatLang;
+}): string {
+	return [
+		"UAT round summary.",
+		"",
+		"Rewrite the `Shipped this round` list on the acceptance page for the round below.",
+		"The operator screenshots that list and sends it to people who did not watch the work, so it has to read on its own.",
+		"",
+		"Items in this round (id | title | summary | area | records):",
+		...(input.items.length === 0 ? ["- (none)"] : input.items.map(describeItemForSummary)),
+		"",
+		"Do not create, link, amend, merge or drop acceptance items in this turn: the summary is the only output.",
+		"",
+		buildRoundSummaryStep({ lang: input.lang }),
+		"",
+		"Reply with one line when the tool call is done.",
+	].join("\n");
 }
 
 export const UAT_MODE_BANNER = [

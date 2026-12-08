@@ -39,6 +39,8 @@ export interface SpecItem {
 	/** Talk mode uses this to keep headings navigable but not annotatable. */
 	kind?: "heading" | "text" | "list" | "code" | "table" | "quote";
 	id: string;
+	/** The block's raw markdown. Talk mode sends it for the download; spec mode does not. */
+	markdown?: string;
 	prevId?: string;
 	html: string;
 	label: string;

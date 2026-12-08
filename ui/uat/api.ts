@@ -60,6 +60,21 @@ export interface UatCounts {
 	totalRecords: number;
 }
 
+export interface UatFeature {
+	text: string;
+	area?: string;
+	items: string[];
+	records: number;
+}
+
+export interface UatRound {
+	batch?: string;
+	/** When the winning `features` event was written. */
+	at?: string;
+	features: UatFeature[];
+	counts: { features: number; items: number; records: number; verified: number };
+}
+
 export interface UatPayload {
 	root: string;
 	skipped: number;
@@ -71,6 +86,9 @@ export interface UatPayload {
 	pending: PendingRecord[];
 	retired: RetiredRecord[];
 	batches: Array<{ id: string; at: string; candidates: number }>;
+	/** Page language; `en` on a ledger that never set one. */
+	lang: "en" | "cn";
+	round: UatRound;
 	lastEventTs?: string;
 	counts: UatCounts;
 	records: Array<{ id: string; title: string; at?: string }>;
@@ -81,6 +99,7 @@ export class ApiError extends Error {
 	constructor(
 		message: string,
 		readonly status: number,
+		readonly code?: string,
 	) {
 		super(message);
 		this.name = "ApiError";
@@ -101,13 +120,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 	if (!response.ok) {
 		const text = await response.text();
 		let message = `${init.method ?? "GET"} ${path} → HTTP ${response.status}`;
+		let code: string | undefined;
 		try {
-			const parsed = JSON.parse(text) as { error?: unknown };
+			const parsed = JSON.parse(text) as { error?: unknown; code?: unknown };
 			if (typeof parsed.error === "string") message = parsed.error;
+			if (typeof parsed.code === "string") code = parsed.code;
 		} catch {
 			// A non-JSON error body keeps the status-based message.
 		}
-		throw new ApiError(message, response.status);
+		throw new ApiError(message, response.status, code);
 	}
 	return (await response.json()) as T;
 }
@@ -147,8 +168,7 @@ export async function unreject(item: string): Promise<UatPayload> {
 	return response.state;
 }
 
-export function continueUat(): Promise<{ ok: true; rejected: number }> {
-	return withTimeout((signal) =>
+export function continueUat(): Promise<{ ok: true; rejected: number }> {	return withTimeout((signal) =>
 		request<{ ok: true; rejected: number }>("/api/continue", { method: "POST", signal }),
 	);
 }
@@ -161,9 +181,23 @@ export function fetchReport(id: string): Promise<{ id: string; text: string }> {
 	return request<{ id: string; text: string }>(`/api/report?id=${encodeURIComponent(id)}`);
 }
 
+/** Persist the page language; the response carries the whole derived state. */
+export async function setLang(lang: "en" | "cn"): Promise<UatPayload> {
+	const response = await request<{ ok: boolean; state: UatPayload }>("/api/lang", {
+		method: "POST",
+		body: JSON.stringify({ lang }),
+	});
+	return response.state;
+}
+
+/** Ask the agent to rewrite the round summary; the page updates over SSE. */
+export function regenerateRound(): Promise<{ ok: true }> {
+	return request<{ ok: true }>("/api/regenerate", { method: "POST", body: "{}" });
+}
+
 export function subscribe(
 	onState: () => void,
-	onError: (message: string) => void,
+	onError: () => void,
 	onStatus?: (connected: boolean) => void,
 	onClosed?: (reason: string) => void,
 ): () => void {
@@ -182,7 +216,7 @@ export function subscribe(
 	source.onopen = () => onStatus?.(true);
 	source.onerror = () => {
 		onStatus?.(false);
-		onError("connection lost — the page stops updating; reopen it from the extension");
+		onError();
 	};
 	return () => source.close();
 }

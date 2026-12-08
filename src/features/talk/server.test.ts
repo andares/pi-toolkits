@@ -106,6 +106,9 @@ describe("buildTalkState", () => {
 		expect(state.reply).toEqual({ model: "provider/model", at: "2026-11-25T00:00:00.000Z", chars: REPLY.length });
 		expect(state.items).toHaveLength(4);
 		expect(state.items.every((item) => item.html === "")).toBe(true);
+		// The page rebuilds markdown for the download; HTML cannot be reversed, so
+		// every item carries the block's own source text.
+		expect(state.items.map((item) => item.markdown)).toEqual(parseBlocks(REPLY).map((block) => block.text));
 		expect(state).not.toHaveProperty("version");
 		expect(state).not.toHaveProperty("history");
 		expect(state.sent).toBe(false);

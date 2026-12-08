@@ -28,6 +28,7 @@ import {
 	newEventId,
 	type UatState,
 } from "./ledger.js";
+import { parseLang } from "./language.js";
 import { readRecordText } from "./records.js";
 import { loadSnapshot } from "./state.js";
 import { bindHost, isWsl, urlHost } from "../../lib/opener.js";
@@ -71,6 +72,8 @@ export interface StartUatServerOptions {
 	isBusy?: () => boolean;
 	/** Queue the feedback message; throwing keeps the page open. */
 	onContinue?: (message: string, items: readonly string[]) => void;
+	/** Ask the agent to rewrite the round summary; throwing keeps the page open. */
+	onRegenerate?: () => void;
 	/** Leave the phase after the HTTP response has flushed. */
 	onClose?: (reason: "continue" | "exit") => void;
 }
@@ -122,7 +125,7 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 			touch();
 			const guardClosing = (): boolean => {
 				if (!closing) return false;
-				ctx.json({ error: "the page is closing" }, 409);
+				ctx.json({ error: "the page is closing", code: "closing" }, 409);
 				return true;
 			};
 
@@ -136,14 +139,14 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 				const body = (await ctx.readBody()) as { item?: unknown; checked?: unknown };
 				const item = typeof body.item === "string" ? body.item : "";
 				if (typeof body.checked !== "boolean") {
-					ctx.json({ error: "checked must be a boolean" }, 400);
+					ctx.json({ error: "checked must be a boolean", code: "bad-request" }, 400);
 					return true;
 				}
 				const checked = body.checked;
 				const snapshot = loadSnapshot(options.root);
 				const known = snapshot.state.items.some((entry) => entry.id === item);
 				if (!known) {
-					ctx.json({ error: "unknown item" }, 404);
+					ctx.json({ error: "unknown item", code: "unknown-item" }, 404);
 					return true;
 				}
 				const at = now();
@@ -166,18 +169,24 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 				const body = (await ctx.readBody()) as { item?: unknown; note?: unknown };
 				const item = typeof body.item === "string" ? body.item : "";
 				if (typeof body.note !== "string") {
-					ctx.json({ error: "note must be a string" }, 400);
+					ctx.json({ error: "note must be a string", code: "bad-request" }, 400);
 					return true;
 				}
 				const note = body.note;
 				if (note.length > MAX_REJECT_NOTE) {
-					ctx.json({ error: `note is limited to ${MAX_REJECT_NOTE} characters` }, 400);
+					ctx.json(
+						{
+							error: `note is limited to ${MAX_REJECT_NOTE} characters`,
+							code: "note-too-long",
+						},
+						400,
+					);
 					return true;
 				}
 				const snapshot = loadSnapshot(options.root);
 				const known = snapshot.state.items.some((entry) => entry.id === item);
 				if (!known) {
-					ctx.json({ error: "unknown item" }, 404);
+					ctx.json({ error: "unknown item", code: "unknown-item" }, 404);
 					return true;
 				}
 				const at = now();
@@ -203,7 +212,7 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 				const snapshot = loadSnapshot(options.root);
 				const known = snapshot.state.items.some((entry) => entry.id === item);
 				if (!known) {
-					ctx.json({ error: "unknown item" }, 404);
+					ctx.json({ error: "unknown item", code: "unknown-item" }, 404);
 					return true;
 				}
 				const at = now();
@@ -224,7 +233,7 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 			if (ctx.url.pathname === "/api/continue" && ctx.req.method === "POST") {
 				if (guardClosing()) return true;
 				if (options.isBusy?.() === true) {
-					ctx.json({ error: "agent is running" }, 409);
+					ctx.json({ error: "agent is running", code: "busy" }, 409);
 					return true;
 				}
 				const payload = buildUatPayload(options.root);
@@ -232,7 +241,7 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 					.filter((entry) => (entry.rejectNote ?? "").trim() === "")
 					.map((entry) => entry.id);
 				if (missing.length > 0) {
-					ctx.json({ error: "note required", items: missing }, 400);
+					ctx.json({ error: "note required", code: "note-required", items: missing }, 400);
 					return true;
 				}
 				const message = buildUatFeedback(payload);
@@ -243,7 +252,7 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 					);
 				} catch (error) {
 					console.error("ask-uat: could not send the feedback", error);
-					ctx.json({ error: "could not send the feedback" }, 500);
+					ctx.json({ error: "could not send the feedback", code: "could-not-send" }, 500);
 					return true;
 				}
 				closing = true;
@@ -256,7 +265,7 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 			if (ctx.url.pathname === "/api/exit" && ctx.req.method === "POST") {
 				if (guardClosing()) return true;
 				if (options.isBusy?.() === true) {
-					ctx.json({ error: "agent is running" }, 409);
+					ctx.json({ error: "agent is running", code: "busy" }, 409);
 					return true;
 				}
 				closing = true;
@@ -265,11 +274,59 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 				return true;
 			}
 
+			if (ctx.url.pathname === "/api/lang" && ctx.req.method === "POST") {
+				if (guardClosing()) return true;
+				const body = (await ctx.readBody()) as { lang?: unknown };
+				const lang = typeof body.lang === "string" ? parseLang(body.lang) : undefined;
+				if (!lang) {
+					ctx.json({ error: "lang must be en or cn", code: "bad-lang" }, 400);
+					return true;
+				}
+				const at = now();
+				appendEvent(ledgerPath(options.root), {
+					v: 1,
+					id: newEventId(at),
+					ts: at.toISOString(),
+					type: "lang",
+					lang,
+				});
+				const payload = buildUatPayload(options.root);
+				lastSignature = signature();
+				ctx.broadcast("state", { reason: "lang" });
+				ctx.json({ ok: true, state: payload });
+				return true;
+			}
+
+			if (ctx.url.pathname === "/api/regenerate" && ctx.req.method === "POST") {
+				if (guardClosing()) return true;
+				if (options.isBusy?.() === true) {
+					ctx.json({ error: "agent is running", code: "busy" }, 409);
+					return true;
+				}
+				const state = loadSnapshot(options.root).state;
+				if (state.items.length === 0) {
+					ctx.json({ error: "nothing to summarize", code: "no-items" }, 400);
+					return true;
+				}
+				try {
+					options.onRegenerate?.();
+				} catch (error) {
+					console.error("ask-uat: could not ask for the round summary", error);
+					ctx.json(
+						{ error: "could not ask for the round summary", code: "could-not-send" },
+						500,
+					);
+					return true;
+				}
+				ctx.json({ ok: true });
+				return true;
+			}
+
 			if (ctx.url.pathname === "/api/report" && ctx.req.method === "GET") {
 				const id = ctx.url.searchParams.get("id") ?? "";
 				const text = readRecordText(options.root, id);
 				if (text === undefined) {
-					ctx.json({ error: "unknown record" }, 404);
+					ctx.json({ error: "unknown record", code: "unknown-record" }, 404);
 					return true;
 				}
 				ctx.json({ id, text });

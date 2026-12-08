@@ -95,6 +95,15 @@ const en = {
 	talkPlaceholder: "Anything else for the agent…",
 	talkSubmitHint: "Send with Cmd/Ctrl+Enter",
 	talkContinue: "Continue",
+	download: "Download",
+	downloadHint: "Download this reply as a markdown file",
+	exportModel: "Model",
+	exportTime: "Time",
+	exportChars: "Characters",
+	exportBlocks: "Blocks",
+	exportNotes: "Notes",
+	exportNoteLabel: "Note",
+	exportDraftTitle: "My message",
 };
 
 const zh: typeof en = {
@@ -166,6 +175,15 @@ const zh: typeof en = {
 	talkPlaceholder: "还想对 agent 说什么…",
 	talkSubmitHint: "Cmd/Ctrl+Enter 发送",
 	talkContinue: "继续",
+	download: "下载",
+	downloadHint: "把这则回复下载成 markdown 文件",
+	exportModel: "模型",
+	exportTime: "时间",
+	exportChars: "字符",
+	exportBlocks: "块",
+	exportNotes: "批注",
+	exportNoteLabel: "批注",
+	exportDraftTitle: "我的补充",
 };
 
 export type MessageKey = keyof typeof en;
