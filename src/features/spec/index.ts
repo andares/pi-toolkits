@@ -42,13 +42,16 @@ import { openInBrowser } from "../../lib/opener.js";
 import {
 	buildSpecKickoff,
 	buildSpecKickoffFromBrief,
+	buildSpecResumeKickoff,
 	buildSpecSystemPrompt,
 	specTitleFromBrief,
 } from "./prompt.js";
 import { renderBlockHtml } from "../review-page/render.js";
+import { findRestorableSpecs, resolvesInsideWorkspace, restoreLabel, type RestorableSpec } from "./restore.js";
 import { buildSpecState, startSpecServer, type SpecServerHandle } from "./server.js";
 import {
 	appendSpecVersion,
+	claimSpecProjectRoot,
 	createSpecSession,
 	latestVersion,
 	specSlug,
@@ -187,9 +190,14 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 	 * Turn spec review on. Shared by both entries: `/ask-spec <topic>` and the
 	 * armed bare command whose brief arrives as the next message. Sending the
 	 * kickoff stays with the caller — the two paths deliver it differently (a new
-	 * message vs. the transformed input that is already on its way).
+	 * message vs. the transformed input that is already on its way). A restored
+	 * session reuses the stored revisions instead of starting at zero.
 	 */
-	function enterPhase(target: ExtensionContext, plan: { path: string; kickoff: string }): void {
+	function enterPhase(
+		target: ExtensionContext,
+		plan: { path: string; kickoff: string },
+		restore?: { session: SpecSession; version: number },
+	): void {
 		// Entering through a topic replaces a pending bare-command brief. Leaving
 		// the flag set would make `off` cancel the wait instead of the active
 		// phase, and would consume a later, unrelated message as another brief.
@@ -202,7 +210,7 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 			);
 		}
 		specPath = plan.path;
-		session = undefined;
+		session = restore?.session;
 		specSessionId = sessionIdOf(target);
 		const permission = getPermissionControl();
 		permissionBefore = permission?.snapshot();
@@ -214,7 +222,9 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 		active = true;
 		pi.setActiveTools(toolSetWithSubmit());
 		target.ui.notify(
-			`ask-spec: reviewing. Write the spec to ${plan.path}, then call ${SPEC_SUBMIT_TOOL}.`,
+			restore
+				? `ask-spec: restored "${restore.session.slug}" at v${restore.version} — continuing the interrupted review. Write to ${plan.path}.`
+				: `ask-spec: reviewing. Write the spec to ${plan.path}, then call ${SPEC_SUBMIT_TOOL}.`,
 			"info",
 		);
 	}
@@ -321,9 +331,103 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 
 	// ── Command ────────────────────────────────────────────────────────────
 
+	/**
+	 * Pick the review to restore: the only one straight away, several through the
+	 * host selector, none through a notice. `undefined` means "nothing chosen —
+	 * do not enter the phase".
+	 */
+	async function pickRestorable(
+		ctx: ExtensionContext,
+		candidates: readonly RestorableSpec[],
+	): Promise<RestorableSpec | undefined> {
+		if (candidates.length === 0) {
+			// The explicit no-op is the safety net for misuse: nothing runs,
+			// nothing is created, and the operator learns the store has nothing
+			// unfinished for this project.
+			ctx.ui.notify(
+				"ask-spec: no unfinished spec review for this project — nothing to restore.",
+			"info",
+			);
+			return undefined;
+		}
+		if (candidates.length === 1) return candidates[0]!;
+		if (!ctx.hasUI) {
+			ctx.ui.notify(
+				`ask-spec: ${candidates.length} unfinished reviews (${candidates.map((candidate) => candidate.session.slug).join(", ")}) — restore needs an interactive session to pick one.`,
+				"warning",
+			);
+			return undefined;
+		}
+		const labels = candidates.map(restoreLabel);
+		const picked = await ctx.ui.select(
+			"ask-spec: restore which unfinished review? (newest first)",
+			labels,
+		);
+		if (picked === undefined) {
+			ctx.ui.notify("ask-spec: restore cancelled.", "info");
+			return undefined;
+		}
+		return candidates[labels.indexOf(picked)] ?? candidates[0]!;
+	}
+
+	/**
+	 * `--restore`: resume the review a lost session left behind. Guarded,
+	 * side-effect-free when nothing is restorable, and the operator picks when
+	 * several reviews qualify. Kept out of the command handler so the dispatcher
+	 * stays readable.
+	 */
+	const restoreReview = async (ctx: ExtensionContext): Promise<void> => {
+		if (!ctx.isIdle()) {
+			ctx.ui.notify("ask-spec: the agent is still running — finish or abort first.", "warning");
+			return;
+		}
+		if (pi.getActiveTools().includes(UAT_PHASE_TOOL)) {
+			ctx.ui.notify("ask-spec: ask-uat is open — /ask-uat off first.", "warning");
+			return;
+		}
+		const chosen = await pickRestorable(ctx, findRestorableSpecs(agentDir, cwd));
+		if (!chosen) return;
+		const latest = chosen.latest;
+		const target = latest.source ?? `specs/${chosen.session.slug}.md`;
+		enterPhase(ctx, { path: target, kickoff: "" }, {
+			session: chosen.session,
+			version: latest.n,
+		});
+		// The restore itself is the operator confirming which workspace the
+		// review belongs to — stamp it so later restores match on fact, not on
+		// the file-exists heuristic.
+		if (chosen.session.projectRoot === undefined) {
+			try {
+				claimSpecProjectRoot(chosen.session, cwd);
+			} catch {
+				// A read-only agent dir keeps the heuristic; the review continues.
+			}
+		}
+		const feedback = latest.decision ? decisionMessage(latest.n) : "";
+		const specText = resolvesInsideWorkspace(target, cwd) ? undefined : readApprovedText(latest.n);
+		pi.sendUserMessage(
+			buildSpecResumeKickoff({
+				specPath: target,
+				version: latest.n,
+				at: latest.at,
+				feedback: feedback === "" ? undefined : feedback,
+				specText,
+			}),
+		);
+		try {
+			const ensured = await ensureReviewServer();
+			ctx.ui.notify(`ask-spec: ${ensured.handle.url}`, "info");
+		} catch (error) {
+			ctx.ui.notify(
+				`ask-spec: cannot start the review server — ${error instanceof Error ? error.message : String(error)}`,
+				"warning",
+			);
+		}
+	};
+
 	const specCommand = {
 		description:
-			"Spec first: research, write a spec, review it in the browser with block annotations, then implement after approval. Without arguments it arms the phase and your next message (multi-line paste included) becomes the brief; run the bare command again or use `off` to leave or cancel, and `open` re-opens the review.",
+			"Spec first: research, write a spec, review it in the browser with block annotations, then implement after approval. Without arguments it arms the phase and your next message (multi-line paste included) becomes the brief; run the bare command again or use `off` to leave or cancel, `open` re-opens the review, and `--restore` resumes an unfinished review after a lost session.",
 		handler: async (args: string, ctx: ExtensionContext) => {
 			const arg = args.trim();
 			ctxRef = ctx;
@@ -360,6 +464,21 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 						"warning",
 					);
 				}
+				return;
+			}
+
+			// `--restore` is a separate mode, not a topic: it resumes the review a
+			// lost session left behind instead of starting one that overwrites the
+			// spec. The bare `restore` spelling is accepted alongside it.
+			if (arg === "--restore" || arg === "restore") {
+				if (active) {
+					ctx.ui.notify(
+						"ask-spec: already reviewing a spec — use `off` before restoring another one.",
+						"warning",
+					);
+					return;
+				}
+				await restoreReview(ctx);
 				return;
 			}
 
@@ -506,17 +625,18 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 					details: {},
 				};
 			}
-			const source = relative(cwd, absolute) || target;
-			if (!session) {
-				session = createSpecSession({
+				const source = relative(cwd, absolute) || target;
+				if (!session) {
+					session = createSpecSession({
 					agentDir,
 					slug: specSlug(source.replace(/\.mdx?$/i, "").replace(/^specs\//, "")),
 					text,
 					source,
+					projectRoot: cwd,
 				});
-			} else {
-				appendSpecVersion(session, { text, source });
-			}
+				} else {
+					appendSpecVersion(session, { text, source });
+				}
 			const version = latestVersion(session);
 			let handle: SpecServerHandle;
 			try {

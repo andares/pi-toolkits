@@ -302,6 +302,7 @@ After a development task is done, type the `/ask-review` command to summon **a d
 - **The page keeps the review in view.** A two-column layout: the spec on the left; the revision stats and a clickable annotation index on the right. Global notes stay visible above the blocks even when the editor is closed.
 - **Approve and deny both carry your notes.** They only choose the next step: approve means "start implementing" (with every note applied on the way), deny means "revise the spec and submit again".
 - **History is kept.** Every submitted revision is stored under `<agent-dir>/ask-spec/<slug>/` and the header lets you reopen any of them read-only. Existing `<agent-dir>/ask-plan/` histories are migrated on first use.
+- **A review that outlived its session.** If the terminal (or the network, or the machine) died mid-review, `/ask-spec --restore` finds this project's unfinished review, re-enters the phase, reopens the page and tells the agent to continue where it left off instead of rewriting the spec from scratch — the resume message even repeats the last feedback when the crash followed a denial, and quotes the stored snapshot when the spec file is gone. Several unfinished reviews open a picker; none means a notice and nothing runs. Approved reviews are finished and are not offered.
 - **The review phase uses the boundary checks.** `/ask-perm` is switched on with its defaults when the review starts and restored when it ends; the only file the review phase may write is markdown.
 - **Every revision gets a fresh window.** The review server closes shortly after you send a decision, so the next submitted revision starts a new server (the next free port in the shared 7600–7699 pool) and opens a new window instead of pointing you at a dead URL. That is a restart of the page, not of the review: every revision, annotation and decision is kept, and the history drawer still lists the earlier rounds.
 - **Close without replying.** The top-right **Close** button asks for confirmation, stops this review's server and tries to close the tab without sending a decision or any message to the agent. If `/reload` has already removed the server, the page still enters a closed state instead of reconnecting forever.
@@ -316,6 +317,7 @@ After a development task is done, type the `/ask-review` command to summon **a d
 /ask-spec                              # reviewing: leave the phase
 /ask-spec off                          # leave the phase (the draft stays where it is)
 /ask-spec open                         # re-open the review page
+/ask-spec --restore                    # resume the unfinished review a lost session left behind
 ```
 
 The spec lands in `specs/<slug>.md` — the same place `/ask-init` keeps specs, with the slug

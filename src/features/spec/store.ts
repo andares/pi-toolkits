@@ -53,6 +53,8 @@ export interface SpecSession {
 	slug: string;
 	dir: string;
 	createdAt: string;
+	/** Canonicalized workspace the review ran in — `/ask-spec --restore` matches on it. */
+	projectRoot?: string;
 	versions: SpecVersionMeta[];
 }
 
@@ -126,6 +128,8 @@ export interface CreateSpecSessionOptions {
 	slug: string;
 	text: string;
 	source?: string;
+	/** Workspace the review belongs to, so a later restore can find it. */
+	projectRoot?: string;
 	now?: Date;
 }
 
@@ -158,6 +162,7 @@ export function createSpecSession(options: CreateSpecSessionOptions): SpecSessio
 		slug,
 		dir,
 		createdAt: now.toISOString(),
+		projectRoot: options.projectRoot,
 		versions: [],
 	};
 	appendSpecVersion(session, {
@@ -227,6 +232,18 @@ export function latestVersion(session: SpecSession): SpecVersionMeta {
 	const version = session.versions.at(-1);
 	if (!version) throw new Error(`spec session ${session.dir} has no revisions`);
 	return version;
+}
+
+/**
+ * Stamp the restore-confirmed workspace onto a legacy session (idempotent).
+ * Sessions created before `projectRoot` existed carry no marker; once the
+ * operator restores one from a given workspace, that workspace is the fact to
+ * match on next time.
+ */
+export function claimSpecProjectRoot(session: SpecSession, projectRoot: string): void {
+	if (session.projectRoot === projectRoot) return;
+	session.projectRoot = projectRoot;
+	saveState(session);
 }
 
 export function readVersionText(session: SpecSession, n: number): string {

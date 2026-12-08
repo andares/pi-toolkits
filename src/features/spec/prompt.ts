@@ -154,3 +154,62 @@ export function buildSpecKickoffFromBrief(brief: string, specPath: string): stri
 		"submit it with spec_submit. Do not implement anything yet.",
 	].join("\n");
 }
+
+export interface SpecResumeInput {
+	/** Spec file the interrupted review was writing, relative to the workspace. */
+	specPath: string;
+	/** Revision number being restored (also the total — the latest is the max). */
+	version: number;
+	/** ISO timestamp of that revision. */
+	at: string;
+	/** Feedback markdown for the last decision, when the interruption followed one. */
+	feedback?: string;
+	/** Snapshot text, included when the spec file is missing from disk. */
+	specText?: string;
+}
+
+/**
+ * Kickoff for `/ask-spec --restore`. The load-bearing line is the first one:
+ * a fresh session has no memory of the spec, and the failure mode of handing
+ * it a normal "start spec review" kickoff is a full rewrite that destroys the
+ * review history's block anchoring. Everything else tells the model what state
+ * the review is in and how to continue it.
+ */
+export function buildSpecResumeKickoff(input: SpecResumeInput): string {
+	const lines: string[] = [
+		"Resume spec review — do not start over.",
+		`Target file: \`${input.specPath}\`. Restored revision v${input.version} (submitted ${input.at.slice(0, 10)}); the previous session ended before this review did.`,
+		"",
+		"This session has no memory of the spec: re-read the target file (and the notes below) before touching anything.",
+	];
+	if (input.specText !== undefined) {
+		lines.push(
+			"",
+			"The spec file is missing on disk. Its latest reviewed text follows — recreate the file at the target path exactly, then continue:",
+			"",
+			input.specText.trimEnd(),
+		);
+	}
+	if (input.feedback !== undefined) {
+		lines.push(
+			"",
+			"The operator already sent this revision back with feedback; it is repeated below in full:",
+			"",
+			input.feedback.trimEnd(),
+		);
+	} else {
+		lines.push(
+			"",
+			"The operator has not decided on this revision yet: the review page is open in the browser, and the",
+			"decision and annotations will arrive as a new message.",
+		);
+	}
+	lines.push(
+		"",
+		input.feedback !== undefined
+			? "Address the annotations above: change only the annotated blocks, keep everything else byte for byte, then call spec_submit again."
+			: "Do not call spec_submit again unless you actually revised the file. Ask now if anything about the current state is unclear; otherwise end your turn and wait for the annotations.",
+		"Never rewrite or restructure the spec from scratch — the review history and the annotations are anchored to its blocks.",
+	);
+	return lines.join("\n");
+}

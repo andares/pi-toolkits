@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildSpecKickoff,
 	buildSpecKickoffFromBrief,
+	buildSpecResumeKickoff,
 	buildSpecSystemPrompt,
 	INTERVIEW_GUIDE,
 	SPEC_MODE_BANNER,
@@ -107,5 +108,56 @@ describe("brief-shaped kickoff", () => {
 		expect(specTitleFromBrief("```ts\nconst a = 1;\n```\nTop level ask")).toBe("Top level ask");
 		expect(specTitleFromBrief("### ")).toBe("spec");
 		expect(specTitleFromBrief("   ")).toBe("spec");
+	});
+});
+
+describe("resume kickoff", () => {
+	it("opens with the one instruction that matters: do not start over", () => {
+		const resume = buildSpecResumeKickoff({
+			specPath: "specs/topic.md",
+			version: 3,
+			at: "2026-12-04T10:00:00.000Z",
+		});
+		expect(resume).toContain("Resume spec review — do not start over.");
+		expect(resume).toContain("Target file: `specs/topic.md`");
+		expect(resume).toContain("Restored revision v3 (submitted 2026-12-04)");
+		expect(resume).toContain("no memory of the spec");
+		expect(resume).toContain("Never rewrite or restructure the spec from scratch");
+	});
+
+	it("without feedback it says the decision has not arrived yet and forbids a needless resubmit", () => {
+		const resume = buildSpecResumeKickoff({
+			specPath: "specs/topic.md",
+			version: 2,
+			at: "2026-12-04T10:00:00.000Z",
+		});
+		expect(resume).toContain("has not decided on this revision yet");
+		expect(resume).toContain("Do not call spec_submit again unless you actually revised the file");
+		expect(resume).toContain("wait for the annotations");
+	});
+
+	it("embeds the last feedback verbatim and points back at spec_submit", () => {
+		const feedback = "## Spec feedback — v2 of 2 (no block changes)\n\n- [change] tighten the scope";
+		const resume = buildSpecResumeKickoff({
+			specPath: "specs/topic.md",
+			version: 2,
+			at: "2026-12-04T10:00:00.000Z",
+			feedback,
+		});
+		expect(resume).toContain("sent this revision back with feedback");
+		expect(resume).toContain(feedback);
+		expect(resume).toContain("change only the annotated blocks");
+		expect(resume).not.toContain("Do not call spec_submit again unless");
+	});
+
+	it("quotes the snapshot when the spec file is gone from disk", () => {
+		const resume = buildSpecResumeKickoff({
+			specPath: "specs/topic.md",
+			version: 1,
+			at: "2026-12-04T10:00:00.000Z",
+			specText: "# SPEC: topic\n\nOnly paragraph.",
+		});
+		expect(resume).toContain("The spec file is missing on disk");
+		expect(resume).toContain("# SPEC: topic\n\nOnly paragraph.");
 	});
 });

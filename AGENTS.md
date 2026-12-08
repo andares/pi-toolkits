@@ -1339,7 +1339,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `src/features/review-page/render.ts` | markdown 子集 → HTML（先转义，无原始 HTML 透传） |
 | `src/features/spec/feedback.ts` | 批注 → 固定模板的模型消息（英文） |
 | `src/features/spec/prompt.ts` | 评审横幅 + spec 骨架（12 段）+ 段落书写纪律 |
-| `src/features/spec/store.ts` | `<agent-dir>/ask-spec/<slug>/vNNN.md` + `state.json`（原子写、50 版上限、旧目录迁移） |
+| `src/features/spec/store.ts` | `<agent-dir>/ask-spec/<slug>/vNNN.md` + `state.json`（原子写、50 版上限、旧目录迁移；`projectRoot` 记录评审所属工作区） |
+| `src/features/spec/restore.ts` | `--restore` 的找回逻辑：latest 未 approve + 项目匹配（projectRoot 相等或 git worktree 同根；无标记的 legacy 会话用 source 文件存在于当前工作区判定） |
 | `src/features/spec/server.ts` | 评审路由（`/api/state`、`/api/annotate`、`/api/decide`）；`active()` 报告句柄死活；HTTP 壳在 `src/lib/web-review.ts` |
 | `src/lib/opener.ts` | WSL 探测、绑定地址、打开器选择（spec 与 uat 共用） |
 | `src/features/spec/index.ts` | `/ask-spec`、`spec_submit`、gate、系统提示注入、决策回投 |
@@ -1349,6 +1350,10 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证
 
+- 2026-12-08 `--restore`：全量 `pnpm test` **65 文件 / 1133 测试**全绿（spec 136 例：新增 `restore.test.ts`
+  与 `index.test.ts` 的 restore 系列——空仓不跑/两种拼写/active 拒绝/同 session 续 v2/deny 后重发 feedback/
+  approved 不算/跨项目排除/legacy 恢复/多候选选择与取消/无 UI 拒选/快照引用/工作区盖章；`prompt.test.ts` 补
+  resume kickoff 三形态）；`pnpm typecheck` 绿。本轮未引入新宿主 API。
 - 2026-12-05 随 1.8 迁移复验：窗口 1.5.0–1.8.0 + 探针 1.4/1.3/1.2/1.1 全绿
   （每版 1101 项），floor 1.1.0；真实 pi 1.8.0 冒烟回 `OK`。本轮未引入新宿主 API。
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（spec 109 例）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 已更新 assets（`ui:check` 的 git-clean 断言需在提交 assets 后成立）。
@@ -1374,6 +1379,10 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已知边界
 
+- `/ask-spec --restore`（2026-12-08，崔总立项：会话掉线后半途评审被新评审覆写）：「未结束」= latest 未
+  approve（undecided 或 deny）；**approved 不参与恢复**——approve 消息若恰在会话死亡前丢失，恢复入口
+  不会重建实施指令（那属于会话恢复，不是评审恢复）。恢复时 spec 文件若已不在磁盘，恢复消息附最新快照
+  文本由模型按提示重建文件；legacy 会话（无 projectRoot）恢复一次后由 `claimSpecProjectRoot` 盖上标记。
 - 服务器与 pi 同进程：`/reload` 或会话结束即关端口；不支持「关掉 pi 后网页还活着」。
 - **决定后服务自杀，下一次提交必须重开**：`/api/decide` 成功后 1.5 s 关端口（`closeDelayMs`），
   句柄的 `active()` 从接受决定那一刻起就是 false。`spec_submit` 只在句柄仍活着时 `broadcast`，

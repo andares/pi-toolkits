@@ -17,6 +17,7 @@ import { setPermissionControl, type PermissionControl } from "../../lib/permissi
 import { setAskControl } from "../../lib/ask-control.js";
 import { LEGACY_SPEC_PHASE_TOOL, UAT_PHASE_TOOL } from "../../lib/phases.js";
 import { registerSpec, SPEC_COMMAND, SPEC_SUBMIT_TOOL } from "./index.js";
+import { createSpecSession } from "./store.js";
 
 /**
  * Distinct port per server, never reused inside this file.
@@ -71,6 +72,7 @@ interface Harness {
 	activeTools: () => string[];
 	openBrowser: ReturnType<typeof vi.fn>;
 	notify: ReturnType<typeof vi.fn>;
+	select: ReturnType<typeof vi.fn>;
 	ctx: ExtensionContext;
 	control: { enableDefaults: ReturnType<typeof vi.fn>; restore: ReturnType<typeof vi.fn>; disable: ReturnType<typeof vi.fn>; snapshot: ReturnType<typeof vi.fn> };
 }
@@ -116,11 +118,12 @@ function harness(): Harness {
 		sendUserMessage,
 	} as unknown as ExtensionAPI;
 	const notify = vi.fn();
+	const select = vi.fn(async (_title: string, labels: string[]) => labels[0]);
 	const ctx = {
 		cwd: workDir,
 		hasUI: true,
 		isIdle: () => true,
-		ui: { notify },
+		ui: { notify, select },
 	} as unknown as ExtensionContext;
 	const openBrowser = vi.fn();
 	const control = {
@@ -136,7 +139,7 @@ function harness(): Harness {
 		portStart: takePort(),
 		closeDelayMs: 25,
 	});
-	return { pi, commands, tools, gates, handlers, inputs, sendUserMessage, activeTools: () => activeTools, openBrowser, notify, ctx, control };
+	return { pi, commands, tools, gates, handlers, inputs, sendUserMessage, activeTools: () => activeTools, openBrowser, notify, select, ctx, control };
 }
 
 /** Talk to the review server the way the page does. */
@@ -795,5 +798,229 @@ describe("model policy", () => {
 			if (!file.endsWith(".ts") || file.endsWith(".test.ts")) continue;
 			expect(readFileSync(join(root, file), "utf8"), file).not.toContain("setModel");
 		}
+	});
+});
+
+describe("restore", () => {
+	/** Fixed clock for seeded store sessions, so labels and ordering are stable. */
+	const at = (seconds: number) => new Date(Date.UTC(2026, 11, 4, 10, 0, seconds));
+
+	it("says there is nothing to restore and runs nothing", async () => {
+		const h = harness();
+		await h.commands.get(SPEC_COMMAND)!.handler("--restore", h.ctx);
+		expect(h.notify).toHaveBeenLastCalledWith(
+			expect.stringContaining("no unfinished spec review"),
+			"info",
+		);
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+		expect(h.openBrowser).not.toHaveBeenCalled();
+	});
+
+	it("accepts the bare `restore` spelling as well as `--restore`", async () => {
+		const h = harness();
+		await h.commands.get(SPEC_COMMAND)!.handler("restore", h.ctx);
+		expect(h.notify).toHaveBeenLastCalledWith(
+			expect.stringContaining("no unfinished spec review"),
+			"info",
+		);
+	});
+
+	it("refuses to restore while a review is already active", async () => {
+		const h = harness();
+		await h.commands.get(SPEC_COMMAND)!.handler("topic", h.ctx);
+		await h.commands.get(SPEC_COMMAND)!.handler("--restore", h.ctx);
+		expect(h.notify).toHaveBeenLastCalledWith(
+			expect.stringContaining("already reviewing"),
+			"warning",
+		);
+	});
+
+	it("resumes an interrupted review in the same session, page and history", async () => {
+		// Session one: a review starts, v1 is submitted, the process dies.
+		const h1 = harness();
+		await h1.commands.get(SPEC_COMMAND)!.handler("topic", h1.ctx);
+		writeSpec("specs/topic.md", "# SPEC: one");
+		await h1.tools.get(SPEC_SUBMIT_TOOL)!.execute("id", { path: "specs/topic.md" });
+
+		// Session two: a fresh registration over the same agent dir and workspace.
+		const h2 = harness();
+		await h2.commands.get(SPEC_COMMAND)!.handler("--restore", h2.ctx);
+		expect(h2.activeTools()).toContain(SPEC_SUBMIT_TOOL);
+		expect(h2.notify).toHaveBeenCalledWith(
+			expect.stringContaining("restored \"topic\" at v1"),
+			"info",
+		);
+		expect(h2.sendUserMessage).toHaveBeenCalledTimes(1);
+		const message = String(h2.sendUserMessage.mock.calls[0]![0]);
+		expect(message).toContain("Resume spec review — do not start over.");
+		expect(message).toContain("Target file: `specs/topic.md`");
+		expect(message).toContain("has not decided on this revision yet");
+		expect(h2.openBrowser).toHaveBeenCalledTimes(1);
+
+		// A new submit lands in the SAME review session: v2, not a new directory.
+		writeSpec("specs/topic.md", "# SPEC: one\n\nSecond paragraph.");
+		const second = await h2.tools.get(SPEC_SUBMIT_TOOL)!.execute("id", {
+			path: "specs/topic.md",
+		});
+		expect(second.content[0]!.text).toContain("Submitted v2 of 2");
+		await h2.commands.get(SPEC_COMMAND)!.handler("off", h2.ctx);
+	});
+
+	it("re-delivers the last feedback when the crash followed a denial", async () => {
+		const h1 = harness();
+		await h1.commands.get(SPEC_COMMAND)!.handler("topic", h1.ctx);
+		writeSpec("specs/topic.md", "# SPEC: one");
+		const first = await h1.tools.get(SPEC_SUBMIT_TOOL)!.execute("id", { path: "specs/topic.md" });
+		expect(await decide((first.details as { url: string }).url, "deny")).toBe(200);
+		await waitUntilClosed((first.details as { url: string }).url);
+
+		const h2 = harness();
+		await h2.commands.get(SPEC_COMMAND)!.handler("--restore", h2.ctx);
+		expect(h2.activeTools()).toContain(SPEC_SUBMIT_TOOL);
+		const message = String(h2.sendUserMessage.mock.calls[0]![0]);
+		expect(message).toContain("Resume spec review");
+		expect(message).toContain("## Spec feedback — v1 of 1");
+		expect(message).toContain("change only the annotated blocks");
+	});
+
+	it("does not offer a review that was approved", async () => {
+		const h1 = harness();
+		await h1.commands.get(SPEC_COMMAND)!.handler("topic", h1.ctx);
+		writeSpec("specs/topic.md", "# SPEC: one");
+		const first = await h1.tools.get(SPEC_SUBMIT_TOOL)!.execute("id", { path: "specs/topic.md" });
+		expect(await decide((first.details as { url: string }).url, "approve")).toBe(200);
+		await waitUntilClosed((first.details as { url: string }).url);
+
+		const h2 = harness();
+		await h2.commands.get(SPEC_COMMAND)!.handler("--restore", h2.ctx);
+		expect(h2.notify).toHaveBeenLastCalledWith(
+			expect.stringContaining("no unfinished spec review"),
+			"info",
+		);
+		expect(h2.sendUserMessage).not.toHaveBeenCalled();
+	});
+
+	it("ignores unfinished reviews from another project", async () => {
+		const other = mkdtempSync(join(tmpdir(), "plan-other-"));
+		try {
+			const h1 = harness();
+			const otherCtx = { ...h1.ctx, cwd: other } as ExtensionContext;
+			await h1.commands.get(SPEC_COMMAND)!.handler("topic", otherCtx);
+			mkdirSync(join(other, "specs"), { recursive: true });
+			writeFileSync(join(other, "specs/topic.md"), "# SPEC: one");
+			await h1.tools.get(SPEC_SUBMIT_TOOL)!.execute("id", { path: "specs/topic.md" });
+
+			const h2 = harness();
+			await h2.commands.get(SPEC_COMMAND)!.handler("--restore", h2.ctx);
+			expect(h2.notify).toHaveBeenLastCalledWith(
+				expect.stringContaining("no unfinished spec review"),
+				"info",
+			);
+		} finally {
+			rmSync(other, { recursive: true, force: true });
+		}
+	});
+
+	it("restores a legacy review whose spec file lives in this project", async () => {
+		writeSpec("specs/legacy.md", "# SPEC: legacy");
+		createSpecSession({
+			agentDir,
+			slug: "legacy",
+			text: "# SPEC: legacy",
+			source: "specs/legacy.md",
+			now: at(0),
+		});
+
+		const h = harness();
+		await h.commands.get(SPEC_COMMAND)!.handler("--restore", h.ctx);
+		expect(h.sendUserMessage.mock.calls[0]![0]).toContain("Target file: `specs/legacy.md`");
+		expect(h.activeTools()).toContain(SPEC_SUBMIT_TOOL);
+	});
+
+	it("asks which review to restore when several are unfinished", async () => {
+		writeSpec("specs/a.md", "# SPEC: a");
+		createSpecSession({ agentDir, slug: "a", text: "# SPEC: a", source: "specs/a.md", now: at(0) });
+		writeSpec("specs/b.md", "# SPEC: b");
+		createSpecSession({ agentDir, slug: "b", text: "# SPEC: b", source: "specs/b.md", now: at(30) });
+
+		const h = harness();
+		h.select.mockImplementation(async (_title: string, labels: string[]) =>
+			labels.find((label) => label.startsWith("b ")) ?? labels[1],
+		);
+		await h.commands.get(SPEC_COMMAND)!.handler("--restore", h.ctx);
+		expect(h.select).toHaveBeenCalledTimes(1);
+		expect(String(h.sendUserMessage.mock.calls[0]![0])).toContain("Target file: `specs/b.md`");
+		expect(h.activeTools()).toContain(SPEC_SUBMIT_TOOL);
+	});
+
+	it("cancels quietly when the picker is dismissed", async () => {
+		writeSpec("specs/a.md", "# SPEC: a");
+		createSpecSession({ agentDir, slug: "a", text: "# SPEC: a", source: "specs/a.md", now: at(0) });
+		writeSpec("specs/b.md", "# SPEC: b");
+		createSpecSession({ agentDir, slug: "b", text: "# SPEC: b", source: "specs/b.md", now: at(30) });
+
+		const h = harness();
+		h.select.mockResolvedValue(undefined);
+		await h.commands.get(SPEC_COMMAND)!.handler("--restore", h.ctx);
+		expect(h.notify).toHaveBeenLastCalledWith(
+			expect.stringContaining("restore cancelled"),
+			"info",
+		);
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+	});
+
+	it("refuses to pick between several reviews without a UI", async () => {
+		writeSpec("specs/a.md", "# SPEC: a");
+		createSpecSession({ agentDir, slug: "a", text: "# SPEC: a", source: "specs/a.md", now: at(0) });
+		writeSpec("specs/b.md", "# SPEC: b");
+		createSpecSession({ agentDir, slug: "b", text: "# SPEC: b", source: "specs/b.md", now: at(30) });
+
+		const h = harness();
+		const headless = { ...h.ctx, hasUI: false } as ExtensionContext;
+		await h.commands.get(SPEC_COMMAND)!.handler("--restore", headless);
+		expect(h.notify).toHaveBeenLastCalledWith(
+			expect.stringContaining("needs an interactive session"),
+			"warning",
+		);
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+	});
+
+	it("quotes the stored snapshot when the spec file is gone from disk", async () => {
+		createSpecSession({
+			agentDir,
+			slug: "gone",
+			text: "# SPEC: gone\n\nOnly paragraph.",
+			source: "specs/gone.md",
+			projectRoot: workDir,
+			now: at(0),
+		});
+
+		const h = harness();
+		await h.commands.get(SPEC_COMMAND)!.handler("--restore", h.ctx);
+		const message = String(h.sendUserMessage.mock.calls[0]![0]);
+		expect(message).toContain("The spec file is missing on disk");
+		expect(message).toContain("# SPEC: gone\n\nOnly paragraph.");
+	});
+
+	it("stamps the restoring workspace onto a legacy session", async () => {
+		writeSpec("specs/legacy.md", "# SPEC: legacy");
+		const session = createSpecSession({
+			agentDir,
+			slug: "legacy-stamp",
+			text: "# SPEC: legacy",
+			source: "specs/legacy.md",
+			now: at(0),
+		});
+		expect(session.projectRoot).toBeUndefined();
+
+		const h = harness();
+		await h.commands.get(SPEC_COMMAND)!.handler("--restore", h.ctx);
+		const stamped = JSON.parse(
+			readFileSync(join(session.dir, "state.json"), "utf8"),
+		) as { projectRoot?: string };
+		expect(stamped.projectRoot).toBe(workDir);
 	});
 });

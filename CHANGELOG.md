@@ -11,6 +11,7 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+- **spec** — `/ask-spec --restore` resumes the unfinished review a lost session left behind: it finds this project's undecided (or sent-back) spec in the store, re-enters the phase, reopens the review page and sends a resume message that repeats the last feedback and tells the agent to continue instead of rewriting the spec. No unfinished review means a notice and nothing runs; several open a picker; approved reviews count as finished.
 - **ask-talk** — `Continue` now works on the first click while the message box is expanded by a multi-line draft; the box used to collapse on blur before the release landed, which moved the button away from the pointer and swallowed the click.
 
 ## 1.4.0 — 2026-12-05
