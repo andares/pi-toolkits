@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+## 1.5.0 — 2026-12-08
+
 - **ask-talk** — the reply page has a Download button that writes the reply to `ask-talk-YYYY-MM-DD-HHmm.md`, with a header naming the session, model, time and size, and every note right under the block it annotates.
 - **ask-uat** — the acceptance page has a second tab, `Shipped this round`: a two-column list of one-sentence features for the latest clustering batch, written by the agent at the end of clustering with related items merged (6–14 rows, never one per record). `Regenerate` rewrites it from the current items without touching the checklist, and `/ask-uat summary` does the same from the terminal with the page closed.
 - **ask-uat** — the page is bilingual: `中文 / EN` in the header, or `/ask-uat --lang cn|en`, switches the copy, the dates and the language of the generated list. The choice is a `lang` event in the project ledger, so it survives restarts and travels with the repo; switching leaves existing sentences alone until the next generation.
@@ -130,6 +132,7 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
 
