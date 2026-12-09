@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+- **ask-spec / ask-talk / ask-uat** — the browser editors now use pdeditor 0.5.2: initial values obey the character limit, programmatic updates no longer resurrect stale undo snapshots, content-height reads stay correct immediately after shrinking, and truncated values match what a form would submit.
+
 ## 1.5.0 — 2026-12-08
 
 - **ask-talk** — the reply page has a Download button that writes the reply to `ask-talk-YYYY-MM-DD-HHmm.md`, with a header naming the session, model, time and size, and every note right under the block it annotates.

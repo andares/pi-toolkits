@@ -43,8 +43,8 @@ importers:
   ui:
     devDependencies:
       '@andares/pdeditor':
-        specifier: ^0.5.1
-        version: 0.5.1
+        specifier: ^0.5.2
+        version: 0.5.2
       '@playwright/test':
         specifier: ^1.65.2
         version: 1.65.2
@@ -63,8 +63,8 @@ importers:
 
 packages:
 
-  '@andares/pdeditor@0.5.1':
-    resolution: {integrity: sha512-Pr6KiUIzVKDjd15gPqDe6w7NhyWMjEqV7zxLpXH7VurUzBUvAwbwThumX6vWUu/B+FhiEk4DS9sUZD7qr5ULWw==}
+  '@andares/pdeditor@0.5.2':
+    resolution: {integrity: sha512-Sci+PKmU2w3WR4fDwTwq5Y9PjDI2FowRHGms523CpagNtKuVu9bD/89TjXL5pHhvcJ7sHTs9t8HXAW9C/qTwyA==}
     peerDependencies:
       react: '>=17'
     peerDependenciesMeta:
@@ -1416,7 +1416,7 @@ packages:
 
 snapshots:
 
-  '@andares/pdeditor@0.5.1':
+  '@andares/pdeditor@0.5.2':
     dependencies:
       '@andares/pdfoundation': 1.0.2
 

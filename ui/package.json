@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@andares/pdeditor": "^0.5.1",
+    "@andares/pdeditor": "^0.5.2",
     "@playwright/test": "^1.65.2",
     "solid-js": "^1.9.18",
     "typescript": "^5.9.0",

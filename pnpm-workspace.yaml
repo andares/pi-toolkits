@@ -16,7 +16,7 @@ minimumReleaseAgeExclude:
   - '@earendil-works/pi-codemode@1.2.0 || 1.5.1'
   - '@earendil-works/pi-mcp@1.2.0 || 1.5.1'
   - '@earendil-works/pi-schema@1.5.1'
-  - '@andares/pdeditor@0.5.1'
+  - '@andares/pdeditor@0.5.1 || 0.5.2'
 
 packages:
   - "ui"

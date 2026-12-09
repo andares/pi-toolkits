@@ -84,6 +84,7 @@
     "ui:dev": "pnpm --filter @andares/pi-toolkits-ui dev",
     "ui:build": "pnpm --filter @andares/pi-toolkits-ui build",
     "ui:typecheck": "pnpm --filter @andares/pi-toolkits-ui typecheck",
+    "ui:test:browser": "pnpm --filter @andares/pi-toolkits-ui test:browser",
     "ui:check": "pnpm ui:build && test -z \"$(git status --porcelain -- src/features/review-page/assets src/features/uat/assets)\""
   },
   "pi": {
