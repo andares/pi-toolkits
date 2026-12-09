@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+## 1.6.0 — 2026-12-09
+
 - **ask-spec / ask-talk / ask-uat** — the browser editors now use pdeditor 0.5.2: initial values obey the character limit, programmatic updates no longer resurrect stale undo snapshots, content-height reads stay correct immediately after shrinking, and truncated values match what a form would submit.
 
 ## 1.5.0 — 2026-12-08
@@ -134,6 +136,7 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
 
