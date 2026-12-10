@@ -9,6 +9,7 @@ renames that heading to the version being published and refuses an empty section
 (`--skip-changelog` bypasses the gate).
 ## Unreleased
 
+- **ask-uat** — `/ask-uat --clean` retires every unchecked (or reopened / sent-back) item and every unclustered change record, clears the shipped list, and opens the page on the cleaned queue; it asks for confirmation first and keeps accepted items.
 - **host compatibility** — runs on pi 1.2.0 through 1.9.0; the model picker now shows each model's own short label (`preset`, `hf cache`) after its name, matching the 1.9.0 selector layout.
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->

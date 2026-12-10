@@ -1612,12 +1612,26 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 9. **交付视图不显示验收状态**：只有编号 + 一句话 + area/记录数，截图保持干净。
 10. **页面关着也能重写**：`/ask-uat summary` 走同一份工作单（`buildRoundSummaryKickoff`）。
 
+### 决策（崔总 2026-12-10 定：`--clean` 清掉未确认项）
+
+1. **范围 = 未勾项 + 未归类记录**：live 项中 `checkedAt` 为空**或 `reopened`**（证据比勾选新）的，
+   连同 `sentBack` 一起退休；`pending` 里还没聚类的实施记录也一并退休（`drop.reports`）。
+   已验收且未重开的项是历史，保留。
+2. **「本轮交付」一起清空**：追加一条 `features: []` 事件（最新一条生效）。校验从「至少 1 条」放宽为
+   「空数组合法」；旧版本读到空 `features` 会当坏行跳过（账本向前兼容的既有行为）。
+3. **先确认再写**：`--clean` 用 `ctx.ui.confirm` 列出将清掉的项数/记录数；无 UI（json/print）拒绝执行，
+   不在无提示的情况下写账。取消时一个字节都不写。
+4. **执行条件**：框架已安装、`ctx.isIdle()`、不在 spec 相位；清完调用正常 `start()`（页面打开/刷新，
+   pending 已空所以不会派发聚类回合）。
+5. **只追加、不删行**：每个项一条 `drop` 事件（`reason: "clean"`），记录合并一条；页面的已退休
+   区可查。drop 在页面上不可撤销，要恢复只能编辑账本（沿用既有边界）。
+
 ### 落位
 
 | 文件 | 职责 |
 | --- | --- |
 | `src/features/uat/records.ts` | 记录读写、规范首行/文件名、宽容解析、`readRecordText` |
-| `src/features/uat/ledger.ts` | 事件类型、追加（自愈缺尾换行）、解析去重、`deriveState` |
+| `src/features/uat/ledger.ts` | 事件类型、追加（自愈缺尾换行）、解析去重、`deriveState`、`planClean`（`--clean` 的清退计划） |
 | `src/features/uat/state.ts` | 主仓解析（worktree）、框架检测、快照加载 |
 | `src/features/uat/record-tool.ts` | `record_change`（框架存在时激活） |
 | `src/features/uat/item-tool.ts` | `uat_item`（仅 `/ask-uat` 期间） |
@@ -1626,7 +1640,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `src/features/uat/prompt.ts` | 聚类工作单（末尾接摘要段）、`buildRoundSummaryStep`（语言指令唯一所在）、`buildRoundSummaryKickoff`、阶段横幅、计数行 |
 | `src/features/uat/server.ts` | `/api/state`、`/api/toggle`、`/api/reject`、`/api/unreject`、`/api/continue`、`/api/exit`、`/api/lang`、`/api/regenerate`、`/api/report`、closed 广播、closing/busy 锁、ledger mtime 监听；错误统一带 `code` |
 | `src/features/uat/feedback.ts` | Continue 的消息构建（纯函数） |
-| `src/features/uat/index.ts` | 命令（含 `--lang` / `summary`）、相位、工具激活与 summary 单轮授权、空闲关服、Continue 发消息 + `send` 事件 |
+| `src/features/uat/index.ts` | 命令（含 `--lang` / `summary` / `--clean`）、相位、工具激活与 summary 单轮授权、空闲关服、Continue 发消息 + `send` 事件 |
 | `ui/uat/` + `ui/vite.config.uat.ts` | 第二套 Solid 单页（产物 `src/features/uat/assets/`） |
 | `ui/uat/i18n.ts` | 两张文案表 + `copyFor` / `localeOf`；新键两边都缺一不可 |
 | `ui/uat/round.ts` | 两列切分、相对时间、日期/时间戳、批次取项、meta 行（纯函数，可测） |
@@ -1642,6 +1656,9 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
   `ui:check` 的构建通过、git-clean 断言待 assets 随本轮提交后成立。Playwright（mock state + 构建产物）：
   英文/中文两套截图；12 条时两列、第 7 条起在右列；切 tab 前后 `.head-actions` / `.viewtabs` 右缘恒为容器右缘；
   空状态文案 + Regenerate 禁用；1024px 单列（`grid-template-columns` 单值）。验收项语言不受开关影响。
+- 2026-12-10 `--clean`：`planClean` / 清退后重新 derive 的回归（未勾、重开、打回项 + 未归类记录 + 空
+  `features`；已验收项保留、无内容时计划为空），命令层 6 例（确认写入并开页、拒绝确认零写入、无 UI 拒绝、
+  忙碌拒绝、spec 相位拒绝、无事可清不弹框）；全量 `pnpm test` **70 文件 / 1212 测试**全绿，`pnpm typecheck` 绿。
 - 2026-12-10 随 1.9 迁移复验：窗口 1.6.0–1.9.0 + 探针 1.5/1.4/1.3/1.2 全绿
   （每版 1167 项），floor 1.2.0；真实 pi 1.9.0 冒烟回 `OK`。`server.test.ts` 去掉
   `portAttempts: 1`，避免四个兼容沙箱并发时撞同一固定端口（EADDRINUSE flake）。
@@ -1669,11 +1686,14 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 - `send` 事件写失败只 warn（消息已发出，不把 Continue 变成失败）；已交付标记以账本为准。
 - `record_change` 只在框架完备的项目激活（`state.toml` + `AGENTS.md` + 记忆合同 + `.agents/implementations/`）；缺失时 `/ask-uat` 直接拒绝并列出缺失项。
 - 聚类质量由实施侧行为句决定；`hint` 允许写 `none: <理由>`，让「这次不用测」也是明确记录。
-- 旧版本插件读到 `features` / `lang` 会当坏行计入 `skipped` 并弹警告（账本事件向前兼容的既有行为）。
+- 旧版本插件读到 `features` / `lang` 会当坏行计入 `skipped` 并弹警告（账本事件向前兼容的既有行为）；
+  `--clean` 写的空 `features` 在旧版本里同样算坏行（本轮已把本版本的校验放宽为允许空列表）。
 - 交付视图是目标不是保证：16 条上限在常见 1080p 屏能一屏放下，更多行就滚页面（行高自适应，不截断）。
 - 功能清单不显示验收状态（有意为之）：勾选、打回、验证数只留在清单页与页头数字里，截图保持干净。
 - 无 behaviour 的旧记录默认不聚类：它们留在 pending 段（页面显示 unlabeled），要清就得跑
-  `/ask-uat legacy`，或用 `uat_item drop reports` 按记录退休。
+  `/ask-uat legacy`，或用 `uat_item drop reports` / `/ask-uat --clean` 按记录退休。
+- `--clean` 退休的项在页面上不可撤销（账本只追加，`drop` 没有反向事件）：确认框是最后一道闸，
+  真清错了只能手改 `.agents/uat/ledger.jsonl`。
 
 ## Feature: whats-new（升级后首次启动的版本变更提示，2026-11-12 实现）
 

@@ -142,7 +142,8 @@ export interface FeaturePayload {
 	readonly items?: readonly string[];
 }
 
-/** The whole `Shipped this round` list; a regeneration appends a new event. */
+/** The whole `Shipped this round` list; a regeneration appends a new event.
+ * An empty list is valid: it is how `/ask-uat --clean` wipes the tab. */
 export interface FeaturesEvent extends BaseEvent {
 	readonly type: "features";
 	/** Clustering batch this list describes. */
@@ -355,7 +356,6 @@ function isEvent(value: unknown): value is UatEvent {
 			const features = event.features;
 			if (
 				!Array.isArray(features) ||
-				features.length < 1 ||
 				features.length > MAX_FEATURES_PER_ROUND
 			) {
 				return false;
@@ -701,12 +701,47 @@ export function deriveState(
 	};
 }
 
+/** What `/ask-uat --clean` retires: the page's remaining acceptance debt. */
+export interface CleanPlan {
+	/** Live items the operator has not accepted (open, reopened, or sent back). */
+	items: string[];
+	/** Records still waiting to be clustered; retired in place, no item is made. */
+	reports: string[];
+	/** Whether a shipped-list event exists and should be cleared as well. */
+	features: boolean;
+}
+
+/**
+ * Plan the `--clean` retirement: drop every live item that is not accepted
+ * (unchecked, reopened by newer evidence, or sent back for rework), retire the
+ * records that were never clustered, and clear the shipped list. Checked items
+ * are history and stay; a `drop` event cannot resurrect records, so the queue
+ * stays empty on the next run.
+ */
+export function planClean(state: UatState): CleanPlan {
+	return {
+		items: state.items
+			.filter((item) => item.checkedAt === undefined || item.reopened)
+			.map((item) => item.id),
+		reports: state.pending.map((entry) => entry.id),
+		features: state.round.at !== undefined,
+	};
+}
+
+/** True when the plan would write nothing (the command can skip the dialog). */
+export function cleanPlanIsEmpty(plan: CleanPlan): boolean {
+	return plan.items.length === 0 && plan.reports.length === 0 && !plan.features;
+}
+
 /**
  * Items a round summary describes: the batch the `features` event names, or —
  * when the ledger has no batch, or the batch has no live items — everything
  * still on the page.
  */
-export function roundItems(items: readonly UatItemView[], batch?: string): UatItemView[] {
+export function roundItems(
+	items: readonly UatItemView[],
+	batch?: string,
+): UatItemView[] {
 	const live = items.filter((item) => item.dropped === undefined && item.mergedInto === undefined);
 	const inBatch = batch === undefined ? [] : live.filter((item) => item.batch === batch);
 	return inBatch.length > 0 ? inBatch : live;

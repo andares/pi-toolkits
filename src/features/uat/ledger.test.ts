@@ -8,6 +8,8 @@ import {
 	ledgerPath,
 	newEventId,
 	parseEvents,
+	planClean,
+	cleanPlanIsEmpty,
 	readEvents,
 	roundItems,
 	type CandidateEvent,
@@ -804,5 +806,78 @@ describe("page language and round summary", () => {
 		const parsed = parseEvents(`${valid}\n${invalid}`);
 		expect(parsed.events).toHaveLength(1);
 		expect(parsed.skipped).toBe(1);
+	});
+});
+
+describe("planClean", () => {
+	function cleanState() {
+		const accepted = record("accepted", new Date(2026, 10, 13, 9, 0));
+		const open = record("open", new Date(2026, 10, 13, 10, 0));
+		const sentBack = record("sent-back", new Date(2026, 10, 13, 11, 0));
+		const reopened = record("reopened", new Date(2026, 10, 13, 12, 0));
+		const newer = record("newer evidence", new Date(2026, 10, 13, 14, 0));
+		const pending = record("pending", new Date(2026, 10, 13, 15, 0));
+		const records = [accepted, open, sentBack, reopened, newer, pending];
+		const events: UatEvent[] = [
+			item("U-accepted", [accepted.id], isoSeconds(new Date(2026, 10, 13, 9, 30))),
+			check("U-accepted", isoSeconds(new Date(2026, 10, 13, 10, 0))),
+			item("U-open", [open.id]),
+			item("U-sent-back", [sentBack.id]),
+			reject("U-sent-back", "needs another look"),
+			item("U-reopened", [reopened.id], isoSeconds(new Date(2026, 10, 13, 12, 30))),
+			check("U-reopened", isoSeconds(new Date(2026, 10, 13, 12, 45))),
+			event(
+				{ type: "link", item: "U-reopened", reports: [newer.id] },
+				isoSeconds(new Date(2026, 10, 13, 14, 30)),
+			),
+			event(
+				{ type: "features", features: [{ text: "one thing", items: ["U-accepted"] }] },
+				isoSeconds(new Date(2026, 10, 13, 16, 0)),
+			),
+		];
+		return { records, events, pending };
+	}
+
+	it("plans the unaccepted items, the unclustered records and the shipped list", () => {
+		const { records, events, pending } = cleanState();
+		const plan = planClean(deriveState(records, events));
+		expect(plan.items.sort()).toEqual(["U-open", "U-reopened", "U-sent-back"]);
+		expect(plan.reports).toEqual([pending.id]);
+		expect(plan.features).toBe(true);
+		expect(cleanPlanIsEmpty(plan)).toBe(false);
+	});
+
+	it("derives an empty review queue after the plan is written as events", () => {
+		const { records, events } = cleanState();
+		const plan = planClean(deriveState(records, events));
+		const at = isoSeconds(new Date(2026, 10, 13, 17, 0));
+		const written: UatEvent[] = [
+			...events,
+			...plan.items.map((id) => event({ type: "drop", item: id, reason: "clean" }, at)),
+			...(plan.reports.length > 0
+				? [event({ type: "drop", reports: plan.reports, reason: "clean" }, at)]
+				: []),
+			...(plan.features ? [event({ type: "features", features: [] }, at)] : []),
+		];
+		const state = deriveState(records, written);
+		expect(state.review).toEqual([]);
+		expect(state.pending).toEqual([]);
+		expect(state.checked.map((entry) => entry.id)).toEqual(["U-accepted"]);
+		expect(state.round.features).toEqual([]);
+		expect(state.retired.some((entry) => entry.reason === "dropped")).toBe(true);
+	});
+
+	it("is empty when everything is accepted and the shipped list is blank", () => {
+		const accepted = record("accepted", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[accepted],
+			[
+				item("U-accepted", [accepted.id], isoSeconds(new Date(2026, 10, 13, 9, 30))),
+				check("U-accepted", isoSeconds(new Date(2026, 10, 13, 10, 0))),
+			],
+		);
+		const plan = planClean(state);
+		expect(plan).toEqual({ items: [], reports: [], features: false });
+		expect(cleanPlanIsEmpty(plan)).toBe(true);
 	});
 });

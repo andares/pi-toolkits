@@ -68,6 +68,7 @@ interface Harness {
 	handlers: Record<string, Array<(event: { systemPrompt: string }, ctx?: ExtensionContext) => unknown>>;
 	sendUserMessage: ReturnType<typeof vi.fn>;
 	notify: ReturnType<typeof vi.fn>;
+	confirm: ReturnType<typeof vi.fn>;
 	openBrowser: ReturnType<typeof vi.fn>;
 	activeTools: () => string[];
 	ctx: ExtensionContext;
@@ -93,11 +94,12 @@ function harness(): Harness {
 		sendUserMessage,
 	} as unknown as ExtensionAPI;
 	const notify = vi.fn();
+	const confirm = vi.fn(async () => true);
 	const ctx = {
 		cwd: root,
 		hasUI: true,
 		isIdle: () => true,
-		ui: { notify },
+		ui: { notify, confirm },
 		sessionManager: { getSessionId: () => sessionId },
 	} as unknown as ExtensionContext;
 	const openBrowser = vi.fn();
@@ -115,6 +117,7 @@ function harness(): Harness {
 		handlers,
 		sendUserMessage,
 		notify,
+		confirm,
 		openBrowser,
 		activeTools: () => activeTools,
 		ctx,
@@ -331,6 +334,163 @@ describe("ask-uat command", () => {
 		h.pi.setActiveTools([...h.activeTools(), "spec_submit"]);
 		for (const handler of h.handlers.before_agent_start ?? []) handler({ systemPrompt: "base" }, h.ctx);
 		expect(h.activeTools()).not.toContain(RECORD_CHANGE_TOOL);
+		h.shutdown();
+	});
+});
+
+describe("ask-uat --clean", () => {
+	function seedItem(
+		id: string,
+		reports: string[],
+		options: { checked?: boolean; rejected?: boolean } = {},
+	): void {
+		const file = ledgerPath(root);
+		const at = new Date(2026, 10, 12, 12, 0);
+		appendEvent(file, {
+			v: 1,
+			id: newEventId(at),
+			ts: at.toISOString(),
+			type: "item",
+			item: id,
+			title: id,
+			summary: "summary",
+			reports,
+		});
+		if (options.rejected) {
+			appendEvent(file, {
+				v: 1,
+				id: newEventId(at),
+				ts: at.toISOString(),
+				type: "reject",
+				item: id,
+				note: "needs another look",
+			});
+		}
+		if (options.checked) {
+			appendEvent(file, {
+				v: 1,
+				id: newEventId(at),
+				ts: at.toISOString(),
+				type: "check",
+				item: id,
+			});
+		}
+	}
+
+	function seedFeatures(items: string[]): void {
+		const at = new Date(2026, 10, 12, 13, 0);
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: newEventId(at),
+			ts: at.toISOString(),
+			type: "features",
+			features: [{ text: "one thing", items }],
+		});
+	}
+
+	function seedMixedLedger(): { pendingId: string } {
+		const accepted = createRecord(root, { title: "accepted", body: "body", now: new Date(2026, 10, 12, 9, 0) });
+		const open = createRecord(root, { title: "open", body: "body", now: new Date(2026, 10, 12, 10, 0) });
+		const rejected = createRecord(root, { title: "rejected", body: "body", now: new Date(2026, 10, 12, 11, 0) });
+		const pending = createRecord(root, { title: "pending", body: "body", now: new Date(2026, 10, 12, 12, 0) });
+		seedItem("U-accepted", [accepted.entry.id], { checked: true });
+		seedItem("U-open", [open.entry.id]);
+		seedItem("U-rejected", [rejected.entry.id], { rejected: true });
+		seedFeatures(["U-accepted"]);
+		return { pendingId: pending.entry.id };
+	}
+
+	it("retires unchecked items, unclustered records and the shipped list, then opens the page", async () => {
+		const { pendingId } = seedMixedLedger();
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("--clean", h.ctx);
+
+		expect(h.confirm).toHaveBeenCalledTimes(1);
+		expect(h.confirm.mock.calls[0][0]).toBe("Clean acceptance queue");
+		expect(h.confirm.mock.calls[0][1]).toContain("2 unchecked item(s)");
+		expect(h.confirm.mock.calls[0][1]).toContain("1 unclustered record(s)");
+
+		const summary = uatSummary(root);
+		expect(summary.review).toEqual([]);
+		expect(summary.pending).toEqual([]);
+		expect(summary.checked.map((entry) => entry.id)).toEqual(["U-accepted"]);
+		expect(summary.round.features).toEqual([]);
+		expect(summary.retired.some((entry) => entry.id === pendingId && entry.reason === "dropped")).toBe(true);
+		expect(h.notify).toHaveBeenCalledWith(
+			expect.stringContaining("cleaned — 2 item(s) dropped, 1 record(s) retired."),
+			"info",
+		);
+		expect(h.openBrowser).toHaveBeenCalledTimes(1);
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		h.shutdown();
+	});
+
+	it("writes nothing when the confirmation is declined", async () => {
+		const { pendingId } = seedMixedLedger();
+		const before = readFileSync(ledgerPath(root), "utf8");
+		const h = harness();
+		h.confirm.mockResolvedValueOnce(false);
+		await h.commands.get(UAT_COMMAND)!.handler("--clean", h.ctx);
+
+		expect(readFileSync(ledgerPath(root), "utf8")).toBe(before);
+		expect(h.openBrowser).not.toHaveBeenCalled();
+		expect(h.notify).toHaveBeenCalledWith(
+			expect.stringContaining("clean cancelled"),
+			"info",
+		);
+		expect(uatSummary(root).pending.some((entry) => entry.id === pendingId)).toBe(true);
+		h.shutdown();
+	});
+
+	it("skips the dialog when there is nothing to clean", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("--clean", h.ctx);
+		expect(h.confirm).not.toHaveBeenCalled();
+		expect(h.notify).toHaveBeenCalledWith(
+			expect.stringContaining("nothing to clean"),
+			"info",
+		);
+		h.shutdown();
+	});
+
+	it("refuses without a dialog-capable UI", async () => {
+		seedMixedLedger();
+		const h = harness();
+		(h.ctx as { hasUI: boolean }).hasUI = false;
+		await h.commands.get(UAT_COMMAND)!.handler("--clean", h.ctx);
+		expect(h.confirm).not.toHaveBeenCalled();
+		expect(h.notify).toHaveBeenCalledWith(
+			expect.stringContaining("confirmation dialog"),
+			"warning",
+		);
+		h.shutdown();
+	});
+
+	it("refuses while the agent is running", async () => {
+		seedMixedLedger();
+		const h = harness();
+		(h.ctx as { isIdle: () => boolean }).isIdle = () => false;
+		await h.commands.get(UAT_COMMAND)!.handler("--clean", h.ctx);
+		expect(h.confirm).not.toHaveBeenCalled();
+		expect(h.notify).toHaveBeenCalledWith(
+			expect.stringContaining("still running"),
+			"warning",
+		);
+		h.shutdown();
+	});
+
+	it("refuses during spec review", async () => {
+		seedMixedLedger();
+		const h = harness();
+		h.pi.setActiveTools([...h.activeTools(), "spec_submit"]);
+		await h.commands.get(UAT_COMMAND)!.handler("--clean", h.ctx);
+		expect(h.confirm).not.toHaveBeenCalled();
+		expect(h.notify).toHaveBeenCalledWith(
+			expect.stringContaining("finish or approve the spec"),
+			"warning",
+		);
 		h.shutdown();
 	});
 });

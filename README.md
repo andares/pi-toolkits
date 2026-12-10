@@ -382,8 +382,15 @@ record_change (implementation)  →  /ask-uat (cluster)  →  browser (tick)  �
 | `/ask-uat legacy` | same, but also cluster records that have no behaviour line (clustering those means reading them) |
 | `/ask-uat open` | reopen the page without a model turn |
 | `/ask-uat summary` | rewrite the shipped list from this round's items (works with the page closed) |
+| `/ask-uat --clean` | retire every unchecked item and every unclustered record, and clear the shipped list (asks first; accepted items stay) |
 | `/ask-uat --lang cn\|en` | set the page language; the choice is stored in the project ledger |
 | `/ask-uat off` | stop the page server |
+
+**Starting a new round is explicit.** `/ask-uat --clean` retires the acceptance debt instead
+of hiding it: one `drop` event per unchecked (or reopened, or sent-back) item, one for the
+records that were never clustered, and an empty shipped list. It asks for confirmation, keeps
+accepted items, and opens the page on the cleaned queue. The events are append-only, so the
+retirement stays visible in the ledger.
 
 The page exits on its own: **Close & exit** (top right) leaves `/ask-uat`
 without sending anything, and **Send feedback & continue** (footer bar)

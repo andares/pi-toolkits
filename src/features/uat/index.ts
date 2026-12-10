@@ -34,8 +34,10 @@ import { registerUatItemTool } from "./item-tool.js";
 import { registerUatFeaturesTool } from "./features-tool.js";
 import { parseLang } from "./language.js";
 import {
+	cleanPlanIsEmpty,
 	deriveState,
 	ledgerPath,
+	planClean,
 	readEvents,
 	appendEvent,
 	newEventId,
@@ -368,9 +370,94 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 		dispatchClustering(includeLegacy);
 	}
 
+	/**
+	 * `/ask-uat --clean`: retire everything the page still asks the operator to
+	 * confirm — unchecked, reopened and sent-back items, the records that were
+	 * never clustered, and the shipped list. Checked items stay. The ledger is
+	 * append-only, so these drop/features events are the only record; the page
+	 * then opens (or refreshes) on the cleaned queue.
+	 */
+	async function cleanQueue(ctx: ExtensionContext): Promise<void> {
+		const projectRoot = rootOf(ctx.cwd || process.cwd());
+		if (!frameworkInstalled(projectRoot)) {
+			ctx.ui.notify(
+				`ask-uat: the agent framework is incomplete (missing: ${frameworkMissing(projectRoot).join(", ")}) — run /ask-init first.`,
+				"error",
+			);
+			return;
+		}
+		if (pi.getActiveTools().some((name) => specTools.has(name))) {
+			ctx.ui.notify("ask-uat: finish or approve the spec before acceptance.", "warning");
+			return;
+		}
+		if (!ctx.isIdle()) {
+			ctx.ui.notify("ask-uat: the agent is still running — finish or abort first.", "warning");
+			return;
+		}
+		const plan = planClean(loadSnapshot(projectRoot).state);
+		if (cleanPlanIsEmpty(plan)) {
+			ctx.ui.notify(
+				"ask-uat: nothing to clean — no unchecked items or unclustered records.",
+				"info",
+			);
+			return;
+		}
+		if (!ctx.hasUI) {
+			ctx.ui.notify(
+				"ask-uat: --clean needs a confirmation dialog — run it in the interactive UI.",
+				"warning",
+			);
+			return;
+		}
+		const confirmed = await ctx.ui.confirm(
+			"Clean acceptance queue",
+			`Drop ${plan.items.length} unchecked item(s) and retire ${plan.reports.length} unclustered record(s), and clear the shipped list. Checked items stay. The ledger is append-only, so this cannot be undone from the page.`,
+		);
+		if (!confirmed) {
+			ctx.ui.notify("ask-uat: clean cancelled — nothing was written.", "info");
+			return;
+		}
+		const at = now();
+		const file = ledgerPath(projectRoot);
+		for (const item of plan.items) {
+			appendEvent(file, {
+				v: 1,
+				id: newEventId(at),
+				ts: at.toISOString(),
+				type: "drop",
+				item,
+				reason: "clean",
+			});
+		}
+		if (plan.reports.length > 0) {
+			appendEvent(file, {
+				v: 1,
+				id: newEventId(at),
+				ts: at.toISOString(),
+				type: "drop",
+				reports: [...plan.reports],
+				reason: "clean",
+			});
+		}
+		if (plan.features) {
+			appendEvent(file, {
+				v: 1,
+				id: newEventId(at),
+				ts: at.toISOString(),
+				type: "features",
+				features: [],
+			});
+		}
+		ctx.ui.notify(
+			`ask-uat: cleaned — ${plan.items.length} item(s) dropped, ${plan.reports.length} record(s) retired.`,
+			"info",
+		);
+		await start(ctx, false);
+	}
+
 	pi.registerCommand(UAT_COMMAND, {
 		description:
-			"Acceptance: cluster unaccepted change records into user-facing items, then open the page. `legacy` also includes records without a behaviour line, `summary` rewrites the shipped list, `--lang cn|en` sets the page language, `open` reopens it, `off` closes it.",
+			"Acceptance: cluster unaccepted change records into user-facing items, then open the page. `legacy` also includes records without a behaviour line, `summary` rewrites the shipped list, `--clean` retires every unchecked item and unclustered record, `--lang cn|en` sets the page language, `open` reopens it, `off` closes it.",
 		handler: async (args: string, ctx: ExtensionContext) => {
 			const arg = args.trim();
 			ctxRef = ctx;
@@ -443,9 +530,13 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 				ctx.ui.notify("ask-uat: writing the round summary.", "info");
 				return;
 			}
+			if (arg === "--clean") {
+				await cleanQueue(ctx);
+				return;
+			}
 			if (arg !== "" && arg !== "legacy") {
 				ctx.ui.notify(
-					"ask-uat: usage — /ask-uat | /ask-uat legacy | /ask-uat summary | /ask-uat --lang cn|en | /ask-uat open | /ask-uat off",
+					"ask-uat: usage — /ask-uat | /ask-uat legacy | /ask-uat summary | /ask-uat --clean | /ask-uat --lang cn|en | /ask-uat open | /ask-uat off",
 					"warning",
 				);
 				return;
