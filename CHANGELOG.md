@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+- **ask-uat** — send-back notes are no longer saved on a timer: typing writes nothing, and the note is written once when you hide it, tick the item, withdraw the send-back, or press a terminal button. Characters no longer disappear and the caret no longer jumps to the end while you type.
+
 ## 1.6.1 — 2026-12-10
 
 - **ask-uat** — `/ask-uat --clean` retires every unchecked (or reopened / sent-back) item and every unclustered change record, clears the shipped list, and opens the page on the cleaned queue; it asks for confirmation first and keeps accepted items.

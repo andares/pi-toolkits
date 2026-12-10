@@ -763,10 +763,6 @@ h1 {
 	color: var(--danger);
 }
 
-.reject-editor-state.saving {
-	color: var(--muted);
-}
-
 /* 与原生 textarea 的 placeholder 观感一致（目标浏览器 #757575 / opacity 1）。 */
 pd-editor {
 	--pd-placeholder-color: #757575;

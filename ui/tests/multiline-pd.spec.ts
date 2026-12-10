@@ -259,19 +259,34 @@ test("UAT 打回备注：72 起步、180 封顶、超出内部滚动、2000 字�
 	expect(limited.valueLength).toBe(2000);
 });
 
-test("UAT 打回备注：失焦即保存，写入的是备注原文", async ({ page }) => {
+test("UAT 打回备注：收起时写入备注原文，组合输入未回写 signal 也不丢", async ({ page }) => {
 	await page.goto("/uat/?t=mock");
 	await page.locator(".item").first().locator("button.send-back").click();
-	await typeInto(page, HOST.uatNote, "打回：按钮颜色不对");
+	await expect(page.locator(HOST.uatNote)).toBeVisible();
+	await typeInto(page, HOST.uatNote, "旧");
+	// 组合输入刚结束时 signal 可能晚一拍：只把元素值改成新文本，不发 pd-input。
+	await page.evaluate((sel) => {
+		const host = document.querySelector(sel) as HTMLElement & {
+			editor?: { textarea: HTMLTextAreaElement };
+		};
+		const ta = host.editor!.textarea;
+		ta.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+		ta.value = "打回：按钮颜色不对";
+		const event = new Event("input", { bubbles: true });
+		Object.defineProperty(event, "isComposing", { value: true });
+		ta.dispatchEvent(event);
+		ta.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+	}, HOST.uatNote);
 
-	await page.locator(".reject-editor-foot button.link").first().click();
+	// 收起备注是显式写入点：失焦不再自己写盘，但这一下必须带上元素里的原文。
+	await page.locator(".item").first().locator("button.ghost.small.dark").click();
 	await expect
-		.poll(async () => (await requests(page, "/api/reject")).length)
-		.toBeGreaterThan(0);
-	const notes = (await requests(page, "/api/reject"))
-		.map((entry) => (entry.body as { note?: string }).note)
-		.filter((note): note is string => typeof note === "string");
-	expect(notes).toContain("打回：按钮颜色不对");
+		.poll(async () =>
+			(await requests(page, "/api/reject"))
+				.map((entry) => (entry.body as { note?: string }).note)
+				.includes("打回：按钮颜色不对"),
+		)
+		.toBe(true);
 });
 
 test("spec 批注：Enter 续列表、Tab/Shift+Tab 缩进、Esc 后 Tab 移焦", async ({ page }) => {
@@ -351,26 +366,64 @@ test("talk 底栏：长文封顶内滚、失焦收回，窄屏 reduced-motion �
 	expect(await innerValue(page, HOST.composer)).toBe(lines);
 });
 
-test("UAT 打回备注：500ms 边打边存，Continue 前再次 flush 并只交付一次", async ({ page }) => {
+test("UAT 打回备注：打字不写账本，Hide note 写一次、Continue 再交付一次", async ({ page }) => {
+	await page.goto("/uat/?t=mock");
+	const item = page.locator(".item").first();
+	await item.locator("button.send-back").click();
+	await expect(page.locator(HOST.uatNote)).toBeVisible();
+	const writes = async () =>
+		(await requests(page, "/api/reject")).map((entry) => entry.body as { item?: string; note?: string });
+	// 打回本身写一条空备注；之后每一条写都必须来自一次显式点击。
+	expect(await writes()).toEqual([{ item: "U-1", note: "" }]);
+
+	await typeInto(page, HOST.uatNote, "需要修正保存时序");
+	// 旧行为是 500ms 防抖：停手半秒就会写一条 `reject` 事件（而且响应会把整行
+	// 换掉，光标跳到末尾）。现在停多久都不写。
+	await page.waitForTimeout(1_200);
+	expect(await writes()).toEqual([{ item: "U-1", note: "" }]);
+
+	await item.locator("button.ghost.small.dark").click();
+	await expect.poll(async () => (await writes()).length).toBe(2);
+	expect((await writes()).at(-1)).toEqual({ item: "U-1", note: "需要修正保存时序" });
+
+	// Continue 只交付，不再重写同一段备注；且只发一次。
+	await page.locator("footer button.continue").click();
+	await expect.poll(async () => (await requests(page, "/api/continue")).length).toBe(1);
+	expect((await writes()).at(-1)).toEqual({ item: "U-1", note: "需要修正保存时序" });
+});
+
+test("UAT 打回备注：刷新列表不重建输入框，光标留在原处", async ({ page }) => {
 	await page.goto("/uat/?t=mock");
 	await page.locator(".item").first().locator("button.send-back").click();
-	await typeInto(page, HOST.uatNote, "需要修正保存时序");
+	await expect(page.locator(HOST.uatNote)).toBeVisible();
+	await typeInto(page, HOST.uatNote, "0123456789");
+	// 光标放回中间，然后把整行交给一次真实的 state 重装（页头 refresh）。
+	await page.evaluate((sel) => {
+		const host = document.querySelector(sel) as HTMLElement & {
+			editor?: { textarea: HTMLTextAreaElement };
+		};
+		const ta = host.editor!.textarea;
+		(window as unknown as { __ta: HTMLTextAreaElement }).__ta = ta;
+		ta.setSelectionRange(5, 5);
+	}, HOST.uatNote);
 
-	// 不点任何地方（即不 blur），防抖也必须把备注写出去。
-	await expect
-		.poll(async () =>
-			(await requests(page, "/api/reject"))
-				.map((entry) => (entry.body as { note?: string }).note)
-				.includes("需要修正保存时序"),
-		)
-		.toBe(true);
+	await page.getByRole("button", { name: "refresh" }).click();
+	await expect.poll(async () => (await requests(page, "/api/state")).length).toBeGreaterThan(1);
 
-	await page.locator("footer button.continue").click();
-	await expect
-		.poll(async () => (await requests(page, "/api/continue")).length)
-		.toBe(1);
-	const saved = (await requests(page, "/api/reject"))
-		.map((entry) => (entry.body as { note?: string }).note)
-		.filter((note): note is string => typeof note === "string");
-	expect(saved.at(-1)).toBe("需要修正保存时序");
+	const after = await page.evaluate((sel) => {
+		const host = document.querySelector(sel) as HTMLElement & {
+			editor?: { textarea: HTMLTextAreaElement };
+		};
+		const ta = host.editor!.textarea;
+		return {
+			sameNode: ta === (window as unknown as { __ta: HTMLTextAreaElement }).__ta,
+			caret: ta.selectionStart,
+			value: ta.value,
+		};
+	}, HOST.uatNote);
+	// <For> 按对象引用比，每次快照都是新对象。编辑中的项必须被钉住，
+	// 否则换掉的是元素本身：光标跳到末尾（实测 5 → 62），输入法组合也会丢。
+	expect(after.sameNode).toBe(true);
+	expect(after.caret).toBe(5);
+	expect(after.value).toBe("0123456789");
 });

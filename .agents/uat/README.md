@@ -37,6 +37,9 @@ deduplicate by `id` (two branches may both append, and both sides are kept).
    item identity must have a single writer.
 2. **Decisions are immediate; Continue only delivers.** Checking or sending
    back an item writes its event at once — closing the page changes nothing.
+   The remediation note is written by an explicit action too: hiding the note,
+   ticking the item, withdrawing the send-back, or a terminal button. Typing it
+   writes nothing.
    `Continue` delivers the rejected notes to the agent, records a `send` event
    and leaves the phase; it is a delivery step, not an approval gate. `Close &
    exit` leaves without sending anything, and undelivered notes stay in the

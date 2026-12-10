@@ -214,6 +214,8 @@ const server = createServer(async (request, response) => {
 	}
 
 	if (path === "/api/state") {
+		// 记下每次状态拉取：用例靠它证明「刷新真的发生了」，而不只是等了一会儿。
+		requests.push({ path, body: undefined });
 		const profiles = { spec: specState, talk: talkState, uat: uatState };
 		sendJson(response, profiles[profileOf(request)] ?? specState);
 		return;

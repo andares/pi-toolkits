@@ -62,7 +62,6 @@ export interface Copy {
 	editNote: string;
 	reopenItem: string;
 	rejectedWhen: (relative: string, delivered: boolean) => string;
-	savingNote: string;
 	editingNote: string;
 	testPlan: string;
 	edgeCases: string;
@@ -74,7 +73,6 @@ export interface Copy {
 	notePlaceholder: string;
 	noteHint: string;
 	editorLabel: string;
-	saved: string;
 	undoRejection: string;
 	hideNote: string;
 	acceptedAt: (stamp: string) => string;
@@ -195,7 +193,6 @@ const EN: Copy = {
 	reopenItem: "Reopen",
 	rejectedWhen: (relative, delivered) =>
 		`rejected ${relative} · ${delivered ? "delivered" : "not delivered"}`,
-	savingNote: "saving the note…",
 	editingNote: "editing the note",
 	testPlan: "Test plan",
 	edgeCases: "Edge cases",
@@ -205,9 +202,8 @@ const EN: Copy = {
 	hide: "hide",
 	more: (n) => `+${n} more`,
 	notePlaceholder: "What failed, and what must change?",
-	noteHint: "Saved as you type · delivered by Continue",
+	noteHint: "Not saved while you type · Hide note or Continue writes it",
 	editorLabel: "SEND BACK · WHAT MUST CHANGE",
-	saved: "saved",
 	undoRejection: "Undo rejection",
 	hideNote: "Hide note",
 	acceptedAt: (stamp) => `accepted ${stamp}`,
@@ -222,7 +218,7 @@ const EN: Copy = {
 	howItWorks: "How this works",
 	howItWorksSteps: [
 		"A tick writes the ledger immediately — there is still no submit step.",
-		"Send back marks the item rejected; the note saves as you type.",
+		"Send back marks the item rejected; the note is written when you hide it or continue.",
 		"Continue delivers every rejected note, then leaves /ask-uat.",
 		"Close & exit leaves without sending; saved notes stay for the next run.",
 	],
@@ -238,7 +234,7 @@ const EN: Copy = {
 	retiredDropped: "dropped",
 
 	missingNotes: (n) => `${n} rejected note${n === 1 ? "" : "s"} still ${n === 1 ? "needs" : "need"} text.`,
-	notesSavedAsYouType: "Rejected notes are saved as you type; Continue delivers them.",
+	notesSavedAsYouType: "Rejected notes are written when you hide them or submit; Continue delivers them.",
 	continueNote: (n) =>
 		`Continue closes this page, leaves /ask-uat, and sends ${n} note${n === 1 ? "" : "s"}.`,
 	continuePlain: "Continue closes this page and leaves /ask-uat.",
@@ -350,7 +346,6 @@ const CN: Copy = {
 	editNote: "编辑备注",
 	reopenItem: "重新打开",
 	rejectedWhen: (relative, delivered) => `${relative}打回 · ${delivered ? "已交付" : "未交付"}`,
-	savingNote: "正在保存备注…",
 	editingNote: "正在编辑备注",
 	testPlan: "测试步骤",
 	edgeCases: "边界情况",
@@ -360,9 +355,8 @@ const CN: Copy = {
 	hide: "收起",
 	more: (n) => `还有 ${n} 条`,
 	notePlaceholder: "哪里不对，要改成什么样？",
-	noteHint: "边打边存 · Continue 时交付",
+	noteHint: "打字时不保存 · 收起或 Continue 时写入",
 	editorLabel: "打回 · 需要改成什么样",
-	saved: "已保存",
 	undoRejection: "撤销打回",
 	hideNote: "收起备注",
 	acceptedAt: (stamp) => `接受于 ${stamp}`,
@@ -377,7 +371,7 @@ const CN: Copy = {
 	howItWorks: "使用说明",
 	howItWorksSteps: [
 		"勾选会立刻写入账本——没有「提交」这一步。",
-		"打回会把条目标成驳回，备注边打边存。",
+		"打回会把条目标成驳回，备注在收起或继续时写入。",
 		"Continue 交付所有打回备注，然后退出 /ask-uat。",
 		"关闭并退出不发送任何内容，已保存的备注留给下一次运行。",
 	],
@@ -392,7 +386,7 @@ const CN: Copy = {
 	retiredDropped: "已退休",
 
 	missingNotes: (n) => `${n} 条打回备注还没写内容。`,
-	notesSavedAsYouType: "打回备注边打边存；Continue 时统一交付。",
+	notesSavedAsYouType: "打回备注在收起或提交时写入；Continue 时统一交付。",
 	continueNote: (n) => `Continue 会关闭本页、退出 /ask-uat，并发送 ${n} 条备注。`,
 	continuePlain: "Continue 会关闭本页并退出 /ask-uat。",
 	continueButton: "继续",

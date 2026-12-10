@@ -400,10 +400,12 @@ delivers your send-back notes and leaves.
 still unclustered), then lists open and sent-back items newest-first. Each item carries a 2-3
 sentence summary and an expandable test plan (steps, edge cases, what not to test) with the
 evidence records one click away in a drawer. Ticking an item appends a `check` event immediately;
-**Send back** rejects it and opens a remediation note that grows as you type and saves as you
-type — **it is a pd editor**, so PD syntax is highlighted, `Enter` continues lists and `Tab`
-indents, while the 72→180px growth, the 2000-character limit and the autosave/blur timing stay
-exactly as before. Closing the page cannot lose a decision. **Continue** in the footer bar is the one
+**Send back** rejects it and opens a remediation note that grows as you type and is written
+**once**, by an explicit action — hiding the note, ticking the item, withdrawing the send-back,
+or a terminal button; typing itself saves nothing, so the caret stays where it is — **it is a pd
+editor**, so PD syntax is highlighted, `Enter` continues lists and `Tab` indents, while the
+72→180px growth and the 2000-character limit stay exactly as before. Closing the page cannot lose
+a decision. **Continue** in the footer bar is the one
 delivery step: it sends every rejected note to the agent as one compact message, closes the page
 and leaves `/ask-uat` (a rejection without a note blocks it until text is added). **Close &
 exit** leaves without sending anything; undelivered notes stay in the ledger. Accepted items fold

@@ -26,10 +26,13 @@ import { PdTextarea, type PdTextareaHandle } from "../src/PdTextarea";
  *   - `Shipped this round` — the one-sentence feature list the operator
  *     screenshots for people who did not watch the work.
  *
- * The note is saved as it is typed, so closing the page never costs a
- * decision. `Continue` is the only submit on the checklist: it flushes open
- * notes, delivers every rejection, closes the page and leaves `/ask-uat`.
- * `Close & exit` is the silent way out and never sends anything.
+ * The note is written **once**, by an explicit action: `Hide note`, ticking the
+ * item, withdrawing the send-back, `Continue` or `Close & exit`. There is no
+ * autosave on a timer — it wrote a `reject` event per typing pause, and every
+ * response rebuilt the row under the caret (caret to the end, IME composition
+ * lost). `Continue` is the only submit on the checklist: it flushes open notes,
+ * delivers every rejection, closes the page and leaves `/ask-uat`.
+ * `Close & exit` is the silent way out and never delivers anything.
  *
  * Everything visible is bilingual: `state.lang` picks the copy table, and the
  * header switch persists the choice in the project ledger.
@@ -38,7 +41,6 @@ const NOTE_LIMIT = 2000;
 
 /** 打回备注的内部 padding：走引擎 styles，不写外层 CSS。 */
 const REJECT_STYLES: Record<string, string> = { padding: "10px 12px" };
-const SAVE_DELAY_MS = 500;
 
 export function App() {
 	const [state, setState] = createSignal<api.UatPayload>();
@@ -55,12 +57,9 @@ export function App() {
 	const [showRetired, setShowRetired] = createSignal(false);
 	const [editing, setEditing] = createSignal<ReadonlySet<string>>(new Set());
 	const [drafts, setDrafts] = createSignal<Record<string, string>>({});
-	const [saving, setSaving] = createSignal<ReadonlySet<string>>(new Set());
 
-	// Timers and save order are deliberately plain maps: they are side channels,
-	// not render state. `saveChains` serializes writes per item so an earlier
-	// autosave can never land after the note that replaced it.
-	const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	// Write order is a side channel, not render state. `saveChains` serializes
+	// writes per item so two clicks in a row can never land out of order.
 	const saveChains = new Map<string, Promise<boolean>>();
 	const lastSaved = new Map<string, string>();
 	let unsubscribe: (() => void) | undefined;
@@ -104,7 +103,6 @@ export function App() {
 		);
 		onCleanup(() => {
 			unsubscribe?.();
-			clearSaveTimers();
 		});
 	});
 
@@ -127,7 +125,32 @@ export function App() {
 				totalRecords: 0,
 			},
 	);
-	const review = createMemo(() => state()?.review ?? []);
+	/**
+	 * Rows are keyed by object identity, and every server snapshot builds new
+	 * objects — one refresh replaces the whole list. For the item being typed in
+	 * that means a new `<pd-editor>`: caret to the end, an IME composition lost
+	 * (measured in Playwright: caret 5 → 62 after a save). An open editor owns
+	 * its note (`drafts`), so pin the item object for as long as its editor is
+	 * open; the row keeps its DOM and the box keeps the operator's caret. Other
+	 * fields of a pinned row are the ones loaded when the editor opened.
+	 */
+	const rowsById = new Map<string, api.UatItem>();
+	const review = createMemo(() => {
+		const open = editing();
+		const rows = state()?.review ?? [];
+		const seen = new Set<string>();
+		const out = rows.map((item) => {
+			seen.add(item.id);
+			const previous = open.has(item.id) ? rowsById.get(item.id) : undefined;
+			const row = previous ?? item;
+			rowsById.set(item.id, row);
+			return row;
+		});
+		for (const id of rowsById.keys()) {
+			if (!seen.has(id)) rowsById.delete(id);
+		}
+		return out;
+	});
 	const checked = createMemo(() => state()?.checked ?? []);
 	const total = createMemo(() => counts().open + counts().sentBack + counts().checked);
 	const percent = createMemo(() => {
@@ -235,11 +258,6 @@ export function App() {
 		setEvidenceExpanded(next);
 	}
 
-	function clearSaveTimers(): void {
-		for (const timer of saveTimers.values()) clearTimeout(timer);
-		saveTimers.clear();
-	}
-
 	/**
 	 * Apply a server snapshot and discard editors whose item is no longer
 	 * rejected. Otherwise a dropped/merged item leaves an invisible draft that
@@ -251,7 +269,6 @@ export function App() {
 			const nextDrafts = { ...drafts() };
 			for (const id of editing()) {
 				if (retained.has(id)) continue;
-				cancelSave(id);
 				lastSaved.delete(id);
 				delete nextDrafts[id];
 			}
@@ -261,26 +278,7 @@ export function App() {
 		setState(next);
 	}
 
-	function cancelSave(id: string): void {
-		const timer = saveTimers.get(id);
-		if (!timer) return;
-		clearTimeout(timer);
-		saveTimers.delete(id);
-	}
-
-	function scheduleSave(id: string): void {
-		cancelSave(id);
-		saveTimers.set(
-			id,
-			setTimeout(() => {
-				saveTimers.delete(id);
-				void queueSave(id, drafts()[id] ?? "");
-			}, SAVE_DELAY_MS),
-		);
-	}
-
 	async function persistNote(id: string, note: string): Promise<boolean> {
-		setSaving(new Set([...saving(), id]));
 		try {
 			const next = await api.reject(id, note);
 			lastSaved.set(id, note);
@@ -290,8 +288,6 @@ export function App() {
 		} catch (cause) {
 			if (finished() === undefined) setSaveError(describeError(cause));
 			return false;
-		} finally {
-			setSaving(new Set([...saving()].filter((value) => value !== id)));
 		}
 	}
 
@@ -309,8 +305,11 @@ export function App() {
 		return next;
 	}
 
+	/**
+	 * Write the note in the box once, now. Called by explicit actions only — the
+	 * box itself never writes while the operator types.
+	 */
 	async function flushNote(id: string): Promise<boolean> {
-		cancelSave(id);
 		return queueSave(id, drafts()[id] ?? "");
 	}
 
@@ -320,14 +319,12 @@ export function App() {
 	}
 
 	function openEditor(item: api.UatItem): void {
-		cancelSave(item.id);
 		lastSaved.set(item.id, item.rejectNote ?? "");
 		setDrafts({ ...drafts(), [item.id]: item.rejectNote ?? "" });
 		setEditing(new Set([...editing(), item.id]));
 	}
 
 	function closeEditor(id: string): void {
-		cancelSave(id);
 		lastSaved.delete(id);
 		const nextDrafts = { ...drafts() };
 		delete nextDrafts[id];
@@ -357,7 +354,6 @@ export function App() {
 	}
 
 	async function undoRejection(item: api.UatItem): Promise<void> {
-		cancelSave(item.id);
 		const pending = saveChains.get(item.id);
 		if (pending && !(await pending)) return;
 		setBusy(item.id);
@@ -375,7 +371,6 @@ export function App() {
 
 	async function setChecked(id: string, value: boolean): Promise<void> {
 		if (value) {
-			cancelSave(id);
 			const pending = saveChains.get(id);
 			if (pending && !(await pending)) return;
 			closeEditor(id);
@@ -451,7 +446,6 @@ export function App() {
 	function finish(kind: Finished["kind"], reason?: string): void {
 		if (finished() !== undefined) return;
 		setFinished({ kind, reason });
-		clearSaveTimers();
 		unsubscribe?.();
 		// A tab opened by an external launcher may refuse this; the terminal
 		// notice is the real fallback. An unreachable host must stay visible,
@@ -471,7 +465,6 @@ export function App() {
 		const c = copy();
 		const rejected = item.rejectedAt !== undefined;
 		const isEditing = () => editing().has(item.id);
-		const isSaving = () => saving().has(item.id);
 		const draft = () => drafts()[item.id] ?? item.rejectNote ?? "";
 		const noteMissing = () => rejected && effectiveNote(item).trim() === "";
 		/** 本项的输入框句柄（只有它在编辑时才有） */
@@ -558,7 +551,7 @@ export function App() {
 							</Show>
 							<Show when={rejected && isEditing()}>
 								<span class="editing-hint">
-									{isSaving() ? c.savingNote : c.editingNote}
+									{c.editingNote}
 								</span>
 							</Show>
 						</div>
@@ -624,11 +617,9 @@ export function App() {
 							<div class="reject-editor-head">
 								<span class="reject-editor-label">{c.editorLabel}</span>
 								<span
-									class={`reject-editor-state${
-										isSaving() ? " saving" : noteMissing() ? " missing" : ""
-									}`}
+									class={`reject-editor-state${noteMissing() ? " missing" : ""}`}
 								>
-									{isSaving() ? c.savingNote : noteMissing() ? c.noteRequired : c.saved}
+									{noteMissing() ? c.noteRequired : c.editingNote}
 								</span>
 							</div>
 							<PdTextarea
@@ -648,16 +639,15 @@ export function App() {
 								}}
 								onInput={(value) => {
 									setDrafts({ ...drafts(), [item.id]: value.slice(0, NOTE_LIMIT) });
-									scheduleSave(item.id);
 									if (field) resizeField(field);
 								}}
 								onBlur={() => {
-									// 组合输入刚结束时 signal 可能晚一拍：以元素当前值为准再 flush。
+									// 组合输入刚结束时 signal 可能晚一拍：以元素当前值为准，点击落到
+									// 按钮上时 `flushNote` 读到的就是元素里真正的内容。不在这里写盘。
 									const latest = field?.value();
 									if (latest !== undefined && latest !== draft()) {
 										setDrafts({ ...drafts(), [item.id]: latest.slice(0, NOTE_LIMIT) });
 									}
-									void flushNote(item.id);
 								}}
 							/>
 							<div class="reject-editor-foot">

@@ -1584,11 +1584,12 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 决策（崔总 2026-12-03 定，`specs/按方案开干吧.md`）
 
-1. **备注边打边存，唯一提交是 Continue**（设计稿 `design/ask-uat.ptr` 第二块板已确认）：打回立即写
+1. **备注边打边存，唯一提交是 Continue**（设计稿 `design/ask-uat.ptr` 第二块板已确认；**前半条已被
+   2026-12-11 决策取代**——不再自动保存，其余不变）：打回立即写
    `reject`（空 note 允许），Continue 对空 note 是硬闸（按钮禁用 + 服务端 400）。
 2. **Close & exit 不发消息**：确认框报「N 条打回备注已保存但未交付」，退出相位但账本保留。
 3. **Continue / exit 都要求 `ctx.isIdle()`**：agent 跑着返回 409，页面提示等待、不关页；`closing` 之后
-   reject/unreject 同样 409，晚到的自动保存改写不了刚交付的账本。
+   reject/unreject 同样 409，晚到的写入改写不了刚交付的账本。
 4. **消息只给 rejected 项写完整块**（records 最多 3 个 + `+N more`、spec 行、note 原文不截断）；
    accepted / undecided 只报数字；已接受项先 untick 才能打回。
 5. **文档口径**从「没有提交」改为「决定即时写入；Continue 是交付步骤」（README × 2、UAT 合同、
@@ -1626,6 +1627,18 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 5. **只追加、不删行**：每个项一条 `drop` 事件（`reason: "clean"`），记录合并一条；页面的已退休
    区可查。drop 在页面上不可撤销，要恢复只能编辑账本（沿用既有边界）。
 
+### 决策（崔总 2026-12-11 定：打回备注不再自动保存）
+
+1. **取消 500ms 防抖**：打字期间一个字节都不写，也不再有 `saving` / `saved` 指示；备注只在显式动作落盘
+   **一次**——`Hide note`、勾选通过、撤销打回、`Continue`、`Close & exit`。Continue 仍是唯一交付步骤，
+   Close & exit 仍把备注写进账本（终端照旧报「N 条已保存但未交付」），」关页面不丢备注」的承诺不变。
+2. **为什么**：每次落盘的响应都 `setState`，而列表是 `<For each={review()}>` 按对象引用比的——新快照让整行
+   重建，正在编辑的 `<pd-editor>` 被销毁重建：光标跳到末尾（Playwright 实测：光标放 5、保存一次后变 62），
+   输入法组合被打断；而一次输入停顿就是一条 `reject` 事件进账本。
+3. **刷新不再碰正在编辑的输入框**：`review` memo 对 `editing()` 里的项沿用旧对象（`rowsById`），编辑器开着时
+   整行保持 DOM；关掉编辑器后下一份快照即接管。代价是钉住期间该行的其它字段停在打开那一刻（备注以
+   `drafts` 为准）。
+
 ### 落位
 
 | 文件 | 职责 |
@@ -1649,7 +1662,11 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证
 
-- 2026-12-08 打回备注换成 `@andares/pdeditor`：仍然是 72px 起、180px 封顶（超出由内部输入区滚动）、2000 字上限、500ms 防抖与 blur/Hide/Close/Continue 全量 flush；`resizeField` 改为「切回 auto → refreshLayout() → getContentHeight()」——内滚状态只会回报被压住的高度。
+- 2026-12-11 取消备注自动保存：`pnpm typecheck` / `pnpm ui:typecheck` 绿；`pnpm test` **70 文件 / 1212 测试**全绿；
+  `pnpm ui:test:browser` **12 例**全绿。Playwright 新增/改写三例：打字 1.2 s 内不产生任何 `/api/reject`、
+  `Hide note` 写一次且 `Continue` 只交付一次、页头 `refresh` 之后仍是同一个 `pd-editor` 且光标留在 5。
+  反证：把 `review` memo 换回 `state()?.review` 后，refresh 那条以 `sameNode=false` 失败。
+- 2026-12-08 打回备注换成 `@andares/pdeditor`：仍然是 72px 起、180px 封顶（超出由内部输入区滚动）、2000 字上限；写入时机见 2026-12-11 决策（无防抖，只在 Hide / 勾选 / 撤销打回 / Continue / Close & exit 各写一次）；`resizeField` 改为「切回 auto → refreshLayout() → getContentHeight()」——内滚状态只会回报被压住的高度。
 
 - 2026-12-08 本轮交付 + 双语：`pnpm typecheck` 绿；全量 Vitest（排除另一会话新增的 Playwright spec）**70 文件 / 1201 测试**全绿
   （UAT 相关 11 文件 / 143 用例，含 `ui/uat/round.test.ts` 10 例与 `ui/uat/i18n.test.ts` 3 例）；`pnpm ui:typecheck` / `pnpm ui:build` 绿，
@@ -1666,7 +1683,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
   另有 `ui/uat/lifecycle.test.ts` 5 例）；`pnpm typecheck`、`pnpm ui:typecheck`、`pnpm ui:build` 绿，
   `pnpm ui:check` 的构建通过、git-clean 断言待 assets 随本轮提交后成立。Playwright（mock state + 构建产物）：
   Close & exit 原生确认含未交付计数 → 终态「Acceptance closed」；Send back 打开编辑器
-  （`72px→82px→180px` 封顶）；清空备注后 Continue 禁用；重新填备注 → saved → Continue → 终态
+  （`72px→82px→180px` 封顶）；清空备注后 Continue 禁用；重新填备注 → 收起 → Continue → 终态
   「Feedback sent」；Hide note 收起编辑器。第三方复核又复现并修掉两个竞态：`closed: continue/exit`
   先于 HTTP 响应到达时终态被误显示为普通关闭；编辑项被另一会话 drop/merge 后，隐藏草稿的 404
   同时卡住 Continue 与 Close & exit。修复后按相同顺序复测通过。真实 pi 1.7.0 冒烟回 `OK`。
