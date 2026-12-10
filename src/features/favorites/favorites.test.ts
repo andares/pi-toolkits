@@ -540,6 +540,36 @@ describe("selector patches", () => {
 		);
 	});
 
+	it("shows pi 1.9.0's model label before the provider badge", () => {
+		// 1.9.0 appends `${item.model.label}` after the disambiguating name and
+		// before the `[provider]` badge; hosts before it leave `label` unset, so
+		// the same column layout must serve both.
+		const labelled = {
+			provider: "llama.cpp",
+			id: "gemma-3-12b",
+			model: {
+				provider: "llama.cpp",
+				id: "gemma-3-12b",
+				name: "Gemma 3 12B Instruct",
+				label: "hf cache",
+			},
+		};
+		const lines: string[] = [];
+		const selector = fakeSelector({
+			activeModels: [],
+			filteredModels: [labelled] as unknown as FakeSelector["filteredModels"],
+			listContainer: {
+				clear() {},
+				addChild: (child: unknown) =>
+					lines.push((child as { text?: string }).text ?? ""),
+			},
+		});
+		selector.updateList();
+		expect(lines[0]).toBe(
+			"→   gemma-3-12b (Gemma 3 12B Instruct) · hf cache [llama.cpp]",
+		);
+	});
+
 	it("keeps the favorite highlight while appending the disambiguating name", () => {
 		// Regression guard: the 1.5.0 name text must land AFTER the styled id
 		// (and outside its ANSI reset), or favorited ids would lose their color.

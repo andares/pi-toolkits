@@ -27,14 +27,15 @@
  * that flag is what routes "/cmd args" through _tryExecuteExtensionCommand
  * instead of the model prompt path. The wrapper defaults it to false in this
  * package. `_tryExecuteExtensionCommand` is byte-identical across every
- * published version of the supported window (1.5.0 → 1.8.0); `sendUserMessage`
+ * published version of the supported window (1.6.0 → 1.9.0); `sendUserMessage`
  * itself was refactored in 1.5.1 (the rest of the body moved into
  * `_preparePrompt`, #9154), but the extension-command branch is still the
  * first early exit of the wrapper, so `/cmd args` never reaches the model
  * prompt path. 1.6.0 → 1.7.0 left `sendUserMessage` and `_preparePrompt`
  * byte-identical; 1.8.0 reworks prompt queuing and auth validation but leaves
- * the extension-command early exit byte-identical. See AGENTS.md host-compat
- * discipline for the version matrix.
+ * the extension-command early exit byte-identical; 1.9.0 only adds
+ * `outputSchema` to `getAllTools()` and touches neither function. See
+ * AGENTS.md host-compat discipline for the version matrix.
  *
  * Only extension commands can run this way. Built-in commands (/compact,
  * /reload, /resume, …) are dispatched at the TUI layer and cannot be

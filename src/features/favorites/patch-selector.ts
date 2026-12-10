@@ -22,13 +22,17 @@
  * keeps loading and ctrl+p falls back to stock behavior. The prototype
  * shape touched here (handleInput/updateList/filterModels and the instance
  * fields below) is unchanged across the mandatory window
- * pi 1.5.0 → 1.8.0 (and exercised by the 1.1.0 → 1.4.0 backward probes).
- * updateList gained one layout change in 1.5.0 — the disambiguating model
- * name after the id — mirrored here; see distinctModelName below.
+ * pi 1.6.0 → 1.9.0 (and exercised by the 1.2.0 → 1.5.2 backward probes).
+ * updateList gained two layout changes — the disambiguating model name after
+ * the id (1.5.0) and the model's `label` note before the provider badge
+ * (1.9.0) — mirrored here; see distinctModelName and the labelText line.
  * filterModels gained a second `preferredModel` argument in 1.5.1 (keep the
  * selection when a background catalog refresh lands, #9109). The override
  * forwards it as-is: hosts before 1.5.1 ignore the extra argument, hosts from
  * 1.5.1 keep the highlighted row instead of jumping back to the top.
+ * 1.9.0 also passes a third `getPenalty` argument to the list's fuzzy filter
+ * (model `rank` demotes secondary entries); that lives inside the stock
+ * filterModels we delegate to, so the override needs no change.
  * 1.6.0 changed the *call site* only: the stock handleInput re-filters just
  * when the query text actually changed (cursor keys no longer move the
  * selection). Our override is on filterModels, which that path still calls,
@@ -52,6 +56,8 @@ interface ModelRef {
 	provider: string;
 	id: string;
 	name?: string;
+	/** pi 1.9.0+: short note shown next to the model ("preset", "hf cache"). */
+	label?: string;
 }
 interface ModelItem {
 	provider: string;
@@ -175,6 +181,11 @@ function distinctModelName(id: string, name?: string): string | undefined {
 	return splitModelLabel(trimmed).every(isCovered) ? undefined : trimmed;
 }
 
+/** pi 1.9.0's model `label` note ("preset", "hf cache") before the provider badge. */
+function labelNote(theme: Theme, label?: string): string {
+	return label ? theme.fg("muted", ` · ${label}`) : "";
+}
+
 function buildHintText(state: SelectorPatchTarget): string {
 	const theme = themeProvider();
 	if (!theme) return "";
@@ -237,8 +248,9 @@ export function applyModelSelectorPatches(): boolean {
 
 	// ── 2. List rendering: hint row + bold bright yellow favorites ────────
 	// Replicates the built-in updateList layout (fixed-width cursor and ✓
-	// current-marker columns, the 1.5.0 disambiguating model name, provider
-	// badge, `· default` badge, scroll indicator, empty/error states, refresh
+	// current-marker columns, the 1.5.0 disambiguating model name, the 1.9.0
+	// model label, provider badge, `· default` badge, scroll indicator,
+	// empty/error states, refresh
 	// status, Model Name footer) with one change: favorited model ids render
 	// in the favorite style.
 	proto.updateList = function (this: SelectorPatchTarget): void {
@@ -281,8 +293,12 @@ export function applyModelSelectorPatches(): boolean {
 			const modelText = isFavorite ? styleFavorite(item.id) : baseText;
 			const name = distinctModelName(item.id, item.model.name);
 			const nameText = name ? theme.fg("muted", ` (${name})`) : "";
+			// pi 1.9.0 shows the model's own short label between the name and the
+			// provider badge. Hosts before 1.9.0 leave `label` unset, so the same
+			// layout serves the whole window.
+			const labelText = labelNote(theme, item.model.label);
 			const providerBadge = theme.fg("muted", `[${item.provider}]`);
-			const line = `${cursor}${currentMarker}${modelText}${nameText} ${providerBadge}${defaultBadge}`;
+			const line = `${cursor}${currentMarker}${modelText}${nameText}${labelText} ${providerBadge}${defaultBadge}`;
 			list.addChild(new Text(line, 0, 0));
 		}
 		if (startIndex > 0 || endIndex < this.filteredModels.length) {

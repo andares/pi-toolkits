@@ -778,4 +778,17 @@ describe("combineUsage", () => {
 			combineUsage(withFlag(), withFlag(true)).cost.totalFromProvider,
 		).toBe(false);
 	});
+
+	it("sums imageOutput only when either side reports it (pi 1.7.0)", () => {
+		const withImages = (n?: number): UsageLike => {
+			const usage = fakeUsage();
+			if (n !== undefined) usage.imageOutput = n;
+			return usage;
+		};
+		expect(combineUsage(withImages(3), withImages(4)).imageOutput).toBe(7);
+		expect(combineUsage(withImages(3), withImages()).imageOutput).toBe(3);
+		expect(
+			combineUsage(withImages(), withImages()).imageOutput,
+		).toBeUndefined();
+	});
 });

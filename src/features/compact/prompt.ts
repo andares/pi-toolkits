@@ -6,16 +6,18 @@
  * summaries produced by the configured compact model are formatted exactly
  * like pi's own compaction output. Only the executing model differs.
  * Verified byte-identical against every published version of the supported
- * window (1.3.0 → 1.6.0): the only utils.js changes (1.2.0 dropping assistant
+ * window (1.6.0 → 1.9.0): the only utils.js changes (1.2.0 dropping assistant
  * thinking from serializeConversation; 1.5.1 routing `truncateText` through
  * `sliceHead` so a truncation never splits a surrogate pair) do not touch the
  * strings mirrored here — that serializer is imported from the host, not
  * mirrored — compaction.js last changed in 1.4.0, in the output budget and
  * the split-turn focus handling (both adopted here, see
- * buildTurnPrefixPromptText) and is untouched in 1.5.1, 1.5.2 and 1.6.0, and
- * core/usage-totals.js changed once past that point, in 1.5.0, which only
- * added the `cost.totalFromProvider` merge rule mirrored below (the numeric
- * fields are untouched; 1.5.1 → 1.6.0 left it alone). 0.87.0 shipped a
+ * buildTurnPrefixPromptText), and only once after that, in 1.7.0 (bash output
+ * excluded from the context is not counted in the token estimate — host-side
+ * estimator, nothing mirrored here); core/usage-totals.js changed twice past
+ * that point: 1.5.0 added the `cost.totalFromProvider` merge rule and 1.7.0
+ * the optional `imageOutput` sum, both mirrored below (the numeric fields are
+ * untouched). 0.87.0 shipped a
  * different split-turn prefix prompt; the text mirrored here is 0.87.1's
  * fix, and the mirror is the only variant any supported host gets
  * — intentional.
@@ -218,10 +220,11 @@ export function formatFileOperations(
 /**
  * Combine two provider usage records field-wise (pi 0.87.1 compaction.js
  * combineUsage, moved verbatim to core/usage-totals.js in 0.99.0; the
- * numeric fields are unchanged through 1.5.0, which added the
+ * numeric fields are unchanged through 1.9.0: 1.5.0 added the
  * `cost.totalFromProvider` rule at the end of the cost block — a sum counts
- * as provider-reported only when every part does, and the field is written
- * as an explicit boolean either way): used when a split turn produces two
+ * as provider-reported only when every part does — and 1.7.0 added the
+ * optional `imageOutput` sum, which stays out of the record when neither
+ * side reports it): used when a split turn produces two
  * summarization calls.
  */
 export function combineUsage<T extends UsageLike>(first: T, second: T): T {
@@ -238,6 +241,15 @@ export function combineUsage<T extends UsageLike>(first: T, second: T): T {
 			: {}),
 		...(first.reasoning !== undefined || second.reasoning !== undefined
 			? { reasoning: (first.reasoning ?? 0) + (second.reasoning ?? 0) }
+			: {}),
+		// Optional image-output tokens are summed only when either side has them
+		// (pi 1.7.0). Older hosts never set the field, so the spread keeps the
+		// record unchanged there.
+		...(first.imageOutput !== undefined || second.imageOutput !== undefined
+			? {
+					imageOutput:
+						(first.imageOutput ?? 0) + (second.imageOutput ?? 0),
+				}
 			: {}),
 		totalTokens: first.totalTokens + second.totalTokens,
 		cost: {
@@ -262,6 +274,8 @@ export interface UsageLike {
 	cacheWrite: number;
 	cacheWrite1h?: number;
 	reasoning?: number;
+	/** pi 1.7.0: image-output tokens, summed when either side reports them. */
+	imageOutput?: number;
 	totalTokens: number;
 	cost: {
 		input: number;
