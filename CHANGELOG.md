@@ -9,10 +9,12 @@ renames that heading to the version being published and refuses an empty section
 (`--skip-changelog` bypasses the gate).
 ## Unreleased
 
+<!-- Notes for the next release go here; `pnpm release` renames this heading. -->
+
+## 1.6.1 — 2026-12-10
+
 - **ask-uat** — `/ask-uat --clean` retires every unchecked (or reopened / sent-back) item and every unclustered change record, clears the shipped list, and opens the page on the cleaned queue; it asks for confirmation first and keeps accepted items.
 - **host compatibility** — runs on pi 1.2.0 through 1.9.0; the model picker now shows each model's own short label (`preset`, `hf cache`) after its name, matching the 1.9.0 selector layout.
-
-<!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
 ## 1.6.0 — 2026-12-09
 
@@ -139,6 +141,7 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
 
