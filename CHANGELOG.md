@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+## 1.6.2 — 2026-12-11
+
 - **ask-uat** — send-back notes are no longer saved on a timer: typing writes nothing, and the note is written once when you hide it, tick the item, withdraw the send-back, or press a terminal button. Characters no longer disappear and the caret no longer jumps to the end while you type.
 - **host compatibility** — runs on pi 1.2.0 through 1.9.1; nothing in this package changed, the 1.9.1 host only names the current model inside its own system prompt.
 
@@ -144,6 +146,7 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
 
