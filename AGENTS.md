@@ -189,9 +189,10 @@ CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规�
     漏改或留着上一轮的版本号 = 这一轮没做完：对外宣称的区间必须与 `pnpm check:compat`
     的 verdict 逐字对得上（脚本会校验 peer，badge/正文靠人核对）。
 
-11. **提交与发布**：提交信息必须包含：新窗口线、窗口为何绿（或改了哪些代码）、探针停在哪 + 原因、
-    public floor 与 peer、对外公示的区间、dist 漂移结论、键位结论、冒烟结果。随后
-    `pnpm release patch`（纯兼容性维护走 patch）。
+11. **提交（发版由崔总本人按）**：提交信息必须包含：新窗口线、窗口为何绿（或改了哪些代码）、
+    探针停在哪 + 原因、public floor 与 peer、对外公示的区间、dist 漂移结论、键位结论、冒烟结果。
+    **agent 的工作到本地提交为止**——不推送、不发版；`pnpm release patch`（纯兼容性维护走
+    patch）由崔总执行，不要自己跑（见 Release 节首条）。
 
 **脚本测不到、必须人工补的三件事：**
 
@@ -468,6 +469,15 @@ assistant thinking 写进摘要请求（thinking 可能不在模型活动上下�
   `app.session.rename` 的 🔵 屏属提示。
 
 ## Release
+
+**谁按发版：崔总本人。agent 只提交，不推送、不发版**（2026-12-11 定）。`git push`
+（分支或 tag）、`pnpm release <bump>`（**含 `--prepare-only`**：它会跑门禁、bump、提交并打本地
+tag，只差推送）、`pnpm tag-current`、`pnpm release:github`、`gh workflow run publish.yml`、
+`pnpm publish` 一律由崔总执行。agent 的活到「代码写完、门禁绿、本地提交完成、物料齐备」为止；
+要自检物料只跑 `pnpm release <bump> --dry-run`（纯只读，不写盘不中止）。理由：推 tag 就是对外
+发版且不可撤销（npm 不允许重发同一版本，tag 推送后不可改），这不是 agent 该代按的按钮；
+而 `--prepare-only` 制造的是「本地已 bump + 已有 tag、远端什么都没有」的中断态，只有推的
+人能接着完成。
 
 **发版 = 推 tag。**（2026-11 迁移）`pnpm release` 不再直接写 registry：它做门禁、bump、
 commit、打 `vX.Y.Z` tag，然后推分支 + tag；`.github/workflows/publish.yml` 被 tag 触发后
