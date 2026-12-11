@@ -15,11 +15,12 @@
  *    model available" feedback); otherwise jump to it
  *  - the apply logic mirrors pi's _cycleScopedModel/_cycleAvailableModel
  *    (byte-identical across every published version in the supported window
- *    1.6.0 → 1.9.0 — `cycleModel` itself is untouched by 1.4.0's recovery and
+ *    1.6.0 → 1.9.1 — `cycleModel` itself is untouched by 1.4.0's recovery and
  *    tool-restore rewrites, by 1.5.0's auth-routing/loadout-ordering changes,
  *    by 1.5.1's extraction of the index math into `getNextCycleIndex`, by the
- *    later 1.6.x/1.7.x changes, by 1.8.0's prompt-queue rework, and by
- *    1.9.0's model label/rank additions)
+ *    later 1.6.x/1.7.x changes, by 1.8.0's prompt-queue rework, by
+ *    1.9.0's model label/rank additions, and by 1.9.1's system-prompt model
+ *    section)
  *    (that refactor lives in `_cycleScopedModel`/`_cycleAvailableModel`, which
  *    this patch replaces rather than calls; the semantics it encodes —
  *    wrap-around, and "current model not in the list → forward first /

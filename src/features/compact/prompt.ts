@@ -6,7 +6,7 @@
  * summaries produced by the configured compact model are formatted exactly
  * like pi's own compaction output. Only the executing model differs.
  * Verified byte-identical against every published version of the supported
- * window (1.6.0 → 1.9.0): the only utils.js changes (1.2.0 dropping assistant
+ * window (1.6.0 → 1.9.1): the only utils.js changes (1.2.0 dropping assistant
  * thinking from serializeConversation; 1.5.1 routing `truncateText` through
  * `sliceHead` so a truncation never splits a surrogate pair) do not touch the
  * strings mirrored here — that serializer is imported from the host, not
@@ -220,7 +220,7 @@ export function formatFileOperations(
 /**
  * Combine two provider usage records field-wise (pi 0.87.1 compaction.js
  * combineUsage, moved verbatim to core/usage-totals.js in 0.99.0; the
- * numeric fields are unchanged through 1.9.0: 1.5.0 added the
+ * numeric fields are unchanged through 1.9.1: 1.5.0 added the
  * `cost.totalFromProvider` rule at the end of the cost block — a sum counts
  * as provider-reported only when every part does — and 1.7.0 added the
  * optional `imageOutput` sum, which stays out of the record when neither

@@ -48,8 +48,8 @@ export const RUNNABLE_REASONS: ReadonlySet<string> = new Set([
  * `-r` (`--resume`), `--session <path>` and `--fork <path>` all open an
  * existing session *before* the first runtime exists, and that runtime is
  * created without an explicit session_start event, so extensions see pi's
- * default reason — `startup` — not `resume` (verified on pi 1.2.0–1.9.0;
- * the 1.8.0 and 1.9.0 main.js diffs leave this initial-runtime path
+ * default reason — `startup` — not `resume` (verified on pi 1.2.0–1.9.1;
+ * the 1.8.0, 1.9.0 and 1.9.1 main.js diffs leave this initial-runtime path
  * unchanged):
  * `main.js` builds the initial session manager from those flags and calls
  * `createAgentSessionRuntime` with no `sessionStartEvent`;

@@ -12,6 +12,7 @@ renames that heading to the version being published and refuses an empty section
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
 - **ask-uat** — send-back notes are no longer saved on a timer: typing writes nothing, and the note is written once when you hide it, tick the item, withdraw the send-back, or press a terminal button. Characters no longer disappear and the caret no longer jumps to the end while you type.
+- **host compatibility** — runs on pi 1.2.0 through 1.9.1; nothing in this package changed, the 1.9.1 host only names the current model inside its own system prompt.
 
 ## 1.6.1 — 2026-12-10
 
