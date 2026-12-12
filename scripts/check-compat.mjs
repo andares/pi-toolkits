@@ -13,7 +13,7 @@
  *     keep using an API upstream is about to deprecate, whatever it takes.
  *     Failing a window version is never a reason to raise the floor.
  *
- *   probe (detection only, default 4 more older minor lines, 4 + 4 = 8)
+ *   probe (detection only, default 6 more older minor lines, 4 + 6 = 10)
  *     After the window is green, walk further BACK through older minor lines.
  *     Passing probes extend the *measured* floor; the first failing probe line
  *     stops the walk and is NOT fixed — no code changes for probe-only hosts.
@@ -38,10 +38,10 @@
  * public floor, never a reason to touch the code.
  *
  * Usage:
- *   pnpm check:compat                      # window 4 + probe 4, full gates
+ *   pnpm check:compat                      # window 4 + probe 6, full gates
  *   pnpm check:compat --skip-tests         # install + dist + keys only (fast)
  *   pnpm check:compat --versions 1.2.0,1.3.0
- *   pnpm check:compat --window 4 --probe 4    # explicit policy knobs
+ *   pnpm check:compat --window 4 --probe 6    # explicit policy knobs
  *   pnpm check:compat --no-keys
  *   pnpm check:compat --keep               # keep the sandboxes for inspection
  *   pnpm check:compat --concurrency 2
@@ -89,7 +89,7 @@ const optValue = (name, fallback) => {
 const has = (name) => argv.includes(name);
 const opts = {
 	window: Number(optValue("--window", 4)),
-	probe: Number(optValue("--probe", 4)),
+	probe: Number(optValue("--probe", 6)),
 	versions: optValue("--versions", null),
 	concurrency: Number(optValue("--concurrency", 4)),
 	skipTests: has("--skip-tests"),

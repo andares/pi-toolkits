@@ -70,8 +70,11 @@
 1. **强制窗口 = 最近 4 条已发布中版本线**：窗口内每个已发布版本必须绿。做不到就改
    我们自己的代码——硬编码老形状、继续用即将废弃但还能用的宿主接口，无论用什么办法。
    **窗口红不是抬下限的理由**（抬下限 = 对使用者毁约）。
-2. **向后探针 = 窗口之下再最多 4 条线（合计 8 条）**：窗口绿了以后继续往更老的方向
+2. **向后探针 = 窗口之下再最多 6 条线（合计 10 条）**：窗口绿了以后继续往更老的方向
    探。能兼容就继续往下，**一旦某条线兼容不上就停在那里，不为它改代码**。
+   探针比窗口长（6 vs 4）是崔总 2026-12-12 定的：上游发版速度变快，窗口每滑一格就丢一条
+   实测线，探针不加长的话 floor 会被发版节奏推着往上走；多两条让“早就不动了的老宿主”
+   继续留在声明里。
 
 **对外只展示一个数：实际兼容下限（public floor）** = 从最新已发布版本向下**连续全绿**的
 最老版本。使用者不需要知道 4 版强制政策，只需要知道 `pi >= <floor>`。它写进
@@ -84,11 +87,10 @@ CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规�
 对使用者既无用又会被读成承诺（一旦某轮窗口因故未跑满，用户会当成毁约而不是维护节奏）。
 
 （当前：强制窗口 1.7 / 1.8 / 1.9 / 1.10，1.9 线含 1.9.0 与 1.9.1，1.7 / 1.8 / 1.10 各只有 .0；
-向后探针 1.6 / 1.5 / 1.4 / 1.3 **四条线全绿**（矩阵每版 1176 项全过，无跳过），
-1.3.0 已是本轮探针额度的最老一线；再往下的 1.2.x 在上一轮探过且全绿，只是这一轮
-不在探针预算里（窗口滑一格、探针也跟着滑一格），所以它不再进入声明——没实测过的版本不上对外文案。
-更老的 1.1.x / 1.0.x / 0.99.x / 0.87.x 结论见上文历史与停探原因（`defaultActive` / `parentToolCallId`，不改代码）；
-**public floor = 1.3.0**，peer 写 `>=1.3.0`，实测覆盖 1.3.0 → 1.10.0。）
+向后探针（6 条）1.6 / 1.5 / 1.4 / 1.3 / 1.2 / 1.1 **六条线全绿**（矩阵每版 1176 项全过，无跳过），
+1.1.0 已是本轮探针额度的最老一线；再往下的 1.0.x / 0.99.x / 0.87.x 结论见上文历史与
+停探原因（`defaultActive` / `parentToolCallId`，不改代码）；
+**public floor = 1.1.0**，peer 写 `>=1.1.0`，实测覆盖 1.1.0 → 1.10.0。）
 
 - 窗口每随一条新版本线发布向前滑一格（窗口恒定 4 条），掉出窗口的老线不是“坏了”，
   只是不再被强制保持绿色；它还在不在对外下限里，由**探针**说话：探得到就继续算兼容，
@@ -121,7 +123,7 @@ CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规�
 | 集合 | 范围 | 判定 |
 | --- | --- | --- |
 | window（强制） | 最近 4 条中版本线内**全部已发布版本** | 必须全绿；红 = **改我们的代码**（硬编码/沿用老接口），**不得抬下限** |
-| probe（只探测） | 窗口之下最多 4 条线（合计 8 条），按线从新到老走 | 红 = **停**，不为它改代码；绿就继续往下 |
+| probe（只探测） | 窗口之下最多 6 条线（合计 10 条），按线从新到老走 | 红 = **停**，不为它改代码；绿就继续往下 |
 | public floor | 从最新版本向下连续全绿的最老版本 | 写进 peer（`>=floor`）与 README，是使用者唯一看到的数 |
 
 每个版本跑：`pnpm install`（`@earendil-works/*` 家族用 `overrides` 钉在宿主同版本）
@@ -130,7 +132,7 @@ CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规�
 脚本校验 `package.json` 的 peer 区间 == `>=<实测下限>`，不一致即失败——**声明必须跟着实测走**。
 
 - `--skip-tests`（只装 + dist + 键位，快速回归）、`--versions a,b`（只测指定版本，跳过策略判定）、
-  `--keep`（保留沙箱排查）、`--window/--probe`（显式改策略旋钮，默认 4/4）
+  `--keep`（保留沙箱排查）、`--window/--probe`（显式改策略旋钮，默认 4/6）
 - 沙箱落在 `os.tmpdir()`：**不要在 `/mnt/c` 等 Windows 挂载盘上跑 pnpm/vitest**，
   那里 1 秒的测试要跑 2 分钟（I/O 慢两个数量级）
 - 家族钉版本的由来（2026-10-13 实测）：老宿主的 `^1.0.x` 依赖会把 `pi-codemode`
@@ -151,7 +153,7 @@ CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规�
    @earendil-works/pi-coding-agent@^X.Y.0 @earendil-works/pi-tui@^X.Y.0` → `pnpm install`
    （本项目只用 pnpm；`pnpm-workspace.yaml` 里 pnpm 自己写的字段不要手工改）。
 3. **本地门禁**：`pnpm typecheck && pnpm test`。新宿主导致的红属于窗口义务，先修到绿。
-4. **跑矩阵**：`pnpm check:compat`（默认 window 4 + probe 4）。它自己从 registry 推导集合、
+4. **跑矩阵**：`pnpm check:compat`（默认 window 4 + probe 6）。它自己从 registry 推导集合、
    沙箱钉家族版本、逐版本 install/tsc/test/键位/dist 哈希，并在 peer 下限与实测不符时判失败。
 5. **窗口红 → 改代码，不许改策略**。手段按优先级：① 运行时能力探测（有就用新 API，没有走旧
    路径）；② 类型层兼容（结构化类型 / `satisfies` / 新字段当可选处理）；③ 保留旧 API 调用点。
@@ -770,8 +772,8 @@ pi 没有「提交注册」这一步：官方编目 https://pi.dev/packages 是�
 ### 已验证
 
 - 测试：`pnpm test` 70 个文件 / 1212 测试全绿；`pnpm check:compat` 在强制窗口
-  1.7.0–1.10.0 全绿（矩阵每版 1176 项全过），向后探针 1.6.x / 1.5.x / 1.4.x / 1.3.x 也全绿
-  —— **public floor 1.3.0**，peer `>=1.3.0`。
+  1.7.0–1.10.0 全绿（矩阵每版 1176 项全过），向后探针 1.6.x / 1.5.x / 1.4.x / 1.3.x /
+  1.2.x / 1.1.x 也全绿 —— **public floor 1.1.0**，peer `>=1.1.0`。
 - 真实 pi 1.7.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`）；
   历史冒烟（1.5.2 同命令回 `OK`；1.4.0 项目 autostart 派发 `/ask` → 模型调用 `scratchpad`）；
   第一轮的工具集里就含 `scratchpad`，`plan.md` 写入 `/tmp/pi-ask/<session>/` 成功。
@@ -870,8 +872,8 @@ session_start(reason 过滤)
 - `sendUserMessage` 的 "/cmd" 触发语义在 0.99–1.4 全区间成立（`_tryExecuteExtensionCommand`
   与 `sendUserMessage` 包装逐字节一致，矩阵 typecheck/test + 真实冒烟已过；
   2026-10-23 随窗口迁移复核）
-- 2026-12-11 随 1.10.0 迁移复验：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3 全绿
-  （每版 1176 项），floor 1.3.0；1.10.0 只是在 emit `before_agent_start` 前刷新系统提示的
+- 2026-12-12 探针加长到 6 条线后复测：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3/1.2/1.1 全绿
+  （每版 1176 项），floor 1.1.0；1.10.0 只是在 emit `before_agent_start` 前刷新系统提示的
   `model` 段（`_prepareRun` 唯一哈希变化，仅实参），`sendUserMessage` /
   `_preparePrompt` / `_tryExecuteExtensionCommand` 逐函数哈希与 1.9.1 一致，派发路径不变。
 - 与 pi-add-dir 的 session_start 顺序：命令执行时 pi-add-dir 必已完成注册
@@ -1003,8 +1005,8 @@ roots；自带完整框架的 root 标记 `independent`，不接管。
 
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（init 11 个测试文件 / 122 用例）；
   `pnpm check:keybindings` 全部 ✅（未新增任何键位）。
-- `pnpm check:compat`：窗口 1.7.0–1.10.0 全绿（矩阵每版 1176 项全过），探针 1.6.x / 1.5.x / 1.4.x / 1.3.x 全绿，
-  floor 1.3.0（1.2.x 上一轮探过且全绿，本轮不在探针预算内）。
+- `pnpm check:compat`：窗口 1.7.0–1.10.0 全绿（矩阵每版 1176 项全过），探针 1.6.x / 1.5.x / 1.4.x /
+  1.3.x / 1.2.x / 1.1.x 全绿，floor 1.1.0（探针额度用满，最老一线就是 1.1.0）。
 - 测试稳定性（2026-11-04）：矩阵并发四沙箱时，vitest 默认 worker 数（22 核 → 21）会因内存
   压力让**不同的**测试偶发超时（1.0.2 的 git fixture、1.0.1 的动态 import），把 floor 拖到噪声上。
   已收敛测试环境（`vitest.config.ts`：`maxWorkers: 4`、30s 超时；`detect.test.ts` 的
@@ -1155,7 +1157,7 @@ src/features/permission/
 - footer 状态 `perm i:A/A o:A/ask`（A=allow、a=ask、D=deny，按等级着色）；
   `before_agent_start` 追加系统提示横幅说明策略与「拒绝是策略决定、不要换等价命令重试」。
 - 测试：`pnpm test` 70 个文件 / 1212 测试全绿；`pnpm check:compat` 强制窗口
-  1.7.0–1.10.0 + 向后探针 1.6.x / 1.5.x / 1.4.x / 1.3.x 全绿（floor 1.3.0）；
+  1.7.0–1.10.0 + 向后探针 1.6.x / 1.5.x / 1.4.x / 1.3.x / 1.2.x / 1.1.x 全绿（floor 1.1.0）；
   真实 pi 1.10.0 冒烟（`pi -ne -e ./src/index.ts ... 'Reply with exactly: OK'`）回 OK 无警告。
 
 ### 补充：同一会话的 `session_start` 可能发多次
@@ -1370,8 +1372,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已实现并验证（2026-11-25）
 
-- 2026-12-11 随 1.10.0 迁移复验：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3 全绿
-  （每版 1176 项），floor 1.3.0；真实 pi 1.10.0 冒烟回 `OK`。本轮未引入新宿主 API。
+- 2026-12-12 探针加长到 6 条线后复测：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3/1.2/1.1 全绿
+  （每版 1176 项），floor 1.1.0；真实 pi 1.10.0 冒烟回 `OK`。本轮未引入新宿主 API。
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（keep 41 例：折叠/探活/补写/笔记回退/rebuild/四条拒绝理由/取消回滚/`--all` 过滤/picker 键位）。
 - 真实 pi 1.6.0 + tmux 冒烟（`-ne -e ./src/index.ts`，独立 `--session-dir`）：`/keep-quit` 后账本落 `keep`、进程退出；重开新会话
   notice `2 not loaded`；`/keep-load` 列表 `○`/`●` 两段（用 `capture-pane -e` 确认置灰色值不同）；enter 载入后注入 `[keep] Resumed …`
@@ -1469,8 +1471,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
   与 `index.test.ts` 的 restore 系列——空仓不跑/两种拼写/active 拒绝/同 session 续 v2/deny 后重发 feedback/
   approved 不算/跨项目排除/legacy 恢复/多候选选择与取消/无 UI 拒选/快照引用/工作区盖章；`prompt.test.ts` 补
   resume kickoff 三形态）；`pnpm typecheck` 绿。本轮未引入新宿主 API。
-- 2026-12-11 随 1.10.0 迁移复验：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3 全绿
-  （每版 1176 项），floor 1.3.0；真实 pi 1.10.0 冒烟回 `OK`。本轮未引入新宿主 API。
+- 2026-12-12 探针加长到 6 条线后复测：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3/1.2/1.1 全绿
+  （每版 1176 项），floor 1.1.0；真实 pi 1.10.0 冒烟回 `OK`。本轮未引入新宿主 API。
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（spec 109 例）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 已更新 assets（`ui:check` 的 git-clean 断言需在提交 assets 后成立）。
 - 命令：只注册 `/ask-spec`（`/ask-plan` 别名 2026-11-27 移除）；裸命令武装等下一条消息（`specs/<slug>.md` 取需求首行），
   `spec_submit` 默认不在工具集里，进入评审期才激活；旧 `plan_submit` 仍被相位判定识别。
@@ -1570,7 +1572,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 - 2026-12-08 导出 markdown：`pnpm typecheck` 绿；`pnpm test` **66 文件 / 1151 测试**全绿（新增 `ui/src/talk-export.test.ts` 17 例 + `server.test.ts` 的 `markdown` 字段断言）；`pnpm ui:typecheck` / `pnpm ui:build` 绿（`ui:check` 的构建通过，git-clean 断言待 assets 随本轮提交后成立）。Playwright（mock state + 构建产物 + 真实 `download` 事件）：文件名 `ask-talk-2026-12-09-1530.md`、英文题头 `Model/Time/Characters·Blocks·Notes`、中文题头 `模型：`、批注紧跟所在块、多行批注共一个引用块、代码围栏含内部空行逐字节不变、草稿节 `## My message` / `## 我的补充`、`sent` 态仍可下载；真实 pi 1.8.0 会话（tmux）`/ask-talk` → 页面 `/api/state` 每项都有 `markdown`、点下载落盘内容与页面一致；`pi -p … --tools ''` 回 `OK`。
 - 2026-11-25：`pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（新增 talk 命令生命周期、快照刷新、Continue 时 compact 等回归）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 产物在 `src/features/review-page/assets/`。
-- `pnpm check:compat`：窗口 1.7.0–1.10.0 全绿（矩阵每版 1176 项全过），探针 1.6 / 1.5 / 1.4 / 1.3 全绿，**floor 1.3.0**、peer 声明一致（新代码只碰 `getBranch` / `buildContextEntries` / `sendUserMessage` / `isIdle`）。
+- `pnpm check:compat`：窗口 1.7.0–1.10.0 全绿（矩阵每版 1176 项全过），探针 1.6 / 1.5 / 1.4 / 1.3 / 1.2 / 1.1 全绿，**floor 1.1.0**、peer 声明一致（新代码只碰 `getBranch` / `buildContextEntries` / `sendUserMessage` / `isIdle`）。
 - 真实 pi 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`。
 - 真实会话端到端（tmux + 独立 `PI_CODING_AGENT_DIR`）：模型回答后 `/ask-talk` → 页面在 3501 打开、`/api/state` 报 `items=4 headings=[(2,Alpha),(2,Beta)]` → `POST /api/continue` 带一条 note + 一句话 → 会话里出现**逐字节符合模板**的两段式消息（`### Alpha` / `> Alpha` / `- …` / `## Operator's message`），模型据此改了标题，端口随即关闭（curl exit 7）。
 - Playwright 目检（真实 `buildTalkState` 产的 state + 构建产物）：talk 页 12 块、右栏统计与批注索引、底栏 pill + 输入框 + Continue；索引条 5 根横杠（2px/8px 间距）、悬停展开浮窗（缩进 + 当前节竖条）、点击跳到目标块（`scrollY 970`、`activeRow=2.1 The dialectic`）；回顶在 `rail.bottom=-405` 出现、`rail.bottom=165` 不出现；1024px 下索引条 `display:none`；输入框失焦 24px、聚焦四行 96px。
@@ -1754,8 +1756,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 - 2026-12-10 `--clean`：`planClean` / 清退后重新 derive 的回归（未勾、重开、打回项 + 未归类记录 + 空
   `features`；已验收项保留、无内容时计划为空），命令层 6 例（确认写入并开页、拒绝确认零写入、无 UI 拒绝、
   忙碌拒绝、spec 相位拒绝、无事可清不弹框）；全量 `pnpm test` **70 文件 / 1212 测试**全绿，`pnpm typecheck` 绿。
-- 2026-12-11 随 1.10.0 迁移复验：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3 全绿
-  （每版 1176 项），floor 1.3.0；真实 pi 1.10.0 冒烟回 `OK`。`server.test.ts` 去掉
+- 2026-12-12 探针加长到 6 条线后复测：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3/1.2/1.1 全绿
+  （每版 1176 项），floor 1.1.0；真实 pi 1.10.0 冒烟回 `OK`。`server.test.ts` 去掉
   `portAttempts: 1`，避免四个兼容沙箱并发时撞同一固定端口（EADDRINUSE flake）。
 - 2026-12-03 出口与打回轮：全量 `pnpm test` **64 文件 / 1106 测试**全绿（UAT 增至 7 文件 / 128 用例，
   另有 `ui/uat/lifecycle.test.ts` 5 例）；`pnpm typecheck`、`pnpm ui:typecheck`、`pnpm ui:build` 绿，
@@ -1844,8 +1846,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证与边界
 
-- 2026-12-11 随 1.10.0 迁移复验：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3 全绿
-  （每版 1176 项），floor 1.3.0；真实 pi 1.10.0 冒烟回 `OK`。本轮未引入新宿主 API。
+- 2026-12-12 探针加长到 6 条线后复测：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3/1.2/1.1 全绿
+  （每版 1176 项），floor 1.1.0；真实 pi 1.10.0 冒烟回 `OK`。本轮未引入新宿主 API。
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿。真实 pi 1.7.0 冒烟（加载回 `OK`）；
   交互式展示行为在真实 pi 1.5.2 上复验过：预置旧版本后首启展示，第二次启动不再展示；
   单元测试断言不注册任何命令。
