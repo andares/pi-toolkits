@@ -88,8 +88,10 @@ CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规�
 
 （当前：强制窗口 1.7 / 1.8 / 1.9 / 1.10，1.9 线含 1.9.0 与 1.9.1，1.7 / 1.8 / 1.10 各只有 .0；
 向后探针（6 条）1.6 / 1.5 / 1.4 / 1.3 / 1.2 / 1.1 **六条线全绿**（矩阵每版 1176 项全过，无跳过），
-1.1.0 已是本轮探针额度的最老一线；再往下的 1.0.x / 0.99.x / 0.87.x 结论见上文历史与
-停探原因（`defaultActive` / `parentToolCallId`，不改代码）；
+1.1.0 已是本轮探针额度的最老一线；再往下的 1.0.x / 0.99.x 本轮不在探针预算里
+（最近一次实测是 pi 1.6.0 那一轮，当时全绿；此后代码已变、本轮没重测，所以不进声明——
+没实测过的版本不上对外文案）；更早的向后探针停在 0.87.x（`defaultActive` /
+`parentToolCallId`，不为它改代码），逐轮历史见 `.agents/memory/FINISHED.md`；
 **public floor = 1.1.0**，peer 写 `>=1.1.0`，实测覆盖 1.1.0 → 1.10.0。）
 
 - 窗口每随一条新版本线发布向前滑一格（窗口恒定 4 条），掉出窗口的老线不是“坏了”，
@@ -108,8 +110,10 @@ CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规�
   **`typebox` 同样是宿主提供包**（`resource-loader.js` 的 `HOST_PROVIDED_EXTENSION_PACKAGES`
   同时含 `typebox` 与 `@sinclair/typebox`）：`peerDependencies: "*"` + `devDependencies`
   放具体版本供 typecheck，进 `dependencies` 会触发同一条告警（2026-10-23 按 1.4.0 源码
-  复核：`core/resource-loader.js` 自 1.3.0 起到 1.9.1 字节级未变；1.10.0 该文件改的是
-  context 文件的路径去重，`HOST_PROVIDED_EXTENSION_PACKAGES` 集合一字未动，规则不变）。
+  复核；2026-12-12 逐版本哈希复验：`HOST_PROVIDED_EXTENSION_PACKAGES` 这段声明在
+  1.3.0 → 1.10.0 全区间逐字节相同（10 个成员、顺序一致），所以规则不变。文件本身在
+  1.5.0、1.6.0、1.10.0 各变过一次（1.10.0 改的是 context 文件按 realpath + 平台大小写
+  去重），动的都不是这段集合）。
   peer 区间 = `>=<public floor>`，**没有上界**——上界只能是“兼容到未来某版”的许愿，
   而我们没有能力兼容未来版本。不要在区间里手推任何与 probe 无关的数字；
   下限由 `pnpm check:compat` 算出并校验（不一致直接判失败）。
@@ -470,7 +474,7 @@ assistant thinking 写进摘要请求（thinking 可能不在模型活动上下�
   `ctrl+alt+y` 两层皆空闲，`ctrl+a` / `ctrl+j` 仍只是 🟡 选择器作用域遮蔽，`ctrl+r` 仍是
   `app.session.rename` 的 🔵 屏属提示。
 
-1.10.0（新窗口线）逐文件结论（2026-12-11 实测 diff，tarball 解包 + 逐函数哈希）：
+1.10.0（新窗口线）逐文件结论（2026-12-12 实测 diff，tarball 解包 + 逐函数哈希）：
 
 - **patch / 镜像目标六个文件全部未动**：`model-selector.js`、`compaction.js`、`compaction/utils.js`、
   `usage-totals.js`、`core/keybindings.js`、`extensions/runner.js` 与 1.9.1 字节级相同，
@@ -1158,7 +1162,7 @@ src/features/permission/
   `before_agent_start` 追加系统提示横幅说明策略与「拒绝是策略决定、不要换等价命令重试」。
 - 测试：`pnpm test` 70 个文件 / 1212 测试全绿；`pnpm check:compat` 强制窗口
   1.7.0–1.10.0 + 向后探针 1.6.x / 1.5.x / 1.4.x / 1.3.x / 1.2.x / 1.1.x 全绿（floor 1.1.0）；
-  真实 pi 1.10.0 冒烟（`pi -ne -e ./src/index.ts ... 'Reply with exactly: OK'`）回 OK 无警告。
+  真实 pi 1.10.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools '' 'Reply with exactly: OK'`）回 OK 无警告。
 
 ### 补充：同一会话的 `session_start` 可能发多次
 
