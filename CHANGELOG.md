@@ -7,10 +7,11 @@ and the one just installed, once. This file keeps the full history.
 Before releasing, add top-level `- ` bullets under `## Unreleased`. `pnpm release`
 renames that heading to the version being published and refuses an empty section
 (`--skip-changelog` bypasses the gate).
-
 ## Unreleased
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
+
+## 1.6.3 — 2026-12-12
 
 - **host compatibility** — runs on pi 1.1.0 through 1.10.0; nothing in this package changed, the 1.10.0 host only refreshes the model it names in its own system prompt before extensions see it.
 
@@ -149,3 +150,4 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
