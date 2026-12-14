@@ -257,7 +257,7 @@ export function App() {
 		setExpanded(next);
 	}
 
-	/** Open state is keyed by the row sentence, so a regenerate collapses changed rows. */
+	/** Position plus sentence keeps duplicate texts independent and collapses moved/rewritten rows. */
 	function toggleRoundGroup(key: string): void {
 		const next = new Set(roundOpen());
 		if (next.has(key)) next.delete(key);
@@ -700,7 +700,8 @@ export function App() {
 		const feature = (row: FeatureRow, index: number) => {
 			const meta = featureMeta(row, lang());
 			const expandable = row.details.length > 0;
-			const isOpen = () => expandable && roundOpen().has(row.text);
+			const rowKey = `${index}:${row.text}`;
+			const isOpen = () => expandable && roundOpen().has(rowKey);
 			return (
 				<li class="round-row">
 					<span class="round-n">{String(index).padStart(2, "0")}</span>
@@ -725,7 +726,7 @@ export function App() {
 										? c.hideDetails(row.details.length)
 										: c.showDetails(row.details.length)
 								}
-								onClick={() => toggleRoundGroup(row.text)}
+								onClick={() => toggleRoundGroup(rowKey)}
 							>
 								<span class="round-text">{row.text}</span>
 								<span class="round-meta">

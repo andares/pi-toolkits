@@ -24,7 +24,12 @@ import {
 	readLedgerLines,
 } from "../../lib/event-ledger.js";
 import type { RecordEntry } from "./records.js";
-import { MAX_FEATURE_CHARS, MAX_FEATURE_DETAILS, MAX_FEATURE_DETAIL_CHARS, MAX_FEATURES_PER_ROUND } from "./constants.js";
+import {
+	MAX_FEATURE_CHARS,
+	MAX_FEATURE_DETAILS,
+	MAX_FEATURE_DETAIL_CHARS,
+	MAX_FEATURES_PER_ROUND,
+} from "./constants.js";
 import { DEFAULT_UAT_LANG, isUatLang, type UatLang } from "./language.js";
 
 export const LEDGER_VERSION = 1;

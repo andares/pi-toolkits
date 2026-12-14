@@ -1599,6 +1599,7 @@ pd-editor {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+	margin-left: auto;
 	white-space: nowrap;
 }
 

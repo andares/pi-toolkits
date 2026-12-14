@@ -79,17 +79,17 @@ describe("formatRelative", () => {
 });
 
 describe("featureMeta", () => {
-it("joins the area and the record count, and omits what is missing", () => {
-expect(
-featureMeta({ text: "", area: "permission", details: [], items: [], records: 4 }, "en"),
-).toBe("PERMISSION · 4 records");
-expect(
-featureMeta({ text: "", area: "permission", details: [], items: [], records: 4 }, "cn"),
-).toBe("PERMISSION · 4 条记录");
-expect(featureMeta({ text: "", details: [], items: [], records: 1 }, "en")).toBe("1 record");
-expect(
-featureMeta({ text: "", area: "keep", details: [], items: [], records: 0 }, "en"),
-).toBe("KEEP");
-expect(featureMeta({ text: "", details: [], items: [], records: 0 }, "en")).toBeUndefined();
-});
+	it("joins the area and the record count, and omits what is missing", () => {
+		expect(
+			featureMeta({ text: "", area: "permission", details: [], items: [], records: 4 }, "en"),
+		).toBe("PERMISSION · 4 records");
+		expect(
+			featureMeta({ text: "", area: "permission", details: [], items: [], records: 4 }, "cn"),
+		).toBe("PERMISSION · 4 条记录");
+		expect(featureMeta({ text: "", details: [], items: [], records: 1 }, "en")).toBe("1 record");
+		expect(
+			featureMeta({ text: "", area: "keep", details: [], items: [], records: 0 }, "en"),
+		).toBe("KEEP");
+		expect(featureMeta({ text: "", details: [], items: [], records: 0 }, "en")).toBeUndefined();
+	});
 });

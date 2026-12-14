@@ -1755,7 +1755,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `ui/uat/` + `ui/vite.config.uat.ts` | 第二套 Solid 单页（产物 `src/features/uat/assets/`） |
 | `ui/uat/i18n.ts` | 两张文案表 + `copyFor` / `localeOf`；新键两边都缺一不可 |
 | `ui/uat/round.ts` | 两列切分、相对时间、日期/时间戳、批次取项、meta 行（纯函数，可测） |
-| `ui/uat/App.tsx` | 本轮交付：一级模块行 + 可展开的 `details` 要点（按行句子记录展开态） |
+| `ui/uat/App.tsx` | 本轮交付：一级模块行 + 可展开的 `details` 要点（按行位置 + 句子记录展开态，重复文案互不联动） |
 | `design/ask-uat.ptr` | 三块板：Acceptance — items / decisions / shipped this round |
 | `src/lib/web-review.ts` | spec/uat 共用的 HTTP 壳（token、Host/Origin、端口池、静态文件、SSE） |
 
@@ -1763,10 +1763,11 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 - 2026-12-14 本轮交付按模块两级归纳：`pnpm typecheck` / `pnpm ui:typecheck` 绿；`pnpm test` **70 文件 / 1218 测试**
   全绿（新增 features 工具细则写入/校验 2 例、ledger 细则与坏行 2 例、prompt 模块口径 1 例）；
-  `pnpm ui:build` 更新 assets；`pnpm ui:test:browser` **16 例**全绿（新增 `ui/tests/uat-round.spec.ts` 4 例：
-  点击展开/收起、键盘 Enter 展开、无细则旧行无 disclosure、页头「N 个模块 · M 条要点」计数）。
+  `pnpm ui:build` 更新 assets；`pnpm ui:test:browser` **18 例**全绿（`ui/tests/uat-round.spec.ts` 6 例：
+  点击展开/收起、键盘 Enter 展开、无细则旧行无 disclosure、页头「N 个模块 · M 条要点」计数、
+  相同一级文案的两行独立开合、无 area/记录数时展开控件仍右对齐）。
   设计稿 `design/ask-uat.ptr` 的 round board 改为 6 个模块示例（01 展开 4 条细则，其余收起），validate 0 error；
-  真实 pi 冒烟本轮未重跑（只动 UAT 工具/页面，无宿主 API 变化）。
+  真实 pi 1.10.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools ''`）回 `OK`、无 Extension 警告。
 - 2026-12-11 取消备注自动保存：`pnpm typecheck` / `pnpm ui:typecheck` 绿；`pnpm test` **70 文件 / 1212 测试**全绿；
   `pnpm ui:test:browser` **12 例**全绿。Playwright 新增/改写三例：打字 1.2 s 内不产生任何 `/api/reject`、
   `Hide note` 写一次且 `Continue` 只交付一次、页头 `refresh` 之后仍是同一个 `pd-editor` 且光标留在 5。

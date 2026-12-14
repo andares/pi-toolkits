@@ -142,6 +142,24 @@ const uatState = {
 	records: [],
 };
 
+/** A duplicate-sentence fixture: disclosure identity must be per row, not per text. */
+const duplicateRoundState = {
+	...uatState,
+	round: {
+		...uatState.round,
+		features: [
+			uatState.round.features[0],
+			{
+				text: uatState.round.features[0].text,
+				details: ["The second row with the same sentence stays independent."],
+				items: [],
+				records: 0,
+			},
+		],
+		counts: { features: 2, details: 3, items: 2, records: 3, verified: 0 },
+	},
+};
+
 /** POSTs the page made, so a test can assert the payload without a database. */
 const requests = [];
 
@@ -240,7 +258,13 @@ const server = createServer(async (request, response) => {
 		// 记下每次状态拉取：用例靠它证明「刷新真的发生了」，而不只是等了一会儿。
 		requests.push({ path, body: undefined });
 		const profiles = { spec: specState, talk: talkState, uat: uatState };
-		sendJson(response, profiles[profileOf(request)] ?? specState);
+		const duplicateRound = (request.headers.referer ?? "").includes("case=duplicate-round");
+		sendJson(
+			response,
+			duplicateRound && profileOf(request) === "uat"
+				? duplicateRoundState
+				: (profiles[profileOf(request)] ?? specState),
+		);
 		return;
 	}
 

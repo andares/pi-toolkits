@@ -45,3 +45,33 @@ test("a row without details stays flat and has no disclosure", async ({ page }) 
 test("the sheet counts areas and details separately", async ({ page }) => {
 	await expect(page.locator(".round-count")).toHaveText("2 areas · 2 details");
 });
+
+test("identical row sentences still toggle independently", async ({ page }) => {
+	await page.goto("/uat/?t=mock&case=duplicate-round");
+	await page.getByRole("tab", { name: "Shipped this round" }).click();
+	const rows = page.getByRole("button", { name: /payment module now handles refunds/ });
+	await expect(rows).toHaveCount(2);
+
+	await rows.nth(0).click();
+	await expect(rows.nth(0)).toHaveAttribute("aria-expanded", "true");
+	await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "false");
+	await expect(
+		page.getByText("The second row with the same sentence stays independent."),
+	).toHaveCount(0);
+});
+
+test("a details toggle without area or record metadata stays right-aligned", async ({ page }) => {
+	await page.goto("/uat/?t=mock&case=duplicate-round");
+	await page.getByRole("tab", { name: "Shipped this round" }).click();
+	const row = page
+		.getByRole("button", { name: /payment module now handles refunds/ })
+		.nth(1);
+	await expect(row.locator(".round-tag")).toHaveCount(0);
+	const offsets = await row.evaluate((button) => {
+		const meta = button.querySelector(".round-meta")?.getBoundingClientRect();
+		const toggle = button.querySelector(".round-toggle")?.getBoundingClientRect();
+		return meta && toggle ? { metaRight: meta.right, toggleRight: toggle.right } : undefined;
+	});
+	expect(offsets).toBeDefined();
+	expect(Math.abs(offsets!.metaRight - offsets!.toggleRight)).toBeLessThan(1);
+});
