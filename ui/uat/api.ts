@@ -63,6 +63,8 @@ export interface UatCounts {
 export interface UatFeature {
 	text: string;
 	area?: string;
+	/** Highlights inside the row; empty for lists written before details existed. */
+	details: string[];
 	items: string[];
 	records: number;
 }
@@ -72,7 +74,7 @@ export interface UatRound {
 	/** When the winning `features` event was written. */
 	at?: string;
 	features: UatFeature[];
-	counts: { features: number; items: number; records: number; verified: number };
+	counts: { features: number; details: number; items: number; records: number; verified: number };
 }
 
 export interface UatPayload {

@@ -50,6 +50,7 @@ export function App() {
 	const [live, setLive] = createSignal(true);
 	const [finished, setFinished] = createSignal<Finished>();
 	const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set());
+	const [roundOpen, setRoundOpen] = createSignal<ReadonlySet<string>>(new Set());
 	const [evidenceExpanded, setEvidenceExpanded] = createSignal<ReadonlySet<string>>(new Set());
 	const [report, setReport] = createSignal<{ id: string; text: string }>();
 	const [busy, setBusy] = createSignal<string>();
@@ -191,8 +192,13 @@ export function App() {
 	const round = createMemo(() => state()?.round);
 	const roundItems = createMemo(() => pickRoundItems(state()?.items ?? [], round()?.batch));
 	const roundCounts = createMemo(
-		() => round()?.counts ?? { features: 0, items: 0, records: 0, verified: 0 },
+		() => round()?.counts ?? { features: 0, details: 0, items: 0, records: 0, verified: 0 },
 	);
+	const roundCountLabel = createMemo(() => {
+		const { features, details } = roundCounts();
+		const areas = copy().roundAreas(features);
+		return details > 0 ? `${areas} · ${copy().roundDetails(details)}` : areas;
+	});
 	const roundColumns = createMemo(() => splitColumns<api.UatFeature>(round()?.features ?? []));
 	const roundFirstToLast = createMemo(() => {
 		const ids = new Set(roundItems().flatMap((item) => item.reports));
@@ -249,6 +255,14 @@ export function App() {
 		if (next.has(id)) next.delete(id);
 		else next.add(id);
 		setExpanded(next);
+	}
+
+	/** Open state is keyed by the row sentence, so a regenerate collapses changed rows. */
+	function toggleRoundGroup(key: string): void {
+		const next = new Set(roundOpen());
+		if (next.has(key)) next.delete(key);
+		else next.add(key);
+		setRoundOpen(next);
 	}
 
 	function toggleEvidence(id: string): void {
@@ -685,13 +699,54 @@ export function App() {
 		const [left, right] = roundColumns();
 		const feature = (row: FeatureRow, index: number) => {
 			const meta = featureMeta(row, lang());
+			const expandable = row.details.length > 0;
+			const isOpen = () => expandable && roundOpen().has(row.text);
 			return (
 				<li class="round-row">
 					<span class="round-n">{String(index).padStart(2, "0")}</span>
 					<div class="round-body">
-						<p class="round-text">{row.text}</p>
-						<Show when={meta}>
-							<p class="round-tag">{meta}</p>
+						<Show
+							when={expandable}
+							fallback={
+								<>
+									<p class="round-text">{row.text}</p>
+									<Show when={meta}>
+										<p class="round-tag">{meta}</p>
+									</Show>
+								</>
+							}
+						>
+							<button
+								type="button"
+								class="round-head"
+								aria-expanded={isOpen()}
+								title={
+									isOpen()
+										? c.hideDetails(row.details.length)
+										: c.showDetails(row.details.length)
+								}
+								onClick={() => toggleRoundGroup(row.text)}
+							>
+								<span class="round-text">{row.text}</span>
+								<span class="round-meta">
+									<Show when={meta}>
+										<span class="round-tag">{meta}</span>
+									</Show>
+									<span class="round-toggle">
+										<span class="round-dcount">
+											{c.roundDetails(row.details.length)}
+										</span>
+										<svg viewBox="0 0 24 24" aria-hidden="true" class="round-chev">
+											<path d="m6 9 6 6 6-6" />
+										</svg>
+									</span>
+								</span>
+							</button>
+							<Show when={isOpen()}>
+								<ul class="round-details">
+									<For each={row.details}>{(detail) => <li>{detail}</li>}</For>
+								</ul>
+							</Show>
 						</Show>
 					</div>
 				</li>
@@ -703,7 +758,7 @@ export function App() {
 				<div class="round-sheet">
 					<div class="round-sheet-head">
 						<span class="kicker">{c.roundKicker}</span>
-						<span class="round-count">{c.roundFeatures(roundCounts().features)}</span>
+						<span class="round-count">{roundCountLabel()}</span>
 						<span class="round-spacer" />
 						<Show when={data?.at}>
 							<span class="round-generated">

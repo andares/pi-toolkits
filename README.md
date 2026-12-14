@@ -413,10 +413,13 @@ into a section you can expand to undo a tick; a side rail shows the current batc
 commands, what was accepted last and which records were retired.
 
 **The page has two tabs.** *Checklist* is everything above. *Shipped this round* is a two-column
-list of one-sentence features for the latest clustering batch: what you screenshot to show people
-who did not watch the work. The agent writes it at the end of clustering — merging related items,
-never one row per record — and **Regenerate** rewrites it from the current items without touching
-the checklist. `/ask-uat summary` does the same from the terminal, with the page closed.
+list of **module-level outcomes** for the latest clustering batch: one row per module or area the
+round touched, with a few highlights behind a click. The agent writes it at the end of clustering
+the way an engineering lead reports upward — sum up what the module now does, name the one or two
+core features worth picking out, or state the shared direction the batch moved in. Rows merge by
+module, not by screen, and the list length follows the change set, never one row per record.
+Click a row to see its highlights; **Regenerate** rewrites the list from the current items without
+touching the checklist. `/ask-uat summary` does the same from the terminal, with the page closed.
 
 **The page is bilingual.** The `中文 / EN` switch in the header (or `/ask-uat --lang cn|en`)
 changes the copy, the dates and the language of the generated list. The choice is one `lang`

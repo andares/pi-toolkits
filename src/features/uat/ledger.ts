@@ -24,7 +24,7 @@ import {
 	readLedgerLines,
 } from "../../lib/event-ledger.js";
 import type { RecordEntry } from "./records.js";
-import { MAX_FEATURE_CHARS, MAX_FEATURES_PER_ROUND } from "./constants.js";
+import { MAX_FEATURE_CHARS, MAX_FEATURE_DETAILS, MAX_FEATURE_DETAIL_CHARS, MAX_FEATURES_PER_ROUND } from "./constants.js";
 import { DEFAULT_UAT_LANG, isUatLang, type UatLang } from "./language.js";
 
 export const LEDGER_VERSION = 1;
@@ -137,8 +137,11 @@ export interface LangEvent extends BaseEvent {
 
 /** One row of the round summary as the model wrote it. */
 export interface FeaturePayload {
+	/** The module-level outcome, one sentence. */
 	readonly text: string;
 	readonly area?: string;
+	/** Highlights inside the row; omitted by older events, which render flat. */
+	readonly details?: readonly string[];
 	readonly items?: readonly string[];
 }
 
@@ -225,10 +228,12 @@ export interface UatBatchView {
 	candidates: number;
 }
 
-/** One sentence of the round summary, resolved against the live items it cites. */
+/** One row of the round summary, resolved against the live items it cites. */
 export interface UatFeatureView {
 	text: string;
 	area?: string;
+	/** Highlights inside the row; empty for legacy rows written before details existed. */
+	details: string[];
 	/** Live item ids only; unknown, dropped or merged ids are removed on derive. */
 	items: string[];
 	/** Distinct change records behind those items. */
@@ -241,7 +246,7 @@ export interface UatRoundView {
 	/** Timestamp of the `features` event that won (latest wins). */
 	at?: string;
 	features: UatFeatureView[];
-	counts: { features: number; items: number; records: number; verified: number };
+	counts: { features: number; details: number; items: number; records: number; verified: number };
 }
 
 export interface UatState {
@@ -311,6 +316,16 @@ function isEvent(value: unknown): value is UatEvent {
 		Array.isArray(input) && input.every((entry) => typeof entry === "string");
 		const optionalString = (input: unknown): boolean => input === undefined || string(input);
 	const optionalStrings = (input: unknown): boolean => input === undefined || strings(input);
+	const optionalFeatureDetails = (input: unknown): boolean =>
+		input === undefined ||
+		(Array.isArray(input) &&
+			input.length <= MAX_FEATURE_DETAILS &&
+			input.every(
+				(entry) =>
+					typeof entry === "string" &&
+					entry.trim() !== "" &&
+					entry.trim().length <= MAX_FEATURE_DETAIL_CHARS,
+			));
 
 	switch (event.type) {
 		case "candidate":
@@ -368,6 +383,7 @@ function isEvent(value: unknown): value is UatEvent {
 					feature.text.trim() !== "" &&
 					feature.text.trim().length <= MAX_FEATURE_CHARS &&
 					optionalString(feature.area) &&
+					optionalFeatureDetails(feature.details) &&
 					optionalStrings(feature.items)
 				);
 			});
@@ -767,6 +783,7 @@ function buildRoundView(
 		return {
 			text: feature.text,
 			area: feature.area ?? linked[0]?.area,
+			details: [...(feature.details ?? [])],
 			items: linked.map((item) => item.id),
 			records: evidence.size,
 		};
@@ -778,6 +795,7 @@ function buildRoundView(
 		features,
 		counts: {
 			features: features.length,
+			details: features.reduce((sum, feature) => sum + feature.details.length, 0),
 			items: roundScope.length,
 			records: records.size,
 			verified: roundScope.filter(

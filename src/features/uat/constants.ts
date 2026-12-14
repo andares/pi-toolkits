@@ -16,10 +16,18 @@ export const MAX_CANDIDATES_PER_RUN = 40;
 /** New items a single clustering turn may create. */
 export const MAX_ITEMS_PER_RUN = 12;
 
-/** Rows a round summary may carry; the page shows them in two columns of eight. */
-export const MAX_FEATURES_PER_ROUND = 16;
-/** Longest single feature sentence, in characters. */
+/**
+ * Payload guard for a round summary, not a target. The list follows the modules
+ * a round touched, so a long round can legitimately carry more rows than a
+ * short one; this bound only keeps one event from becoming a novel.
+ */
+export const MAX_FEATURES_PER_ROUND = 24;
+/** Longest row sentence (the module-level outcome), in characters. */
 export const MAX_FEATURE_CHARS = 200;
+/** Most highlights a row may carry under its sentence. */
+export const MAX_FEATURE_DETAILS = 6;
+/** Longest single detail line, in characters. */
+export const MAX_FEATURE_DETAIL_CHARS = 160;
 
 /** Close the page server after this long without a request (2 hours). */
 export const UAT_IDLE_CLOSE_MS = 2 * 60 * 60 * 1000;

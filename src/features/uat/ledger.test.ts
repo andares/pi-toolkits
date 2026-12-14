@@ -18,7 +18,7 @@ import {
 	type UatEvent,
 } from "./ledger.js";
 import { createRecord, type RecordEntry } from "./records.js";
-import { MAX_FEATURE_CHARS } from "./constants.js";
+import { MAX_FEATURE_CHARS, MAX_FEATURE_DETAILS, MAX_FEATURES_PER_ROUND } from "./constants.js";
 
 let root: string;
 
@@ -634,7 +634,7 @@ describe("page language and round summary", () => {
 
 	function features(
 		batch: string | undefined,
-		list: Array<{ text: string; area?: string; items?: string[] }>,
+		list: Array<{ text: string; area?: string; details?: string[]; items?: string[] }>,
 		ts = isoSeconds(new Date(2026, 10, 13, 21, 0)),
 	): UatEvent {
 		return event({ type: "features", batch, features: list }, ts);
@@ -687,6 +687,38 @@ describe("page language and round summary", () => {
 		);
 		expect(state.round.features[0]?.items).toEqual(["U-1"]);
 		expect(state.round.features[0]?.records).toBe(1);
+	});
+
+	it("keeps a row's highlights and counts them", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[a],
+			[
+				itemIn("U-1", [a.id], "B1"),
+				features("B1", [
+					{
+						text: "The payment module now handles refunds end to end.",
+						details: ["Refunds from the order page.", "The month close no longer blocks."],
+						items: ["U-1"],
+					},
+				]),
+			],
+		);
+		expect(state.round.features[0]?.details).toEqual([
+			"Refunds from the order page.",
+			"The month close no longer blocks.",
+		]);
+		expect(state.round.counts).toMatchObject({ features: 1, details: 2 });
+	});
+
+	it("renders legacy rows without details as flat rows", () => {
+		const a = record("alpha", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[a],
+			[itemIn("U-1", [a.id], "B1"), features("B1", [{ text: "one", items: ["U-1"] }])],
+		);
+		expect(state.round.features[0]?.details).toEqual([]);
+		expect(state.round.counts.details).toBe(0);
 	});
 
 	it("takes the area from the first cited item when the row omits it", () => {
@@ -774,7 +806,9 @@ describe("page language and round summary", () => {
 	});
 
 	it("skips a features event beyond the row cap", () => {
-		const list = Array.from({ length: 17 }, (_, index) => ({ text: `feature ${index}` }));
+		const list = Array.from({ length: MAX_FEATURES_PER_ROUND + 1 }, (_, index) => ({
+			text: `feature ${index}`,
+		}));
 		const parsed = parseEvents(
 			JSON.stringify({
 				v: 1,
@@ -806,6 +840,37 @@ describe("page language and round summary", () => {
 		const parsed = parseEvents(`${valid}\n${invalid}`);
 		expect(parsed.events).toHaveLength(1);
 		expect(parsed.skipped).toBe(1);
+	});
+
+	it("skips a features event with an empty or over-count details list", () => {
+		const base = {
+			v: 1,
+			ts: "2026-11-13T21:00:00+08:00",
+			type: "features",
+		};
+		const ok = JSON.stringify({
+			...base,
+			id: "e-details",
+			features: [{ text: "one", details: ["a", "b"] }],
+		});
+		const blank = JSON.stringify({
+			...base,
+			id: "e-blank-detail",
+			features: [{ text: "one", details: ["  "] }],
+		});
+		const many = JSON.stringify({
+			...base,
+			id: "e-many-details",
+			features: [
+				{
+					text: "one",
+					details: Array.from({ length: MAX_FEATURE_DETAILS + 1 }, (_, index) => `d${index}`),
+				},
+			],
+		});
+		const parsed = parseEvents(`${ok}\n${blank}\n${many}`);
+		expect(parsed.events).toHaveLength(1);
+		expect(parsed.skipped).toBe(2);
 	});
 });
 

@@ -106,7 +106,10 @@ export interface Copy {
 	readOnlyEvidence: string;
 
 	roundKicker: string;
-	roundFeatures: (n: number) => string;
+	roundAreas: (n: number) => string;
+	roundDetails: (n: number) => string;
+	showDetails: (n: number) => string;
+	hideDetails: (n: number) => string;
 	generatedAgo: (relative: string) => string;
 	regenerate: string;
 	regenerating: string;
@@ -245,7 +248,10 @@ const EN: Copy = {
 	readOnlyEvidence: "Read-only evidence — decisions happen on the item above.",
 
 	roundKicker: "ROUND SUMMARY",
-	roundFeatures: (n) => `${n} feature${n === 1 ? "" : "s"}`,
+	roundAreas: (n) => `${n} area${n === 1 ? "" : "s"}`,
+	roundDetails: (n) => `${n} detail${n === 1 ? "" : "s"}`,
+	showDetails: (n) => `Show ${n} detail${n === 1 ? "" : "s"}`,
+	hideDetails: (n) => `Hide ${n} detail${n === 1 ? "" : "s"}`,
 	generatedAgo: (relative) => `generated ${relative}`,
 	regenerate: "Regenerate",
 	regenerating: "asking the agent…",
@@ -396,7 +402,10 @@ const CN: Copy = {
 	readOnlyEvidence: "只读证据——决定在上面的条目里做。",
 
 	roundKicker: "本轮摘要",
-	roundFeatures: (n) => `${n} 项功能`,
+	roundAreas: (n) => `${n} 个模块`,
+	roundDetails: (n) => `${n} 条要点`,
+	showDetails: (n) => `展开 ${n} 条要点`,
+	hideDetails: (n) => `收起 ${n} 条要点`,
 	generatedAgo: (relative) => `${relative}生成`,
 	regenerate: "重新生成",
 	regenerating: "正在请模型重写…",

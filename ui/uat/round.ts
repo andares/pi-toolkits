@@ -10,6 +10,7 @@ import { copyFor, localeOf, type Lang } from "./i18n";
 export interface FeatureRow {
 	text: string;
 	area?: string;
+	details: string[];
 	items: string[];
 	records: number;
 }

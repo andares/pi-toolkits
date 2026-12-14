@@ -125,8 +125,11 @@ export function buildRoundSummaryStep(input: { lang: UatLang }): string {
 	return [
 		"Round summary (one extra tool call):",
 		"- Call `uat_features` once with the complete list. It becomes the `Shipped this round` tab the operator screenshots.",
-		"- One sentence per feature: what the operator can now do, see, or stop worrying about. No file names, no function names, no versions.",
-		"- Merge hard: two sentences about the same screen or the same command are one feature. Aim for 6-14 rows, never more than 16, and never one row per change record.",
+		"- Report by module, the way an engineering lead reports upward: one row per module or area the round touched, never one row per change record, commit or test.",
+		"- Phrase each row in whichever way reports that module best: sum up what the module now does, pick out the one or two core features worth naming, or name the shared direction the batch of changes moved in (the effect it aims at).",
+		"- A module with several changes gets one row plus `details` highlights; a new system gets its own row and says what was added; a module with one small change can be a single row with no details.",
+		"- `details`: the few highlights inside the row that a reader would care about, each a concrete change. Skip renames, dependency bumps and internal refactors, and do not enumerate every change record.",
+		"- Do not pad the list and do not merge unrelated modules to hit a number: the list length follows the change set.",
 		'- Every sentence has to stand alone: no "this", no "above", no reference to another row.',
 		"- `items` on a row: the acceptance item ids it summarizes; they drive the record count under the sentence. Unknown ids are dropped.",
 		`- Language for this list: ${langName(input.lang)}.`,

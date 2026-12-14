@@ -104,7 +104,30 @@ const uatState = {
 	retired: [],
 	batches: [],
 	lang: "en",
-	round: { features: [], counts: { features: 0, items: 0, records: 0, verified: 0 } },
+	round: {
+		batch: "B-20261208-1042",
+		at,
+		features: [
+			{
+				text: "The payment module now handles refunds end to end.",
+				area: "payment",
+				details: [
+					"Refunds can be issued from the order page.",
+					"A refund no longer blocks the month close.",
+				],
+				items: ["U-1"],
+				records: 2,
+			},
+			{
+				text: "Credentials stay behind a prompt in every mode.",
+				area: "permission",
+				details: [],
+				items: ["U-2"],
+				records: 1,
+			},
+		],
+		counts: { features: 2, details: 2, items: 2, records: 3, verified: 0 },
+	},
 	counts: {
 		items: 2,
 		open: 2,

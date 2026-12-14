@@ -74,6 +74,17 @@ describe("clustering work order", () => {
 		const withoutStep = kickoff("cn").replace(step, "");
 		expect(withoutStep).not.toMatch(/language/i);
 	});
+
+	it("reports by module and asks for highlights instead of a row quota", () => {
+		const step = buildRoundSummaryStep({ lang: "en" });
+		expect(step).toContain("Report by module");
+		expect(step).toContain("shared direction");
+		expect(step).toContain("one or two core features");
+		expect(step).toContain("`details`");
+		expect(step).toContain("list length follows the change set");
+		expect(step).not.toContain("6-14");
+		expect(step).not.toContain("never more than 16");
+	});
 });
 
 describe("round summary kickoff", () => {

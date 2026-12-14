@@ -19,7 +19,13 @@ import {
 	readEvents,
 } from "./ledger.js";
 import { registerUatFeaturesTool } from "./features-tool.js";
-import { MAX_FEATURE_CHARS, MAX_FEATURES_PER_ROUND, UAT_FEATURES_TOOL } from "./constants.js";
+import {
+	MAX_FEATURE_CHARS,
+	MAX_FEATURE_DETAIL_CHARS,
+	MAX_FEATURE_DETAILS,
+	MAX_FEATURES_PER_ROUND,
+	UAT_FEATURES_TOOL,
+} from "./constants.js";
 
 const fixedNow = new Date(2026, 11, 8, 13, 54);
 
@@ -65,8 +71,13 @@ function harness(options: { active?: boolean; batch?: string } = {}): ToolDef {
 
 const ctx = { cwd: "" } as unknown as ExtensionContext;
 
-function row(text: string, items?: string[], area?: string): Record<string, unknown> {
-	return { text, items, area };
+function row(
+	text: string,
+	items?: string[],
+	area?: string,
+	details?: string[],
+): Record<string, unknown> {
+	return { text, items, area, details };
 }
 
 describe("uat_features", () => {
@@ -132,6 +143,40 @@ describe("uat_features", () => {
 		expect(features).toMatchObject({ features: [{ items: ["U-1"] }] });
 	});
 
+	it("writes module rows with their highlights", async () => {
+		const tool = harness({ batch: "B-2" });
+		const result = await tool.execute(
+			"t",
+			{
+				features: [
+					row(
+						"The payment module now handles refunds end to end.",
+						[],
+						"payment",
+						[
+							"Refunds can be issued from the order page.",
+							"A refund no longer blocks the month close.",
+						],
+					),
+				],
+			},
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(result.isError).toBeFalsy();
+		const state = deriveState([], readEvents(ledgerPath(root)).events);
+		expect(state.round.features[0]).toMatchObject({
+			text: "The payment module now handles refunds end to end.",
+			area: "payment",
+			details: [
+				"Refunds can be issued from the order page.",
+				"A refund no longer blocks the month close.",
+			],
+		});
+		expect(state.round.counts.details).toBe(2);
+	});
+
 	it("falls back to the latest batch when no clustering run is in flight", async () => {
 		appendEvent(ledgerPath(root), {
 			v: 1,
@@ -164,7 +209,7 @@ describe("uat_features", () => {
 		expect(blank.content[0].text).toContain("row 2");
 	});
 
-	it("enforces the sentence and row caps", async () => {
+	it("enforces the sentence and row payload caps", async () => {
 		const tool = harness();
 		const long = await tool.execute(
 			"t",
@@ -179,14 +224,58 @@ describe("uat_features", () => {
 		const many = await tool.execute(
 			"t",
 			{
-				features: Array.from({ length: MAX_FEATURES_PER_ROUND + 1 }, (_, index) => row(`Feature ${index}.`)),
+				features: Array.from({ length: MAX_FEATURES_PER_ROUND + 1 }, (_, index) =>
+					row(`Feature ${index}.`),
+				),
 			},
 			undefined,
 			undefined,
 			ctx,
 		);
 		expect(many.isError).toBe(true);
-		expect(many.content[0].text).toContain("merge related features");
+		expect(many.content[0].text).toContain("payload limit");
+	});
+
+	it("refuses an empty, long or over-count detail and names it", async () => {
+		const tool = harness();
+		const blank = await tool.execute(
+			"t",
+			{ features: [row("Alpha.", [], "ask", ["  "])] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(blank.isError).toBe(true);
+		expect(blank.content[0].text).toContain("detail 1 is empty");
+
+		const long = await tool.execute(
+			"t",
+			{ features: [row("Alpha.", [], "ask", ["x".repeat(MAX_FEATURE_DETAIL_CHARS + 1)])] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(long.isError).toBe(true);
+		expect(long.content[0].text).toContain(`limit is ${MAX_FEATURE_DETAIL_CHARS}`);
+
+		const many = await tool.execute(
+			"t",
+			{
+				features: [
+					row(
+						"Alpha.",
+						[],
+						"ask",
+						Array.from({ length: MAX_FEATURE_DETAILS + 1 }, (_, index) => `Detail ${index}.`),
+					),
+				],
+			},
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(many.isError).toBe(true);
+		expect(many.content[0].text).toContain(`the limit is ${MAX_FEATURE_DETAILS}`);
 	});
 
 	it("replaces the previous list rather than appending to it", async () => {

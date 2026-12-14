@@ -1558,6 +1558,100 @@ pd-editor {
 	color: var(--muted);
 }
 
+/* A row with details is one disclosure button: sentence + meta line on top,
+   the highlights below once opened. Rows without details stay plain. */
+.round-head {
+	display: block;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	text-align: left;
+}
+
+.round-head:focus-visible {
+	outline: 2px solid var(--leaf);
+	outline-offset: 4px;
+	border-radius: 8px;
+}
+
+.round-head:hover .round-dcount {
+	text-decoration: underline;
+}
+
+.round-head:hover .round-chev {
+	stroke: var(--leaf-deep);
+}
+
+.round-meta {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-top: 6px;
+}
+
+.round-meta .round-tag {
+	margin: 0;
+}
+
+.round-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+
+.round-dcount {
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--leaf-deep);
+}
+
+.round-chev {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: var(--muted);
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	transition: transform 160ms ease;
+}
+
+.round-head[aria-expanded="true"] .round-chev {
+	transform: rotate(180deg);
+}
+
+.round-details {
+	display: grid;
+	gap: 4px;
+	margin: 10px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.round-details li {
+	position: relative;
+	padding-left: 16px;
+	font-size: 15px;
+	line-height: 1.5;
+	color: var(--muted);
+}
+
+.round-details li::before {
+	content: "";
+	position: absolute;
+	top: 9px;
+	left: 2px;
+	width: 3px;
+	height: 3px;
+	border-radius: 50%;
+	background: var(--muted);
+}
+
 .round-empty {
 	margin: 26px 0 6px;
 	font-size: 14px;

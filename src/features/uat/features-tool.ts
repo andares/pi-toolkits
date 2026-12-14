@@ -15,6 +15,8 @@ import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	MAX_FEATURE_CHARS,
+	MAX_FEATURE_DETAIL_CHARS,
+	MAX_FEATURE_DETAILS,
 	MAX_FEATURES_PER_ROUND,
 	UAT_FEATURES_TOOL,
 } from "./constants.js";
@@ -33,10 +35,23 @@ const PARAMS = Type.Object({
 	features: Type.Array(
 		Type.Object({
 			text: Type.String({
-				description: "One user-facing sentence that stands on its own (no file or function names).",
+				description: "One module-level outcome that stands on its own (no file or function names).",
 			}),
 			area: Type.Optional(
 				Type.String({ description: "Short area label used under the sentence, e.g. permission." }),
+			),
+			details: Type.Optional(
+				Type.Array(
+					Type.String({
+						description:
+							"One highlight inside the row: a concrete change a reader would care about.",
+					}),
+					{
+						maxItems: MAX_FEATURE_DETAILS,
+						description:
+							"A few highlights under the row sentence; omit when the module's change is one sentence's worth.",
+					},
+				),
 			),
 			items: Type.Optional(
 				Type.Array(
@@ -49,21 +64,27 @@ const PARAMS = Type.Object({
 		{
 			minItems: 1,
 			maxItems: MAX_FEATURES_PER_ROUND,
-			description: "The whole list, in display order: left column first, one sentence per feature.",
+			description: "The whole list, in display order: left column first, one row per module or area.",
 		},
 	),
 });
 
 const DESCRIPTION = `Write the \`Shipped this round\` list on the acceptance page.
 
-One row is one user-facing feature in a sentence — what the operator can now do, see, or
-stop worrying about. The operator screenshots this list, so merge aggressively: a normal
-round is 6-14 rows, never one row per change record. Every call replaces the whole list;
-the page updates immediately and keeps the latest call.`;
+One row is one module or area the round touched — the way an engineering lead reports upward:
+what that part of the product now does, not a list of change records. There are three ways to
+phrase a row: sum up what the module does now, name the one or two core features worth picking
+out, or name the shared direction the batch of changes moved the module in. Put the few
+highlights inside a row in \`details\`; skip work nobody outside the repo would notice. The list
+length follows the change set: never pad it, and never merge unrelated modules to hit a number.
+
+One call carries the complete list. A second call replaces the first.`;
 
 const GUIDELINES = [
-	"One sentence per feature, written for someone who did not watch the work: no file names, no function names.",
-	"Merge rows that describe the same screen or the same command; a longer list is not a better summary.",
+	"Group by module or area. A row is that module's outcome for this round, not a change record, a commit or a test.",
+	"Phrase the row as one of: a summary of what the module now does, the one or two core features worth naming, or the shared direction the batch of changes moved in.",
+	"`details`: a few highlights inside the row, only the ones worth a line. Skip renames, dependency bumps and internal refactors, and do not enumerate every change record.",
+	"A module with one small change can be a row with no details; a new system gets its own row.",
 	"Pass the acceptance item ids a sentence summarizes in `items` — the page counts their records under the sentence.",
 	"Call it once with the complete list; a second call replaces the first instead of adding to it.",
 ];
@@ -109,7 +130,7 @@ export function registerUatFeaturesTool(pi: ExtensionAPI, options: UatFeaturesTo
 			}
 			if (rows.length > MAX_FEATURES_PER_ROUND) {
 				return errorResult(
-					`uat_features: ${rows.length} rows is more than the ${MAX_FEATURES_PER_ROUND}-row limit — merge related features.`,
+					`uat_features: ${rows.length} rows is more than the ${MAX_FEATURES_PER_ROUND}-row payload limit — that is a guard against a runaway list, not a target; group by module and merge only rows that describe the same area.`,
 				);
 			}
 
@@ -130,6 +151,26 @@ export function registerUatFeaturesTool(pi: ExtensionAPI, options: UatFeaturesTo
 					);
 				}
 				const area = row.area?.trim() || undefined;
+				if ((row.details?.length ?? 0) > MAX_FEATURE_DETAILS) {
+					return errorResult(
+						`uat_features: row ${index + 1} has ${row.details?.length} details; the limit is ${MAX_FEATURE_DETAILS}. Keep the highlights and drop the inventory.`,
+					);
+				}
+				const details: string[] = [];
+				for (const [detailIndex, raw] of (row.details ?? []).entries()) {
+					const detail = raw.trim();
+					if (detail === "") {
+						return errorResult(
+							`uat_features: row ${index + 1} detail ${detailIndex + 1} is empty.`,
+						);
+					}
+					if (detail.length > MAX_FEATURE_DETAIL_CHARS) {
+						return errorResult(
+							`uat_features: row ${index + 1} detail ${detailIndex + 1} is ${detail.length} characters; the limit is ${MAX_FEATURE_DETAIL_CHARS}. Tighten it.`,
+						);
+					}
+					details.push(detail);
+				}
 				const items = [...new Set((row.items ?? []).map((id) => id.trim()).filter(Boolean))].filter(
 					(id) => {
 						if (live.has(id)) return true;
@@ -142,6 +183,7 @@ export function registerUatFeaturesTool(pi: ExtensionAPI, options: UatFeaturesTo
 				features.push({
 					text,
 					area,
+					details: details.length === 0 ? undefined : details,
 					items: items.length === 0 ? undefined : items,
 				});
 			}

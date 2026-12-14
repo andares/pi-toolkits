@@ -1620,7 +1620,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `check` / `uncheck` | 页面 | 验收决定，即时落盘 |
 | `reject` / `unreject` / `send` | 页面 | 打回（带整改备注，≤2000 字）、撤销打回、Continue 的交付标记 |
 | `amend` / `merge` / `drop` | `uat_item` | 修订 / 合并 / 作废（`drop` 可只读记录 id 而不建项） |
-| `features` | `uat_features` | 整份「本轮交付」清单（一次调用写全，最新一条生效；每条带 `text` + 可选 `area` + 关联 item id） |
+| `features` | `uat_features` | 整份「本轮交付」清单（一次调用写全，最新一条生效；每条带 `text` + 可选 `area` + 可选 `details` 要点 + 关联 item id） |
 | `lang` | 页面语言开关 / `/ask-uat --lang` | 页面语言（`en`/`cn`，最新一条生效，默认 `en`） |
 
 派生（`deriveState`，纯函数）：
@@ -1639,8 +1639,9 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 - `merge` 把源项的记录并入目标并隐藏源；`drop` 只标记，事件不删。
 - `lang` = 最后一条 `lang` 事件的取值，没有就是 `en`（老账本行为不变）。
 - `round` = 最后一条 `features` 事件 + 解析后的项：`feature.items` 只保留存活 id（dropped/merged/未知都丢掉，
-  句子留着、记录数诚实地缩小）；`area` 取事件自带值，否则第一条存活项的 `area`；
-  `counts` 的统计集 = 该清单声明的批次（不存在或已无存活项时退到全部存活项），`verified` = 其中已勾且未重开。
+  句子留着、记录数诚实地缩小）；`area` 取事件自带值，否则第一条存活项的 `area`；`details` 原样保留
+  （旧事件没有就是空数组，页面按平铺行渲染）；`counts` 的统计集 = 该清单声明的批次（不存在或已无存活项时
+  退到全部存活项），`verified` = 其中已勾且未重开，`details` = 各行的要点总数。
 
 ### 决策（崔总 2026-11-12 定）
 
@@ -1689,13 +1690,26 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
    已无存活项时页头数字退回全部存活项。
 4. **生成只有一个入口 `uat_features`**，一次调用写整份清单（原子；模型中断不会留半份）；工具只在相位内或
    `/ask-uat summary` 的那一轮可写（`summaryTurn` 授权 + `agent_end` 收回）。
-5. **合并优先**：典型 6–14 条、硬顶 16 条、单句 ≤200 字符；记录数由关联项反算，不靠模型数数。
+5. ~~**合并优先**：典型 6–14 条、硬顶 16 条、单句 ≤200 字符；记录数由关联项反算，不靠模型数数。~~ **2026-12-14 修订**：改为按模块两级归纳 —— 列表长度跟随变更集，不设凑数目标（见下节）。
 6. **落账本、最新一条生效**：重开页面不需要重新生成，随 git 走。
 7. **双语是整页的**：页面自有文案进 `ui/uat/i18n.ts` 两张表（类型约束键集合），日期与相对时间也跟随；
    服务端错误带稳定 `code`，页面按 code 取文案。终端通知与命令面板仍英文。
 8. **只有生成的句子跟随语言**：验收项继续跟随项目文档；切语言不动已有句子（下一次生成才跟随）。
-9. **交付视图不显示验收状态**：只有编号 + 一句话 + area/记录数，截图保持干净。
+9. **交付视图不显示验收状态**：一级只有编号 + 模块结果 + area/记录数 + 要点数；点开才显示 `details` 的几条重点（老账本没有细则就是平铺行、没有箭头），截图保持干净。
 10. **页面关着也能重写**：`/ask-uat summary` 走同一份工作单（`buildRoundSummaryKickoff`）。
+
+### 决策（崔总 2026-12-14 定：本轮交付按模块两级归纳）
+
+1. **一级 = 大模块/大面，不是功能流水账**：一轮变更先按模块归并，一行说这个模块这轮成了什么样。
+   三种口径任选：整块总结这个模块做了什么、只挑这一轮 1–2 条核心功能、或提炼这批变更共同的方向/效果
+   （实现了什么、往哪个方向改进）。像项目经理向上汇报，不逐条报工。
+2. **二级 = 挑选过的重点**：`details` 每行一条可读改动，通常 2–5 条；改名、依赖升级、内部重构、
+   无感的一行修复不列。模块只有一条小改动时可以没有细则；新增系统单独一行说新增了什么。
+3. **不设组数配额**：删除「典型 6–14 条、硬顶 16 条」；列表长度跟随变更集（半个月的大轮可以十几行）。
+   `MAX_FEATURES_PER_ROUND = 24` 只是账本载荷护栏、`MAX_FEATURE_DETAILS = 6` 同理，都不是生成目标。
+4. **旧账本兼容**：`details` 是可选字段；没有它的旧 `features` 事件按平铺行渲染，不出现展开箭头。
+5. **交互**：一级行整行是 disclosure（键盘可达、`aria-expanded`），点开只展开该行的细则；
+   行尾显示「N 条要点」，页头计数为「N 个模块 · M 条要点」。
 
 ### 决策（崔总 2026-12-10 定：`--clean` 清掉未确认项）
 
@@ -1732,7 +1746,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `src/features/uat/state.ts` | 主仓解析（worktree）、框架检测、快照加载 |
 | `src/features/uat/record-tool.ts` | `record_change`（框架存在时激活） |
 | `src/features/uat/item-tool.ts` | `uat_item`（仅 `/ask-uat` 期间） |
-| `src/features/uat/features-tool.ts` | `uat_features`（相位内或 summary 那一轮可写；整份原子写入、悬空 id 丢弃） |
+| `src/features/uat/features-tool.ts` | `uat_features`（相位内或 summary 那一轮可写；整份原子写入、悬空 id 丢弃；一级模块句 + `details` 要点） |
 | `src/features/uat/language.ts` | `en`/`cn` 解析（含 `zh`/`zh-CN`/`english` 别名）、默认值、`langName`（唯一向模型点名语言的地方） |
 | `src/features/uat/prompt.ts` | 聚类工作单（末尾接摘要段）、`buildRoundSummaryStep`（语言指令唯一所在）、`buildRoundSummaryKickoff`、阶段横幅、计数行 |
 | `src/features/uat/server.ts` | `/api/state`、`/api/toggle`、`/api/reject`、`/api/unreject`、`/api/continue`、`/api/exit`、`/api/lang`、`/api/regenerate`、`/api/report`、closed 广播、closing/busy 锁、ledger mtime 监听；错误统一带 `code` |
@@ -1741,11 +1755,18 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `ui/uat/` + `ui/vite.config.uat.ts` | 第二套 Solid 单页（产物 `src/features/uat/assets/`） |
 | `ui/uat/i18n.ts` | 两张文案表 + `copyFor` / `localeOf`；新键两边都缺一不可 |
 | `ui/uat/round.ts` | 两列切分、相对时间、日期/时间戳、批次取项、meta 行（纯函数，可测） |
+| `ui/uat/App.tsx` | 本轮交付：一级模块行 + 可展开的 `details` 要点（按行句子记录展开态） |
 | `design/ask-uat.ptr` | 三块板：Acceptance — items / decisions / shipped this round |
 | `src/lib/web-review.ts` | spec/uat 共用的 HTTP 壳（token、Host/Origin、端口池、静态文件、SSE） |
 
 ### 已验证
 
+- 2026-12-14 本轮交付按模块两级归纳：`pnpm typecheck` / `pnpm ui:typecheck` 绿；`pnpm test` **70 文件 / 1218 测试**
+  全绿（新增 features 工具细则写入/校验 2 例、ledger 细则与坏行 2 例、prompt 模块口径 1 例）；
+  `pnpm ui:build` 更新 assets；`pnpm ui:test:browser` **16 例**全绿（新增 `ui/tests/uat-round.spec.ts` 4 例：
+  点击展开/收起、键盘 Enter 展开、无细则旧行无 disclosure、页头「N 个模块 · M 条要点」计数）。
+  设计稿 `design/ask-uat.ptr` 的 round board 改为 6 个模块示例（01 展开 4 条细则，其余收起），validate 0 error；
+  真实 pi 冒烟本轮未重跑（只动 UAT 工具/页面，无宿主 API 变化）。
 - 2026-12-11 取消备注自动保存：`pnpm typecheck` / `pnpm ui:typecheck` 绿；`pnpm test` **70 文件 / 1212 测试**全绿；
   `pnpm ui:test:browser` **12 例**全绿。Playwright 新增/改写三例：打字 1.2 s 内不产生任何 `/api/reject`、
   `Hide note` 写一次且 `Continue` 只交付一次、页头 `refresh` 之后仍是同一个 `pd-editor` 且光标留在 5。
