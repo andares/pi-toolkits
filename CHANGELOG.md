@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+## 1.7.0 — 2026-12-15
+
 - **ask-uat** — the `Shipped this round` tab now reports by module: one row per module or area the round touched, phrased as a summary of what the module now does, its one or two core features, or the direction the batch moved in, with a few highlights behind a click instead of a flat list of every change. Rows without highlights keep the flat layout, and the header counts modules and highlights separately.
 
 ## 1.6.3 — 2026-12-12
@@ -152,4 +154,5 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
