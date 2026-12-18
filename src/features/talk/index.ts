@@ -144,6 +144,40 @@ export function registerTalk(pi: ExtensionAPI, options: TalkOptions = {}): void 
 		}
 	}
 
+	/** Apply the optional spec handoff without ever dropping the plain Continue. */
+	function outgoingMessage(current: TalkSession, text: string, specMode: boolean): string {
+		if (!specMode) return text;
+		const spec = getSpecControl();
+		const ctx = ctxRef;
+		if (!spec) {
+			ctx?.ui.notify(
+				"ask-talk: spec mode is unavailable in this session — notes sent without it.",
+				"warning",
+			);
+			return text;
+		}
+		if (!ctx) return text;
+		try {
+			const result = spec.enterFromTalk(ctx, text, current.title);
+			if (result.status === "entered") return result.kickoff;
+			if (result.status === "blocked") {
+				ctx.ui.notify(
+					`ask-talk: notes sent, but spec mode was not entered — ${result.reason}.`,
+					"warning",
+				);
+			}
+		} catch (error) {
+			// The Continue was already accepted by the HTTP route. A failed phase
+			// transition must not cause silent message loss (or a second response).
+			const reason = error instanceof Error ? error.message : String(error);
+			ctx.ui.notify(
+				`ask-talk: notes sent, but spec mode was not entered — ${reason}.`,
+				"warning",
+			);
+		}
+		return text;
+	}
+
 	function startServer(current: TalkSession): Promise<TalkServerHandle> {
 		return startTalkServer({
 			session: current,
@@ -166,27 +200,7 @@ export function registerTalk(pi: ExtensionAPI, options: TalkOptions = {}): void 
 					replyText: current.text,
 				});
 				if (text.trim() === "") return;
-				let outgoing = text;
-				if (specMode) {
-					const spec = getSpecControl();
-					const ctx = ctxRef;
-					if (!spec) {
-						ctx?.ui.notify(
-							"ask-talk: spec mode is unavailable in this session — notes sent without it.",
-							"warning",
-						);
-					} else if (ctx) {
-						const result = spec.enterFromTalk(ctx, text, current.title);
-						if (result.status === "entered") outgoing = result.kickoff;
-						else if (result.status === "blocked") {
-							ctx.ui.notify(
-								`ask-talk: notes sent, but spec mode was not entered — ${result.reason}.`,
-								"warning",
-							);
-						}
-					}
-				}
-				pi.sendUserMessage(outgoing);
+				pi.sendUserMessage(outgoingMessage(current, text, specMode));
 			},
 		});
 	}

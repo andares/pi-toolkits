@@ -1,3 +1,6 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { createServer } from "node:net";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
@@ -63,9 +66,52 @@ async function typeComposer(page: Page, text: string): Promise<void> {
 	await page.keyboard.insertText(text);
 }
 
+/**
+ * This file gets its own mock process. The shared server's `/__reset` clears a
+ * global request log, so resetting it here can erase a concurrently running
+ * editor test's requests and turn a green suite into a timing-dependent one.
+ */
+let mock: ChildProcess | undefined;
+let origin = "";
+
+async function freePort(): Promise<number> {
+	const socket = createServer();
+	await new Promise<void>((resolve) => socket.listen(0, "127.0.0.1", resolve));
+	const address = socket.address();
+	if (address === null || typeof address === "string") throw new Error("no mock port");
+	const { port } = address;
+	await new Promise<void>((resolve) => socket.close(() => resolve()));
+	return port;
+}
+
+test.beforeAll(async () => {
+	const port = await freePort();
+	origin = `http://127.0.0.1:${port}`;
+	mock = spawn(process.execPath, [fileURLToPath(new URL("./mock-server.mjs", import.meta.url)), String(port)], {
+		stdio: "ignore",
+	});
+	for (let attempt = 0; attempt < 100; attempt += 1) {
+		try {
+			if ((await fetch(`${origin}/__reset`)).ok) return;
+		} catch {
+			// The listener is not ready yet.
+		}
+		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+	throw new Error("talk toggle mock server did not start");
+});
+
+test.afterAll(async () => {
+	if (!mock) return;
+	await new Promise<void>((resolve) => {
+		mock!.once("exit", () => resolve());
+		mock!.kill();
+	});
+});
+
 test.beforeEach(async ({ page }) => {
-	await page.request.get("/__reset");
-	await page.goto("/talk/?t=mock");
+	await page.request.get(`${origin}/__reset`);
+	await page.goto(`${origin}/talk/?t=mock`);
 });
 
 test("the switch sits inline left of the composer and keeps the footer one row", async ({ page }) => {
@@ -113,6 +159,22 @@ test("the switch toggles by click and keyboard and is saved with the draft", asy
 	await expect(toggle).toHaveAttribute("aria-checked", "false");
 	await page.keyboard.press("Enter");
 	await expect(toggle).toHaveAttribute("aria-checked", "true");
+});
+
+test("the saved switch survives an actual page refresh", async ({ page }) => {
+	const toggle = page.locator("footer button.spec-toggle");
+	await toggle.click();
+	await expect(toggle).toHaveAttribute("aria-checked", "true");
+	await expect
+		.poll(async () =>
+			(await requests(page, "/api/notes")).some(
+				(entry) => (entry.body as { specMode?: boolean } | undefined)?.specMode === true,
+			),
+		)
+		.toBe(true);
+
+	await page.reload();
+	await expect(page.locator("footer button.spec-toggle")).toHaveAttribute("aria-checked", "true");
 });
 
 test("Continue sends the switch state with the message", async ({ page }) => {

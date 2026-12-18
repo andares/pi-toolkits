@@ -356,6 +356,23 @@ describe("ask-talk command", () => {
 		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("ask-uat is open"), "warning");
 	});
 
+	it("keeps the plain Continue and warns when entering spec mode throws", async () => {
+		const h = harness();
+		const enterFromTalk = vi.fn((): SpecFromTalkResult => {
+			throw new Error("permission snapshot failed");
+		});
+		setSpecControl({ isActive: () => false, enterFromTalk });
+		await h.command();
+		const url = h.opened.mock.calls[0]?.[0] as string;
+		h.notify.mockClear();
+
+		const response = await post(url, "/api/continue", { message: "do not lose this", specMode: true });
+		expect(response.status).toBe(200);
+		expect(h.messages).toHaveBeenCalledTimes(1);
+		expect(h.messages.mock.calls[0]?.[0]).toBe("do not lose this");
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("permission snapshot failed"), "warning");
+	});
+
 	it("keeps the plain Continue when spec mode is already active", async () => {
 		const h = harness();
 		const enterFromTalk = vi.fn((): SpecFromTalkResult => ({ status: "already" }));

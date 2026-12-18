@@ -1562,7 +1562,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 - **开**：`Continue` 先用 `src/lib/spec-control.ts` 的 `enterFromTalk` 进入 spec 相位再送消息——talk 的批注+输入框文本作为 brief 原样嵌进 `buildSpecKickoffFromTalk`（目标 `specs/<slug>.md` 优先取会话标题，否则取 brief 首行），talk 的 kickoff 经 `pi.sendUserMessage` 发出，所以这一轮就带 spec 系统提示与 `spec_submit`。
 - **已在 spec 相位**：`enterFromTalk` 返回 `already`，按普通 Continue 发送，不重进相位。
-- **开不起来**（agent 正在跑 / UAT 相位打开 / control 未注册）：警告并仍按普通 Continue 发送——批注永不丢。
+- **开不起来**（agent 正在跑 / UAT 相位打开 / control 未注册 / 进入相位时抛错）：警告并仍按普通 Continue 发送——批注永不丢。HTTP 路由已先接受 Continue，所以异常绝不能让它变成「200 但消息没发」。
 - **相位归属不变**：talk 自身仍不注册工具/权限/提示；进入 spec 后的工具集、权限与退出全部由 spec 拥有（`spec-control` 只是注册表句柄，同 ask/permission-control 模式）。
 
 ### 落位
@@ -1583,7 +1583,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证（2026-11-25）
 
-- 2026-12-18 Spec mode 开关：`pnpm typecheck`、`pnpm ui:typecheck` 绿；`pnpm test` **70 文件 / 1228 测试**全绿（spec 控制 3 例、prompt 1 例、talk server 2 例、talk 命令 5 例）；`pnpm ui:build` 已更新 `src/features/review-page/assets/`；`pnpm ui:test:browser` **22 例**全绿（新增 `ui/tests/talk-spec-toggle.spec.ts` 4 例：1440px 单行 76px 底栏、开关左于 composer 且垂直居中、700px 同排、点击/键盘 Space+Enter、`/api/notes` 持久化与 Continue 请求体 `specMode` true/false）。本轮未重跑 `pnpm check:compat`（无新宿主 API：只用到已有 `isIdle` / `setActiveTools` / `sendUserMessage`）。
+- 2026-12-18 Spec mode 开关：`pnpm typecheck`、`pnpm ui:typecheck` 绿；`pnpm test` **70 文件 / 1229 测试**全绿（spec 控制 3 例、prompt 1 例、talk server 2 例、talk 命令 6 例，含 enterFromTalk 抛错仍发原文）；`pnpm ui:build` 已更新 `src/features/review-page/assets/`；`pnpm ui:test:browser` **23 例**全绿（`ui/tests/talk-spec-toggle.spec.ts` 5 例：1440px 单行 76px 底栏、开关左于 composer 且垂直居中、700px 同排、点击/键盘 Space+Enter、真实刷新保留状态、Continue 请求体 `specMode` true/false；该文件用独立 mock 进程，避免 `/__reset` 清掉并行用例的共享请求日志）。本轮未重跑 `pnpm check:compat`（无新宿主 API：只用到已有 `isIdle` / `setActiveTools` / `sendUserMessage`）。
 - 2026-12-08 输入层换成 `@andares/pdeditor`：批注框与底栏 `Composer` 都走 `ui/src/PdTextarea.tsx`；Composer 的「1 行 ↔ 40vh/220px 封顶」「pointerup 之后才收缩」保持不变，`Cmd/Ctrl+Enter` 由宿主处理、PD 不插换行；提交边界读元素当前值而不是可能晚一拍的 signal。
 
 - 2026-12-08 导出 markdown：`pnpm typecheck` 绿；`pnpm test` **66 文件 / 1151 测试**全绿（新增 `ui/src/talk-export.test.ts` 17 例 + `server.test.ts` 的 `markdown` 字段断言）；`pnpm ui:typecheck` / `pnpm ui:build` 绿（`ui:check` 的构建通过，git-clean 断言待 assets 随本轮提交后成立）。Playwright（mock state + 构建产物 + 真实 `download` 事件）：文件名 `ask-talk-2026-12-09-1530.md`、英文题头 `Model/Time/Characters·Blocks·Notes`、中文题头 `模型：`、批注紧跟所在块、多行批注共一个引用块、代码围栏含内部空行逐字节不变、草稿节 `## My message` / `## 我的补充`、`sent` 态仍可下载；真实 pi 1.8.0 会话（tmux）`/ask-talk` → 页面 `/api/state` 每项都有 `markdown`、点下载落盘内容与页面一致；`pi -p … --tools ''` 回 `OK`。
