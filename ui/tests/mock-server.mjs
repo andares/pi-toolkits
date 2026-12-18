@@ -74,6 +74,7 @@ const talkState = {
 	notes: {},
 	draft: "",
 	sent: false,
+	specMode: false,
 };
 
 const uatItem = (id, title, rejected = false) => ({
@@ -221,6 +222,7 @@ function resetState() {
 	talkState.notes = {};
 	talkState.draft = "";
 	talkState.sent = false;
+	talkState.specMode = false;
 	for (const item of uatState.items) {
 		delete item.rejectedAt;
 		delete item.rejectNote;
@@ -277,6 +279,7 @@ const server = createServer(async (request, response) => {
 		if (path === "/api/notes" && body) {
 			talkState.notes = body.notes ?? talkState.notes;
 			talkState.draft = body.draft ?? talkState.draft;
+			if (typeof body.specMode === "boolean") talkState.specMode = body.specMode;
 		}
 		if (path === "/api/reject" && body) {
 			for (const item of uatState.items) {

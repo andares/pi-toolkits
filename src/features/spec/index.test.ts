@@ -15,6 +15,7 @@ import type { ExtensionAPI, ExtensionContext, InputEvent, InputEventResult, Tool
 import type { GateHub, GateVerdict } from "../../lib/gates.js";
 import { setPermissionControl, type PermissionControl } from "../../lib/permission-control.js";
 import { setAskControl } from "../../lib/ask-control.js";
+import { getSpecControl, setSpecControl } from "../../lib/spec-control.js";
 import { LEGACY_SPEC_PHASE_TOOL, UAT_PHASE_TOOL } from "../../lib/phases.js";
 import { registerSpec, SPEC_COMMAND, SPEC_SUBMIT_TOOL } from "./index.js";
 import { createSpecSession } from "./store.js";
@@ -45,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
 	setPermissionControl(undefined);
 	setAskControl(undefined);
+	setSpecControl(undefined);
 	rmSync(agentDir, { recursive: true, force: true });
 	rmSync(workDir, { recursive: true, force: true });
 });
@@ -216,6 +218,61 @@ async function waitUntilClosed(url: string): Promise<void> {
 	}
 	throw new Error(`server on port ${port} never closed`);
 }
+
+describe("spec control for ask-talk", () => {
+	it("enters spec review from a talk brief and names the file from the title", () => {
+		const h = harness();
+		const control = getSpecControl();
+		expect(control).toBeDefined();
+		expect(control!.isActive()).toBe(false);
+
+		const result = control!.enterFromTalk(h.ctx, "## Notes on your last reply\n\n- fix it", "Renew the watcher");
+		expect(result.status).toBe("entered");
+		if (result.status === "entered") {
+			expect(result.kickoff).toContain("Target file: `specs/renew-the-watcher.md`");
+			expect(result.kickoff).toContain("- fix it");
+		}
+		expect(h.control.enableDefaults).toHaveBeenCalledWith(h.ctx);
+		expect(h.activeTools()).toContain(SPEC_SUBMIT_TOOL);
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("specs/renew-the-watcher.md"), "info");
+		expect(control!.isActive()).toBe(true);
+
+		// A second Continue while the review is active leaves the phase alone.
+		const again = control!.enterFromTalk(h.ctx, "other brief", "Other title");
+		expect(again).toEqual({ status: "already" });
+	});
+
+	it("blocks a busy agent or an open UAT page without changing state", () => {
+		const h = harness();
+		const control = getSpecControl()!;
+		(h.ctx as unknown as { isIdle: () => boolean }).isIdle = () => false;
+		const busy = control.enterFromTalk(h.ctx, "brief", "Title");
+		expect(busy.status).toBe("blocked");
+		if (busy.status === "blocked") expect(busy.reason).toContain("still running");
+		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+
+		(h.ctx as unknown as { isIdle: () => boolean }).isIdle = () => true;
+		h.pi.setActiveTools([...h.activeTools(), UAT_PHASE_TOOL]);
+		const uat = control.enterFromTalk(h.ctx, "brief", "Title");
+		expect(uat.status).toBe("blocked");
+		if (uat.status === "blocked") expect(uat.reason).toContain("ask-uat");
+		expect(control.isActive()).toBe(false);
+	});
+
+	it("leaves ask mode before entering and falls back to the brief for the file name", () => {
+		const h = harness();
+		const exit = vi.fn();
+		setAskControl({ isActive: () => true, exit });
+		const control = getSpecControl()!;
+		const result = control.enterFromTalk(h.ctx, "## Add a queue\n\ndetail");
+		expect(result.status).toBe("entered");
+		if (result.status === "entered") {
+			expect(result.kickoff).toContain("Target file: `specs/add-a-queue.md`");
+		}
+		expect(exit).toHaveBeenCalledWith(h.ctx);
+	});
+});
 
 describe("ask-spec command", () => {
 	it("enters spec mode: permission on, submit tool active, kickoff sent", async () => {

@@ -7,6 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { setSpecControl, type SpecFromTalkResult } from "../../lib/spec-control.js";
 import { registerTalk, TALK_COMMAND } from "./index.js";
 
 /**
@@ -42,6 +43,7 @@ const cleanups: Array<() => void> = [];
 
 afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup();
+	setSpecControl(undefined);
 });
 
 function assistant(text: string): object {
@@ -134,6 +136,7 @@ async function state(url: string): Promise<{
 	notes: Record<string, string>;
 	draft: string;
 	sent: boolean;
+	specMode: boolean;
 }> {
 	const response = await fetch(localUrl(url, "/api/state"));
 	expect(response.status).toBe(200);
@@ -187,7 +190,12 @@ describe("ask-talk command", () => {
 		await h.command();
 		const url = h.opened.mock.calls[0]?.[0] as string;
 		const before = await state(url);
-		await post(url, "/api/notes", { notes: { [before.items[1].id]: "old note" }, draft: "old draft" });
+		await post(url, "/api/notes", {
+			notes: { [before.items[1].id]: "old note" },
+			draft: "old draft",
+			specMode: true,
+		});
+		expect((await state(url)).specMode).toBe(true);
 
 		h.setReply("## Beta\n\nsecond reply");
 		await h.command();
@@ -196,6 +204,7 @@ describe("ask-talk command", () => {
 		expect(after.items.map((item) => item.label)).toEqual(["## Beta", "second reply"]);
 		expect(after.notes).toEqual({});
 		expect(after.draft).toBe("");
+		expect(after.specMode).toBe(false);
 		// Same server, new content: the refresh is broadcast to the open tab AND the
 		// window is opened again, so a closed tab comes back with the new reply.
 		expect(h.opened).toHaveBeenCalledTimes(2);
@@ -271,6 +280,107 @@ describe("ask-talk command", () => {
 		const message = h.messages.mock.calls[0]?.[0] as string;
 		expect(message).toContain("## Your last reply (full text)");
 		expect(message).toContain("## Alpha\n\nfirst reply");
+	});
+
+	it("sends Continue as usual when the Spec mode switch is off", async () => {
+		const h = harness();
+		const enterFromTalk = vi.fn();
+		setSpecControl({ isActive: () => false, enterFromTalk });
+		await h.command();
+		const url = h.opened.mock.calls[0]?.[0] as string;
+		const current = await state(url);
+
+		const response = await post(url, "/api/continue", {
+			notes: { [current.items[1].id]: "fix this" },
+			message: "carry on",
+			specMode: false,
+		});
+		expect(response.status).toBe(200);
+		expect(enterFromTalk).not.toHaveBeenCalled();
+		expect(h.messages).toHaveBeenCalledTimes(1);
+		const message = h.messages.mock.calls[0]?.[0] as string;
+		expect(message).toContain("## Notes on your last reply");
+		expect(message).toContain("carry on");
+	});
+
+	it("enters spec mode from Continue when the Spec mode switch is on", async () => {
+		const h = harness();
+		const enterFromTalk = vi.fn(
+			(_ctx: ExtensionContext, brief: string, _title?: string): SpecFromTalkResult => ({
+				status: "entered",
+				kickoff: `SPEC KICKOFF\n${brief}`,
+			}),
+		);
+		setSpecControl({ isActive: () => false, enterFromTalk });
+		await h.command();
+		const url = h.opened.mock.calls[0]?.[0] as string;
+		const current = await state(url);
+
+		const response = await post(url, "/api/continue", {
+			notes: { [current.items[1].id]: "shape it" },
+			message: "write the spec",
+			specMode: true,
+		});
+		expect(response.status).toBe(200);
+		expect(enterFromTalk).toHaveBeenCalledTimes(1);
+		const [ctx, brief, title] = enterFromTalk.mock.calls[0]!;
+		expect(ctx).toBe(h.ctx);
+		expect(brief).toContain("## Notes on your last reply");
+		expect(brief).toContain("- shape it");
+		expect(brief).toContain("write the spec");
+		expect(title).toBe("Session Alpha");
+		expect(h.messages).toHaveBeenCalledTimes(1);
+		expect(h.messages.mock.calls[0]?.[0]).toBe(`SPEC KICKOFF\n${brief}`);
+	});
+
+	it("keeps the plain Continue and warns when spec mode is blocked", async () => {
+		const h = harness();
+		const enterFromTalk = vi.fn(
+			(): SpecFromTalkResult => ({ status: "blocked", reason: "ask-uat is open — /ask-uat off first" }),
+		);
+		setSpecControl({ isActive: () => false, enterFromTalk });
+		await h.command();
+		const url = h.opened.mock.calls[0]?.[0] as string;
+		const current = await state(url);
+		h.notify.mockClear();
+
+		const response = await post(url, "/api/continue", {
+			notes: { [current.items[1].id]: "still deliver me" },
+			message: "plain message",
+			specMode: true,
+		});
+		expect(response.status).toBe(200);
+		expect(h.messages).toHaveBeenCalledTimes(1);
+		expect(h.messages.mock.calls[0]?.[0]).toContain("plain message");
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("spec mode was not entered"), "warning");
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("ask-uat is open"), "warning");
+	});
+
+	it("keeps the plain Continue when spec mode is already active", async () => {
+		const h = harness();
+		const enterFromTalk = vi.fn((): SpecFromTalkResult => ({ status: "already" }));
+		setSpecControl({ isActive: () => true, enterFromTalk });
+		await h.command();
+		const url = h.opened.mock.calls[0]?.[0] as string;
+		h.notify.mockClear();
+
+		const response = await post(url, "/api/continue", { message: "keep reviewing", specMode: true });
+		expect(response.status).toBe(200);
+		expect(h.messages).toHaveBeenCalledTimes(1);
+		expect(h.messages.mock.calls[0]?.[0]).toBe("keep reviewing");
+		expect(h.notify).not.toHaveBeenCalled();
+	});
+
+	it("warns and keeps the plain Continue when spec mode is unavailable", async () => {
+		const h = harness();
+		await h.command();
+		const url = h.opened.mock.calls[0]?.[0] as string;
+		h.notify.mockClear();
+
+		const response = await post(url, "/api/continue", { message: "no spec here", specMode: true });
+		expect(response.status).toBe(200);
+		expect(h.messages).toHaveBeenCalledWith("no spec here");
+		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("unavailable"), "warning");
 	});
 
 	it("drops the page when the session changes, but not on a duplicate start event", async () => {

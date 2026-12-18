@@ -32,6 +32,7 @@ import type {
 import type { GateHub } from "../../lib/gates.js";
 import { getPermissionControl, type PermissionSnapshot } from "../../lib/permission-control.js";
 import { getAskControl } from "../../lib/ask-control.js";
+import { setSpecControl, type SpecFromTalkResult } from "../../lib/spec-control.js";
 import { LEGACY_SPEC_PHASE_TOOL, SPEC_PHASE_TOOL, UAT_PHASE_TOOL } from "../../lib/phases.js";
 import { frameworkReadiness } from "../init/parity.js";
 import { resolveProjectRoot } from "../uat/state.js";
@@ -42,6 +43,7 @@ import { openInBrowser } from "../../lib/opener.js";
 import {
 	buildSpecKickoff,
 	buildSpecKickoffFromBrief,
+	buildSpecKickoffFromTalk,
 	buildSpecResumeKickoff,
 	buildSpecSystemPrompt,
 	specTitleFromBrief,
@@ -184,6 +186,28 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 	function briefPlan(brief: string): { path: string; kickoff: string } {
 		const path = `specs/${specSlug(specTitleFromBrief(brief))}.md`;
 		return { path, kickoff: buildSpecKickoffFromBrief(brief, path) };
+	}
+
+	/**
+	 * Enter spec review from an ask-talk Continue whose "Spec mode" switch was on.
+	 * The talk message (notes + composer text) becomes the brief; the page title
+	 * names the target file when there is one.
+	 */
+	function enterFromTalk(target: ExtensionContext, brief: string, title?: string): SpecFromTalkResult {
+		if (active) return { status: "already" };
+		if (!target.isIdle()) {
+			return { status: "blocked", reason: "the agent is still running — finish or abort first" };
+		}
+		if (pi.getActiveTools().includes(UAT_PHASE_TOOL)) {
+			return { status: "blocked", reason: "ask-uat is open — /ask-uat off first" };
+		}
+		ctxRef = target;
+		cwd = canonicalize(target.cwd || process.cwd());
+		const subject = title?.trim() || specTitleFromBrief(brief);
+		const path = `specs/${specSlug(subject)}.md`;
+		const kickoff = buildSpecKickoffFromTalk(brief, path);
+		enterPhase(target, { path, kickoff });
+		return { status: "entered", kickoff };
 	}
 
 	/**
@@ -751,4 +775,6 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 		closeServer();
 		pi.setActiveTools(toolSetWithoutSubmit());
 	});
+
+	setSpecControl({ isActive: () => active, enterFromTalk });
 }

@@ -37,6 +37,7 @@ export function TalkPage(props: { initial: api.TalkState }) {
 	const [notes, setNotes] = createSignal<Record<string, string>>(props.initial.notes);
 	const [draft, setDraft] = createSignal(props.initial.draft);
 	const [sent, setSent] = createSignal(props.initial.sent);
+	const [specMode, setSpecMode] = createSignal(props.initial.specMode === true);
 	const [submitting, setSubmitting] = createSignal(false);
 	const [editing, setEditing] = createSignal<string>();
 	const [noteDraft, setNoteDraft] = createSignal("");
@@ -101,6 +102,7 @@ export function TalkPage(props: { initial: api.TalkState }) {
 			setNotes(next.notes);
 			setDraft(next.draft);
 			setSent(next.sent);
+			setSpecMode(next.specMode === true);
 			// A refresh denotes a new snapshot. Do not let an editor from the old
 			// reply leak its draft into the next Continue.
 			setEditing(undefined);
@@ -142,11 +144,15 @@ export function TalkPage(props: { initial: api.TalkState }) {
 		setManualClose(serverClosed);
 	}
 
-	function scheduleSave(nextNotes: Record<string, string>, nextDraft: string) {
+	function scheduleSave(
+		nextNotes: Record<string, string>,
+		nextDraft: string,
+		nextSpecMode: boolean = specMode(),
+	) {
 		if (saveTimer !== undefined) clearTimeout(saveTimer);
 		saveTimer = setTimeout(() => {
 			saveTimer = undefined;
-			void api.postTalkNotes(nextNotes, nextDraft).catch((cause: unknown) => {
+			void api.postTalkNotes(nextNotes, nextDraft, nextSpecMode).catch((cause: unknown) => {
 				// The port closes right after Continue; losing a late keystroke then is
 				// expected, not an error worth shouting about.
 				if (sent()) return;
@@ -174,6 +180,13 @@ export function TalkPage(props: { initial: api.TalkState }) {
 	function updateDraft(value: string) {
 		setDraft(value);
 		scheduleSave(notes(), value);
+	}
+
+	function toggleSpecMode() {
+		if (locked()) return;
+		const next = !specMode();
+		setSpecMode(next);
+		scheduleSave(notes(), draft(), next);
 	}
 
 	/** Include the note currently open in its editor, even without Save. */
@@ -238,7 +251,7 @@ export function TalkPage(props: { initial: api.TalkState }) {
 		}
 		setSubmitting(true);
 		try {
-			await api.postContinue(pendingNotes, message);
+			await api.postContinue(pendingNotes, message, specMode());
 			setSent(true);
 			setSubmitting(false);
 			setError(undefined);
@@ -473,6 +486,20 @@ export function TalkPage(props: { initial: api.TalkState }) {
 					</span>
 				</div>
 				<div class="footer-composer">
+					<button
+						type="button"
+						class="spec-toggle"
+						role="switch"
+						aria-checked={specMode() ? "true" : "false"}
+						title={specMode() ? t("talkSpecModeOn") : t("talkSpecModeOff")}
+						disabled={locked()}
+						onClick={toggleSpecMode}
+					>
+						<span class="spec-toggle-track" aria-hidden="true">
+							<span class="spec-toggle-knob" />
+						</span>
+						<span class="spec-toggle-label">{t("talkSpecMode")}</span>
+					</button>
 					<Composer
 						value={draft}
 						onInput={updateDraft}

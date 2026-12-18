@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildSpecKickoff,
 	buildSpecKickoffFromBrief,
+	buildSpecKickoffFromTalk,
 	buildSpecResumeKickoff,
 	buildSpecSystemPrompt,
 	INTERVIEW_GUIDE,
@@ -108,6 +109,19 @@ describe("brief-shaped kickoff", () => {
 		expect(specTitleFromBrief("```ts\nconst a = 1;\n```\nTop level ask")).toBe("Top level ask");
 		expect(specTitleFromBrief("### ")).toBe("spec");
 		expect(specTitleFromBrief("   ")).toBe("spec");
+	});
+});
+
+describe("talk-shaped kickoff", () => {
+	it("embeds the talk notes verbatim and names the target file", () => {
+		const brief = "## Notes on your last reply\n\n### Alpha\n\n> first reply\n\n- fix the intro\n\n## Operator's message\n\ncarry on";
+		const kickoff = buildSpecKickoffFromTalk(brief, "specs/renew-the-watcher.md");
+		expect(kickoff).toContain("Start spec review.");
+		expect(kickoff).toContain("Target file: `specs/renew-the-watcher.md`");
+		expect(kickoff).toContain(brief);
+		expect(kickoff).toContain("ask-talk");
+		expect(kickoff).toContain("spec_submit");
+		expect(kickoff).toContain("Do not implement anything yet.");
 	});
 });
 

@@ -155,6 +155,29 @@ export function buildSpecKickoffFromBrief(brief: string, specPath: string): stri
 	].join("\n");
 }
 
+/**
+ * Kickoff when `/ask-talk` continues with its "Spec mode" switch on.
+ *
+ * The brief is the complete talk message (block notes plus the operator's
+ * message), so it is embedded verbatim — those annotations are the requirement
+ * the spec has to answer. The target file is explicit for the same reason the
+ * bare-command kickoff makes it explicit: the agent writes the file named here.
+ */
+export function buildSpecKickoffFromTalk(brief: string, specPath: string): string {
+	return [
+		"Start spec review.",
+		`Target file: \`${specPath}\`.`,
+		"",
+		"The operator annotated your last reply with ask-talk. Use the notes and message below",
+		"as the requirement for the spec:",
+		"",
+		brief.trim(),
+		"",
+		"Explore the code before writing, ask me what you cannot infer, then write the spec file and",
+		"submit it with spec_submit. Do not implement anything yet.",
+	].join("\n");
+}
+
 export interface SpecResumeInput {
 	/** Spec file the interrupted review was writing, relative to the workspace. */
 	specPath: string;

@@ -12,6 +12,7 @@
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { openInBrowser } from "../../lib/opener.js";
+import { getSpecControl } from "../../lib/spec-control.js";
 import { parseBlocks } from "../review-page/blocks.js";
 import { extractHeadings } from "../review-page/headings.js";
 import { buildReplyMessage, type TalkNote } from "./message.js";
@@ -149,7 +150,7 @@ export function registerTalk(pi: ExtensionAPI, options: TalkOptions = {}): void 
 			portStart: options.portStart ?? PORT_START,
 			portAttempts: options.portAttempts,
 			closeDelayMs: options.closeDelayMs,
-			onContinue: ({ notes, message }) => {
+			onContinue: ({ notes, message, specMode }) => {
 				// off / shutdown / a session switch invalidates the snapshot at once;
 				// an already in-flight HTTP request must not leak into the next session.
 				if (session !== current) return;
@@ -165,7 +166,27 @@ export function registerTalk(pi: ExtensionAPI, options: TalkOptions = {}): void 
 					replyText: current.text,
 				});
 				if (text.trim() === "") return;
-				pi.sendUserMessage(text);
+				let outgoing = text;
+				if (specMode) {
+					const spec = getSpecControl();
+					const ctx = ctxRef;
+					if (!spec) {
+						ctx?.ui.notify(
+							"ask-talk: spec mode is unavailable in this session — notes sent without it.",
+							"warning",
+						);
+					} else if (ctx) {
+						const result = spec.enterFromTalk(ctx, text, current.title);
+						if (result.status === "entered") outgoing = result.kickoff;
+						else if (result.status === "blocked") {
+							ctx.ui.notify(
+								`ask-talk: notes sent, but spec mode was not entered — ${result.reason}.`,
+								"warning",
+							);
+						}
+					}
+				}
+				pi.sendUserMessage(outgoing);
 			},
 		});
 	}
@@ -252,6 +273,7 @@ export function registerTalk(pi: ExtensionAPI, options: TalkOptions = {}): void 
 				notes: {},
 				draft: "",
 				sent: false,
+				specMode: false,
 				inContext,
 			};
 

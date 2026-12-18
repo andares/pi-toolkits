@@ -216,6 +216,7 @@ button:disabled {
 }
 
 .ghost:focus-visible,
+.spec-toggle:focus-visible,
 .chip:focus-visible,
 .add:focus-visible,
 .rail-note:focus-visible,
@@ -1252,6 +1253,90 @@ pd-editor {
 }
 
 .footer-composer {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+/* Inline switch left of the composer: one 35px pill, the whole pill clicks. */
+.spec-toggle {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+	height: 35px;
+	padding: 0 13px 0 10px;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: rgba(255, 253, 251, 0.72);
+	color: rgba(43, 26, 36, 0.72);
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1;
+	white-space: nowrap;
+	transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+
+.spec-toggle:hover:not(:disabled) {
+	border-color: #d9a99c;
+	background: #fff7f4;
+	color: rgba(43, 26, 36, 0.9);
+	box-shadow: 0 4px 12px rgba(71, 27, 39, 0.08);
+}
+
+.spec-toggle[aria-checked="true"] {
+	border-color: rgba(224, 68, 107, 0.38);
+	background: linear-gradient(120deg, #fff3ee, #ffe5dd);
+	color: #a9304a;
+	box-shadow: 0 2px 10px rgba(224, 68, 107, 0.16);
+}
+
+.spec-toggle[aria-checked="true"]:hover:not(:disabled) {
+	border-color: rgba(224, 68, 107, 0.55);
+	background: linear-gradient(120deg, #ffefe9, #ffded5);
+	color: #9a2843;
+	box-shadow: 0 3px 14px rgba(224, 68, 107, 0.22);
+}
+
+.spec-toggle-track {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	width: 26px;
+	height: 15px;
+	padding: 2px;
+	border-radius: 999px;
+	background: #f1e1da;
+	box-shadow: inset 0 0 0 1px #e5cfc6;
+	transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.spec-toggle[aria-checked="false"]:hover:not(:disabled) .spec-toggle-track {
+	background: #edd8d0;
+	box-shadow: inset 0 0 0 1px #dcc0b7;
+}
+
+.spec-toggle[aria-checked="true"] .spec-toggle-track {
+	background: linear-gradient(100deg, var(--brand), var(--brand-2));
+	box-shadow: 0 1px 3px rgba(224, 68, 107, 0.32);
+}
+
+.spec-toggle-knob {
+	width: 11px;
+	height: 11px;
+	border-radius: 50%;
+	background: var(--surface);
+	box-shadow: 0 1px 2px rgba(71, 27, 39, 0.25);
+	transition: transform 0.15s ease;
+}
+
+.spec-toggle[aria-checked="true"] .spec-toggle-knob {
+	transform: translateX(11px);
+}
+
+.footer-composer .composer-input {
+	flex: 1;
 	min-width: 0;
 }
 
@@ -1542,7 +1627,10 @@ pd-editor {
 @media (prefers-reduced-motion: reduce) {
 	.outline-panel,
 	.outline-bar,
-	.composer-input {
+	.composer-input,
+	.spec-toggle,
+	.spec-toggle-track,
+	.spec-toggle-knob {
 		transition: none;
 	}
 

@@ -10,6 +10,7 @@ renames that heading to the version being published and refuses an empty section
 ## Unreleased
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
+- **ask-talk** — a "Spec mode" switch left of the footer composer starts spec review from Continue: off keeps the notes as a normal reply, on hands your annotations to the agent as the spec brief and names the spec file from the page title. The switch survives a page refresh and falls back to the plain Continue with a warning when spec mode cannot start.
 
 ## 1.7.0 — 2026-12-15
 

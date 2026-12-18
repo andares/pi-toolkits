@@ -72,6 +72,8 @@ export interface TalkState {
 	notes: Record<string, string>;
 	draft: string;
 	sent: boolean;
+	/** Continue should deliver the notes into spec mode after sending. */
+	specMode: boolean;
 }
 
 export type PageState = SpecState | TalkState;
@@ -97,17 +99,25 @@ export function fetchState(version?: number): Promise<PageState> {
 	return request<PageState>(version === undefined ? "/api/state" : `/api/state?version=${version}`);
 }
 
-export function postTalkNotes(notes: Record<string, string>, draft: string): Promise<{ ok: true }> {
+export function postTalkNotes(
+	notes: Record<string, string>,
+	draft: string,
+	specMode: boolean,
+): Promise<{ ok: true }> {
 	return request<{ ok: true }>("/api/notes", {
 		method: "POST",
-		body: JSON.stringify({ notes, draft }),
+		body: JSON.stringify({ notes, draft, specMode }),
 	});
 }
 
-export function postContinue(notes: Record<string, string>, message: string): Promise<{ ok: true }> {
+export function postContinue(
+	notes: Record<string, string>,
+	message: string,
+	specMode: boolean,
+): Promise<{ ok: true }> {
 	return request<{ ok: true }>("/api/continue", {
 		method: "POST",
-		body: JSON.stringify({ notes, message }),
+		body: JSON.stringify({ notes, message, specMode }),
 	});
 }
 

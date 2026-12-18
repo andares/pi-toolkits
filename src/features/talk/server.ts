@@ -44,6 +44,8 @@ export interface TalkSession {
 	/** Composer text — kept server-side so a page refresh does not erase it. */
 	draft: string;
 	sent: boolean;
+	/** The footer switch: Continue should enter spec mode after delivering the notes. */
+	specMode: boolean;
 	/** False when compaction pushed the reply out of the model's context. */
 	inContext: boolean;
 }
@@ -72,6 +74,7 @@ export interface TalkStatePayload {
 	notes: Record<string, string>;
 	draft: string;
 	sent: boolean;
+	specMode: boolean;
 }
 
 /** Everything except the rendered HTML, which needs the renderer. */
@@ -91,6 +94,7 @@ export function buildTalkState(session: TalkSession): TalkStatePayload {
 		notes: { ...session.notes },
 		draft: session.draft,
 		sent: session.sent,
+		specMode: session.specMode,
 	};
 }
 
@@ -129,7 +133,7 @@ export interface StartTalkServerOptions {
 	closeDelayMs?: number;
 	render?: (block: Pick<Block, "kind" | "text">) => string;
 	/** Fired once, as soon as Continue is accepted. */
-	onContinue?: (result: { notes: Record<string, string>; message: string }) => void;
+	onContinue?: (result: { notes: Record<string, string>; message: string; specMode: boolean }) => void;
 	onNotes?: (result: { notes: Record<string, string>; draft: string }) => void;
 	bindHost?: string;
 	urlHost?: string;
@@ -186,9 +190,10 @@ export async function startTalkServer(
 					ctx.json({ error: "this reply has already been sent" }, 409);
 					return true;
 				}
-				const body = (await ctx.readBody()) as { notes?: unknown; draft?: unknown };
+				const body = (await ctx.readBody()) as { notes?: unknown; draft?: unknown; specMode?: unknown };
 				const notes = sanitizeNotes(body.notes, options.session.blocks);
 				const draft = typeof body.draft === "string" ? body.draft.slice(0, MAX_DRAFT) : "";
+				if (typeof body.specMode === "boolean") options.session.specMode = body.specMode;
 				options.session.notes = notes;
 				options.session.draft = draft;
 				options.onNotes?.({ notes, draft });
@@ -211,16 +216,24 @@ export async function startTalkServer(
 					ctx.json({ error: "this reply has already been sent" }, 409);
 					return true;
 				}
-				const body = (await ctx.readBody()) as { notes?: unknown; message?: unknown };
+				const body = (await ctx.readBody()) as {
+					notes?: unknown;
+					message?: unknown;
+					specMode?: unknown;
+				};
 				const notes = sanitizeNotes(body.notes, options.session.blocks);
 				const message = typeof body.message === "string" ? body.message.slice(0, MAX_DRAFT) : "";
+				// A Continue that arrives before the debounced toggle save still wins.
+				const specMode =
+					typeof body.specMode === "boolean" ? body.specMode : options.session.specMode;
 				options.session.notes = notes;
 				options.session.draft = message;
+				options.session.specMode = specMode;
 				options.session.sent = true;
 				closing = true;
 				ctx.json({ ok: true });
 				ctx.broadcast("sent", { at: new Date().toISOString() });
-				options.onContinue?.({ notes, message });
+				options.onContinue?.({ notes, message, specMode });
 				setTimeout(() => void closeHandle(), closeDelayMs).unref();
 				return true;
 			}

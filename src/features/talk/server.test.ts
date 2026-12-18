@@ -34,6 +34,7 @@ function makeSession(overrides: Partial<TalkSession> = {}): TalkSession {
 		notes: {},
 		draft: "",
 		sent: false,
+		specMode: false,
 		inContext: true,
 		...overrides,
 	};
@@ -112,6 +113,7 @@ describe("buildTalkState", () => {
 		expect(state).not.toHaveProperty("version");
 		expect(state).not.toHaveProperty("history");
 		expect(state.sent).toBe(false);
+		expect(state.specMode).toBe(false);
 	});
 });
 
@@ -148,7 +150,7 @@ describe("talk server", () => {
 		}
 	});
 
-	it("stores notes and the draft so a page refresh does not lose them", async () => {
+	it("stores notes, the draft and the spec-mode switch so a page refresh does not lose them", async () => {
 		const session = makeSession();
 		const server = await serve(session);
 		try {
@@ -156,24 +158,63 @@ describe("talk server", () => {
 			const posted = await call(server.port, "/api/notes", {
 				method: "POST",
 				token: server.token,
-				body: { notes: { [blockId]: "reword me" }, draft: "half-typed thought" },
+				body: { notes: { [blockId]: "reword me" }, draft: "half-typed thought", specMode: true },
 			});
 			expect(posted.status).toBe(200);
 			expect(session.notes).toEqual({ [blockId]: "reword me" });
+			expect(session.specMode).toBe(true);
 			const state = (await call(server.port, `/api/state?t=${server.token}`)).json() as {
 				notes: Record<string, string>;
 				draft: string;
+				specMode: boolean;
 			};
 			expect(state.notes).toEqual({ [blockId]: "reword me" });
 			expect(state.draft).toBe("half-typed thought");
+			expect(state.specMode).toBe(true);
 		} finally {
 			await server.close();
 		}
 	});
 
+	it("hands Continue the spec-mode switch from the body, falling back to the stored value", async () => {
+		const fromBody: Array<{ message: string; specMode: boolean }> = [];
+		const bodyServer = await serve(makeSession(), {
+			onContinue: (result) => fromBody.push({ message: result.message, specMode: result.specMode }),
+		});
+		try {
+			const response = await call(bodyServer.port, "/api/continue", {
+				method: "POST",
+				token: bodyServer.token,
+				body: { message: "into spec", specMode: true },
+			});
+			expect(response.status).toBe(200);
+			expect(fromBody).toEqual([{ message: "into spec", specMode: true }]);
+		} finally {
+			await bodyServer.close();
+		}
+
+		const stored: Array<{ message: string; specMode: boolean }> = [];
+		const storedSession = makeSession({ specMode: true });
+		const storedServer = await serve(storedSession, {
+			onContinue: (result) => stored.push({ message: result.message, specMode: result.specMode }),
+		});
+		try {
+			const response = await call(storedServer.port, "/api/continue", {
+				method: "POST",
+				token: storedServer.token,
+				body: { message: "use stored switch" },
+			});
+			expect(response.status).toBe(200);
+			expect(stored).toEqual([{ message: "use stored switch", specMode: true }]);
+			expect(storedSession.specMode).toBe(true);
+		} finally {
+			await storedServer.close();
+		}
+	});
+
 	it("accepts exactly one Continue and refuses every later write", async () => {
 		const session = makeSession();
-		const received: Array<{ notes: Record<string, string>; message: string }> = [];
+		const received: Array<{ notes: Record<string, string>; message: string; specMode: boolean }> = [];
 		const server = await serve(session, {
 			onContinue: (result) => received.push(result),
 			// Keep the socket open long enough that the follow-up writes hit the

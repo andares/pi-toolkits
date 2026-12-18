@@ -1556,6 +1556,15 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 - 点击：`scrollIntoView` 到块 → 块描边闪 1.2s（`.is-target`）；spec 模式下目标块被「只看改动」隐藏时先展开。
 - 回到顶部：`IntersectionObserver` 盯 `.rail`，`!isIntersecting && rect.bottom <= 0`（**右栏整体滚出视口**）才出现；`bottom: calc(var(--footer-h) + 16px)`，`--footer-h` 由 `ResizeObserver` 写回 `:root`（talk 的输入框会长高）。**右缘对齐底栏**（`right: max(24px, (100vw - 1232px) / 2)`，即 footer 的右边）而不是对齐上面的索引条——索引条贴的是阅读列右缘，两者差 4–8px，看起来就是没对齐。≤1040px 单栏时索引条 `display:none`，回顶改判 `scrollY > 0.8 × 视口高`。
 
+### Spec mode 开关（2026-12-18）
+
+底栏输入框左侧新增 `Spec mode` 开关（设计稿 `design/ask-talk.ptr`：35px 胶囊、整枚是一个 `role="switch"` 按钮、沿用暖纸/玫瑰色系；关=纸白细边+中性拨杆，开=腮红渐变+玫瑰拨杆）。状态随 `/api/notes` 存进 `TalkSession.specMode`（刷新不丢），`Continue` 请求体也带 `specMode`（保存防抖还没落时以请求为准）；换新回复重置为关。
+
+- **开**：`Continue` 先用 `src/lib/spec-control.ts` 的 `enterFromTalk` 进入 spec 相位再送消息——talk 的批注+输入框文本作为 brief 原样嵌进 `buildSpecKickoffFromTalk`（目标 `specs/<slug>.md` 优先取会话标题，否则取 brief 首行），talk 的 kickoff 经 `pi.sendUserMessage` 发出，所以这一轮就带 spec 系统提示与 `spec_submit`。
+- **已在 spec 相位**：`enterFromTalk` 返回 `already`，按普通 Continue 发送，不重进相位。
+- **开不起来**（agent 正在跑 / UAT 相位打开 / control 未注册）：警告并仍按普通 Continue 发送——批注永不丢。
+- **相位归属不变**：talk 自身仍不注册工具/权限/提示；进入 spec 后的工具集、权限与退出全部由 spec 拥有（`spec-control` 只是注册表句柄，同 ask/permission-control 模式）。
+
 ### 落位
 
 | 文件 | 职责 |
@@ -1565,13 +1574,16 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `ui/src/talk-export.ts` | 导出的纯函数（题头、就地批注引用块、时间戳/文件名）与浏览器下载 |
 | `src/features/talk/sections.ts` | 块 → 章节路径（外层在前，` > ` 连接） |
 | `src/features/talk/message.ts` | 两段式消息（裁剪、补围栏、标题去 `#`、两种省略、compact 兜底） |
-| `src/features/talk/server.ts` | talk 路由（`/api/state`、`/api/notes`、`/api/continue`、`/api/close`）与载荷 |
-| `src/features/talk/index.ts` | `/ask-talk`（`off` 关闭）、刷新语义、会话生命周期、continue → `sendUserMessage` |
+| `src/features/talk/server.ts` | talk 路由（`/api/state`、`/api/notes`、`/api/continue`、`/api/close`）与载荷（含 `specMode`） |
+| `src/features/talk/index.ts` | `/ask-talk`（`off` 关闭）、刷新语义、会话生命周期、continue → `sendUserMessage`（`specMode` 开时先经 `enterFromTalk`） |
+| `src/lib/spec-control.ts` | talk → spec 的注册表句柄：`enterFromTalk` 返回 `entered` / `already` / `blocked` |
+| `design/ask-talk.ptr` | 底栏 Spec mode 开关设计稿（off/on 底栏 + 2× 细节） |
 | `ui/src/{App,SpecView,TalkPage,shared}.tsx` | 模式分发、两个视图、索引条/回顶/可伸缩输入框/带二次确认的手动关闭 |
 | `src/features/spec/server.ts` | `buildSpecState` 增加 `mode` 与 `headings`（跟随当前查看的版本） |
 
 ### 已验证（2026-11-25）
 
+- 2026-12-18 Spec mode 开关：`pnpm typecheck`、`pnpm ui:typecheck` 绿；`pnpm test` **70 文件 / 1228 测试**全绿（spec 控制 3 例、prompt 1 例、talk server 2 例、talk 命令 5 例）；`pnpm ui:build` 已更新 `src/features/review-page/assets/`；`pnpm ui:test:browser` **22 例**全绿（新增 `ui/tests/talk-spec-toggle.spec.ts` 4 例：1440px 单行 76px 底栏、开关左于 composer 且垂直居中、700px 同排、点击/键盘 Space+Enter、`/api/notes` 持久化与 Continue 请求体 `specMode` true/false）。本轮未重跑 `pnpm check:compat`（无新宿主 API：只用到已有 `isIdle` / `setActiveTools` / `sendUserMessage`）。
 - 2026-12-08 输入层换成 `@andares/pdeditor`：批注框与底栏 `Composer` 都走 `ui/src/PdTextarea.tsx`；Composer 的「1 行 ↔ 40vh/220px 封顶」「pointerup 之后才收缩」保持不变，`Cmd/Ctrl+Enter` 由宿主处理、PD 不插换行；提交边界读元素当前值而不是可能晚一拍的 signal。
 
 - 2026-12-08 导出 markdown：`pnpm typecheck` 绿；`pnpm test` **66 文件 / 1151 测试**全绿（新增 `ui/src/talk-export.test.ts` 17 例 + `server.test.ts` 的 `markdown` 字段断言）；`pnpm ui:typecheck` / `pnpm ui:build` 绿（`ui:check` 的构建通过，git-clean 断言待 assets 随本轮提交后成立）。Playwright（mock state + 构建产物 + 真实 `download` 事件）：文件名 `ask-talk-2026-12-09-1530.md`、英文题头 `Model/Time/Characters·Blocks·Notes`、中文题头 `模型：`、批注紧跟所在块、多行批注共一个引用块、代码围栏含内部空行逐字节不变、草稿节 `## My message` / `## 我的补充`、`sent` 态仍可下载；真实 pi 1.8.0 会话（tmux）`/ask-talk` → 页面 `/api/state` 每项都有 `markdown`、点下载落盘内容与页面一致；`pi -p … --tools ''` 回 `OK`。
