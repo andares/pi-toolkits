@@ -9,10 +9,12 @@ renames that heading to the version being published and refuses an empty section
 (`--skip-changelog` bypasses the gate).
 ## Unreleased
 
+<!-- Notes for the next release go here; `pnpm release` renames this heading. -->
+
+## 1.8.0 — 2026-12-23
+
 - **ask-uat** — `Shipped this round` rows are now short module headlines (about 10 Chinese characters, at most 12) naming the module and what it roughly gained, fixed or changed, with the concrete highlights still behind a click; Regenerate applies the new wording to an existing round.
 - **host compatibility** — verified on every published pi release from 1.2.0 through 1.11.0; no runtime code changes were needed, and the minimum supported host is now pi 1.2.0.
-
-<!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
 ## 1.7.1 — 2026-12-18
 
@@ -161,6 +163,7 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
 
