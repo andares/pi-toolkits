@@ -425,7 +425,7 @@ the terminal, with the page closed.
 **The page is bilingual.** The `中文 / EN` switch in the header (or `/ask-uat --lang cn|en`)
 changes the copy, the dates and the language of the generated list. The choice is one `lang`
 event in the project ledger, so it survives restarts and travels with the repo. Switching leaves
-existing sentences alone; the next generation follows the new choice. Acceptance items keep the
+existing headlines and details alone; the next generation follows the new choice. Acceptance items keep the
 project's own language — only the summary is written for the language you picked.
 
 **The rules that keep it honest**:

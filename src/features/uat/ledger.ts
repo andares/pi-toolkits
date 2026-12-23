@@ -142,7 +142,7 @@ export interface LangEvent extends BaseEvent {
 
 /** One row of the round summary as the model wrote it. */
 export interface FeaturePayload {
-	/** The module-level outcome, one sentence. */
+	/** Short module headline; legacy events may contain a longer sentence. */
 	readonly text: string;
 	readonly area?: string;
 	/** Highlights inside the row; omitted by older events, which render flat. */
@@ -779,7 +779,7 @@ function buildRoundView(
 
 	const features: UatFeatureView[] = (event?.features ?? []).map((feature) => {
 		// A dropped/merged/renamed item is no longer on the page: keep the
-		// sentence, forget the citation, and let the count shrink honestly.
+		// headline, forget the citation, and let the count shrink honestly.
 		const linked = unique((feature.items ?? []).map((id) => id.trim()))
 			.map((id) => byId.get(id))
 			.filter((item): item is UatItemView => item !== undefined);

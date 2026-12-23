@@ -30,7 +30,7 @@ export const MAX_FEATURE_CHARS = 200;
  * headlines are kept short by the prompt instead of a character count.
  */
 export const MAX_FEATURE_HEADLINE_HAN_CHARS = 12;
-/** Most highlights a row may carry under its sentence. */
+/** Most highlights a row may carry under its headline. */
 export const MAX_FEATURE_DETAILS = 6;
 /** Longest single detail line, in characters. */
 export const MAX_FEATURE_DETAIL_CHARS = 160;

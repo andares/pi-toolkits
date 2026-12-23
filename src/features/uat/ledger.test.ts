@@ -822,13 +822,22 @@ describe("page language and round summary", () => {
 		expect(parsed.skipped).toBe(1);
 	});
 
-	it("enforces the sentence cap while reading a hand-written event", () => {
+	it("keeps legacy long Chinese headlines while enforcing the payload cap", () => {
 		const valid = JSON.stringify({
 			v: 1,
 			id: "e-valid",
 			ts: "2026-11-13T21:00:00+08:00",
 			type: "features",
 			features: [{ text: "x".repeat(MAX_FEATURE_CHARS) }],
+		});
+		// The 12-Han rule is a write-time headline rule, not a read-time ledger
+		// migration: a pre-existing sentence stays visible until regeneration.
+		const legacy = JSON.stringify({
+			v: 1,
+			id: "e-legacy-headline",
+			ts: "2026-11-13T21:00:30+08:00",
+			type: "features",
+			features: [{ text: "权限模块新增审批修复若干问题" }],
 		});
 		const invalid = JSON.stringify({
 			v: 1,
@@ -837,9 +846,12 @@ describe("page language and round summary", () => {
 			type: "features",
 			features: [{ text: "x".repeat(MAX_FEATURE_CHARS + 1) }],
 		});
-		const parsed = parseEvents(`${valid}\n${invalid}`);
-		expect(parsed.events).toHaveLength(1);
+		const parsed = parseEvents(`${valid}\n${legacy}\n${invalid}`);
+		expect(parsed.events).toHaveLength(2);
 		expect(parsed.skipped).toBe(1);
+		expect(deriveState([], parsed.events).round.features[0]?.text).toBe(
+			"权限模块新增审批修复若干问题",
+		);
 	});
 
 	it("skips a features event with an empty or over-count details list", () => {

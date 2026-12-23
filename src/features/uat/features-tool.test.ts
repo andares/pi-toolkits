@@ -97,7 +97,7 @@ describe("uat_features", () => {
 		const tool = harness({ batch: "B-1" });
 		const result = await tool.execute(
 			"t",
-			{ features: [row("Alpha works end to end.", ["U-1"]), row("Beta reads faster.")] },
+			{ features: [row("Alpha module", ["U-1"]), row("Beta module")] },
 			undefined,
 			undefined,
 			ctx,
@@ -110,12 +110,12 @@ describe("uat_features", () => {
 		expect(written).toMatchObject({
 			type: "features",
 			batch: "B-1",
-			features: [{ text: "Alpha works end to end.", items: ["U-1"] }, { text: "Beta reads faster." }],
+			features: [{ text: "Alpha module", items: ["U-1"] }, { text: "Beta module" }],
 		});
 		const state = deriveState([], events);
 		expect(state.round.features.map((feature) => feature.text)).toEqual([
-			"Alpha works end to end.",
-			"Beta reads faster.",
+			"Alpha module",
+			"Beta module",
 		]);	});
 
 	it("drops citations to items that no longer exist and says which", async () => {
@@ -151,7 +151,7 @@ describe("uat_features", () => {
 			{
 				features: [
 					row(
-						"The payment module now handles refunds end to end.",
+						"Payment refunds",
 						[],
 						"payment",
 						[
@@ -168,7 +168,7 @@ describe("uat_features", () => {
 		expect(result.isError).toBeFalsy();
 		const state = deriveState([], readEvents(ledgerPath(root)).events);
 		expect(state.round.features[0]).toMatchObject({
-			text: "The payment module now handles refunds end to end.",
+			text: "Payment refunds",
 			area: "payment",
 			details: [
 				"Refunds can be issued from the order page.",
@@ -208,6 +208,7 @@ describe("uat_features", () => {
 		const blank = await tool.execute("t", { features: [row("Fine."), row("   ")] }, undefined, undefined, ctx);
 		expect(blank.isError).toBe(true);
 		expect(blank.content[0].text).toContain("row 2");
+		expect(blank.content[0].text).toContain("empty headline");
 	});
 
 	it("caps Chinese headlines at 12 Han characters and ignores ASCII labels", async () => {
@@ -242,6 +243,10 @@ describe("uat_features", () => {
 		expect(long.content[0].text).toContain(
 			`never more than ${MAX_FEATURE_HEADLINE_HAN_CHARS}`,
 		);
+		const state = deriveState([], readEvents(ledgerPath(root)).events);
+		expect(state.round.features.map((feature) => feature.text)).toEqual([
+			"权限模块新增审批修复若干",
+		]);
 	});
 
 	it("enforces the headline and row payload caps", async () => {

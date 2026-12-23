@@ -257,7 +257,7 @@ export function App() {
 		setExpanded(next);
 	}
 
-	/** Position plus sentence keeps duplicate texts independent and collapses moved/rewritten rows. */
+	/** Position plus headline keeps duplicate texts independent and collapses moved/rewritten rows. */
 	function toggleRoundGroup(key: string): void {
 		const next = new Set(roundOpen());
 		if (next.has(key)) next.delete(key);

@@ -156,7 +156,7 @@ export function registerUatFeaturesTool(pi: ExtensionAPI, options: UatFeaturesTo
 			for (const [index, row] of rows.entries()) {
 				const text = row.text.trim();
 				if (text === "") {
-					return errorResult(`uat_features: row ${index + 1} has an empty sentence.`);
+					return errorResult(`uat_features: row ${index + 1} has an empty headline.`);
 				}
 				if (text.length > MAX_FEATURE_CHARS) {
 					return errorResult(
