@@ -9,6 +9,8 @@ renames that heading to the version being published and refuses an empty section
 (`--skip-changelog` bypasses the gate).
 ## Unreleased
 
+- **host compatibility** — runs on pi 1.2.0 through 1.11.0; nothing in this package changed, the 1.11.0 host only adds a direct-call error hook for tools and reworks how containers keep their rendered lines, leaving the files this package patches or mirrors byte-identical.
+
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
 ## 1.7.1 — 2026-12-18

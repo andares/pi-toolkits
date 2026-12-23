@@ -86,20 +86,21 @@
 CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规则是我们的工作方式，
 对使用者既无用又会被读成承诺（一旦某轮窗口因故未跑满，用户会当成毁约而不是维护节奏）。
 
-（当前：强制窗口 1.7 / 1.8 / 1.9 / 1.10，1.9 线含 1.9.0 与 1.9.1，1.7 / 1.8 / 1.10 各只有 .0；
-向后探针（6 条）1.6 / 1.5 / 1.4 / 1.3 / 1.2 / 1.1 **六条线全绿**（矩阵每版 1176 项全过，无跳过），
-1.1.0 已是本轮探针额度的最老一线；再往下的 1.0.x / 0.99.x 本轮不在探针预算里
-（最近一次实测是 pi 1.6.0 那一轮，当时全绿；此后代码已变、本轮没重测，所以不进声明——
+（当前：强制窗口 1.8 / 1.9 / 1.10 / 1.11，1.9 线含 1.9.0 与 1.9.1，1.8 / 1.10 / 1.11 各只有 .0；
+向后探针（6 条）1.7 / 1.6 / 1.5 / 1.4 / 1.3 / 1.2 **六条线全绿**（矩阵每版 1193 项全过，无跳过），
+1.2.0 已是本轮探针额度的最老一线；再往下的 1.1.x / 1.0.x / 0.99.x 本轮不在探针预算里
+（1.1.0 上一轮刚实测全绿，但本轮没重测，所以不进声明——
 没实测过的版本不上对外文案）；更早的向后探针停在 0.87.x（`defaultActive` /
 `parentToolCallId`，不为它改代码），逐轮历史见 `.agents/memory/FINISHED.md`；
-**public floor = 1.1.0**，peer 写 `>=1.1.0`，实测覆盖 1.1.0 → 1.10.0。）
+**public floor = 1.2.0**，peer 写 `>=1.2.0`，实测覆盖 1.2.0 → 1.11.0。）
 
 - 窗口每随一条新版本线发布向前滑一格（窗口恒定 4 条），掉出窗口的老线不是“坏了”，
   只是不再被强制保持绿色；它还在不在对外下限里，由**探针**说话：探得到就继续算兼容，
   探不到就停。历史：0.86.x → 0.87.x（2026-10-10，1.1 发布）→ 0.99.x（2026-10-13，
   1.2 发布）→ 1.0.x（2026-10-17，1.3 发布）→ 1.1.x（2026-10-23，1.4 发布）→
   1.2.x（2026-11-04，1.5 发布）→ 1.3.x（2026-11-20，1.6 发布）→ 1.4.x（2026-11-30，1.7 发布）→
-  1.5.x（2026-12-05，1.8 发布）→ 1.6.x（2026-12-10，1.9 发布）→ 1.7.x（2026-12-11，1.10 发布）。
+  1.5.x（2026-12-05，1.8 发布）→ 1.6.x（2026-12-10，1.9 发布）→ 1.7.x（2026-12-11，1.10 发布）→
+  1.8.x（2026-12-23，1.11 发布）。
   README 的 Requirements 段、badge、源码注释里的「已验证区间」都随实测结果同步修改。
 - **peer 声明规则**（pi ≥ 0.99 启动时校验）：宿主提供的包（`@earendil-works/pi-*`）
   **只能**放进 `peerDependencies`，进 `dependencies` 会被 pi 告警
@@ -110,10 +111,11 @@ CHANGELOG、npm description/keywords 等任何对外文案。理由：这些规�
   **`typebox` 同样是宿主提供包**（`resource-loader.js` 的 `HOST_PROVIDED_EXTENSION_PACKAGES`
   同时含 `typebox` 与 `@sinclair/typebox`）：`peerDependencies: "*"` + `devDependencies`
   放具体版本供 typecheck，进 `dependencies` 会触发同一条告警（2026-10-23 按 1.4.0 源码
-  复核；2026-12-12 逐版本哈希复验：`HOST_PROVIDED_EXTENSION_PACKAGES` 这段声明在
-  1.3.0 → 1.10.0 全区间逐字节相同（10 个成员、顺序一致），所以规则不变。文件本身在
-  1.5.0、1.6.0、1.10.0 各变过一次（1.10.0 改的是 context 文件按 realpath + 平台大小写
-  去重），动的都不是这段集合）。
+  复核；2026-12-23 逐版本哈希复验：`HOST_PROVIDED_EXTENSION_PACKAGES` 这段声明在
+  1.3.0 → 1.11.0 全区间逐字节相同（10 个成员、顺序一致），所以规则不变。文件本身在
+  1.5.0、1.6.0、1.10.0、1.11.0 各变过一次（1.10.0 改的是 context 文件按 realpath + 平台大小写
+  去重；1.11.0 只把 `resolveExtensionLoadPath` / `loadExtension` 的 `resolvePath` 调用去掉
+  `{ normalizeUnicodeSpaces: true }` 选项，`normalizePath` 同次移除了该选项），动的都不是这段集合）。
   peer 区间 = `>=<public floor>`，**没有上界**——上界只能是“兼容到未来某版”的许愿，
   而我们没有能力兼容未来版本。不要在区间里手推任何与 probe 无关的数字；
   下限由 `pnpm check:compat` 算出并校验（不一致直接判失败）。
@@ -270,13 +272,13 @@ Windows/WSL 上解析为 `ctrl+f` —— 于是选择器永远收不到按键。
 `agent-session.js` 逐文件 diff，有变化就同步代码或改正注释里的版本声明。
 两类区间声明要分开写：**支持声明**（「supported window」等）必须与 peer 下限一致 /
 或注明是强制窗口；**逐版本事实**（某函数在哪个区间字节级一致）按实际 diff 结果写，
-不得为了对齐下限而外扩（例如 `compaction.js` 只在这里说 1.4.0 变过一次）。当前窗口 1.7.0 → 1.10.0（`compaction.js` / `compaction/utils.js` / `usage-totals.js` / `model-selector.js` 与 `core/keybindings.js` 全窗口未动；`agent-session.js` 的 1.8.0 / 1.9.0 / 1.9.1 / 1.10.0 变化与 `compaction.js` / `usage-totals.js` 的 1.7.0 变化见下）：
+不得为了对齐下限而外扩（例如 `compaction.js` 只在这里说 1.4.0 变过一次）。当前窗口 1.8.0 → 1.11.0（`compaction.js` / `compaction/utils.js` / `usage-totals.js` / `model-selector.js` 与 `core/keybindings.js` 全窗口未动；`agent-session.js` 的 1.8.0 / 1.9.0 / 1.9.1 / 1.10.0 / 1.11.0 变化与 `compaction.js` / `usage-totals.js` 的 1.7.0 变化见下）：
 `usage-totals.js` 在 1.5.0 给 `cost` 加了 `totalFromProvider` 合并规则（已镜像；数值字段未动），窗口内再变一次是 1.7.0 的 `imageOutput`（见下），`utils.js` 最后一次变化是 1.5.1（`truncateText` 换 `sliceHead`，
 只影响我们从宿主导入的序列化器），`agent-session.js` 在 1.2.0（prompt 处理
 重构成 `_prepareRun`/`_startRun`）、1.3.0（tool-restore 路径）、1.4.0（溢出恢复与
 tool-restore）、1.5.0（摘要请求的 auth 解析改走 stream 函数自带的 runtime；`_applyToolLoadout`
 按「保留顺序 + 追加新增」稳定下来，#11495）、1.5.1（五处，见下）各变一次，
-但 `cycleModel` 在 1.2.0 → 1.10.0 字节级一致（1.8.0 重构了 `prompt()` 的排队与鉴权顺序、1.9.0 只给 `getAllTools()` 加了 `outputSchema`、1.9.1 只给系统提示加了 `model` 段、1.10.0 只加了刷新该段模型的 `_currentBaseSystemPromptOptions()`，`cycleModel` 都不在其中），`compaction.js`
+但 `cycleModel` 在 1.2.0 → 1.11.0 字节级一致（1.8.0 重构了 `prompt()` 的排队与鉴权顺序、1.9.0 只给 `getAllTools()` 加了 `outputSchema`、1.9.1 只给系统提示加了 `model` 段、1.10.0 只加了刷新该段模型的 `_currentBaseSystemPromptOptions()`、1.11.0 只加了工具直调报错钩子 `_directCallError` 并把 loadout 构造抽成 `_toolLoadout()` 供 `_applyToolLoadout` 调用，`cycleModel` 都不在其中），`compaction.js`
 只在 1.4.0 变了一次点——摘要不再按 `reserveTokens` 设 `maxTokens` 上限（#9512），
 且 `/compact <instructions>` 也追加到 split-turn 前缀（#11058）；两处都按 1.4.0 语义
 镜像到全窗口，注释里写明了为何不做按版本分支。`model-selector.js` 在 1.5.0 变过一次
@@ -509,6 +511,57 @@ assistant thinking 写进摘要请求（thinking 可能不在模型活动上下�
   加了单码点快路径（`Intl.Segmenter` 只在混排时用）。我们只用 `Text` / `Spacer` / `matchesKey` /
   `SelectList` / `SettingsList`，均未改。
 - 键位审计（`pnpm check:keybindings ctrl+a ctrl+j ctrl+alt+y ctrl+r`）结论与 1.9.1 相同：
+  `ctrl+alt+y` 两层皆空闲，`ctrl+a` / `ctrl+j` 仍只是 🟡 选择器作用域遮蔽，`ctrl+r` 仍是
+  `app.session.rename` 的 🔵 屏属提示。
+
+1.11.0（新窗口线）逐文件结论（2026-12-23 实测 diff，tarball 解包 + 逐函数哈希）：
+
+- **镜像源三件套 + patch 目标未动**：`compaction.js`、`compaction/utils.js`、`usage-totals.js`、
+  `model-selector.js`、`core/keybindings.js` 与 1.10.0 字节级相同（`extensions/runner.js` 也未动）
+  → compact 镜像、favorites 两个 patch、键位表无需同步。pi-tui 的 `select-list.js` /
+  `settings-list.js` / `tui-alt-screen.js` / `keybindings.js` 一字未动 → `ctrl+f` 对选择器的死键
+  与键位结论不变。
+- `agent-session.js` 变化只在两处工具 loadout 机制，均与我们的 patch 无关：新增
+  `_directCallError()`（`AgentTool.missingToolError` 钩子，经 `ToolDefinition.directCallError`
+  给「本回合未声明工具」的自定义报错）与 `_toolLoadout()`（把 `_applyToolLoadout` 里内联的
+  loadout 对象构造抽出复用）。`cycleModel`、`sendUserMessage`、`_preparePrompt`、
+  `_tryExecuteExtensionCommand`、`_prepareRun`、`reload`、`_preparePromptAndToolLoadout`、
+  `setActiveToolsByName`、`_restoreToolsFromTranscript`、`getLastAssistantText` 逐函数哈希与 1.10.0
+  一致 → favorites 两个 patch、autostart 派发、spec 裸命令在 `input` 钩子里开场的路径全部不变。
+  只有 `_installAgentToolHooks`、`_applyToolLoadout` 及新增函数哈希变化。
+- `types.d.ts` 全为增量：`ToolLoadout` 注释提及 `directCallError`、`ToolDefinition.directCallError?`、
+  动态 `ProviderModelConfig.getDefaultModelId?()`。我们都不用。
+- `interactive-mode.js` 改动较多但均与插件无关：`onThemeChange` 监听提前到 `ui.start()` 之前、
+  compaction 保留条目上方新增 `CompactedHistoryNoticeComponent`（`renderKeptEntriesBelowNotice`）、
+  外置编辑器改走 `stopForExternalEditor`、Markdown 主题新增 `resolveLink`/`showLinkUrls`、
+  选择器收起时 `editor.invalidate()`、认证选默认模型改走 provider `getDefaultModelId` /
+  `findProviderDefault`（`persist: !accountDefault`）、会话替换后忽略旧 runtime 的 refresh 结果、
+  footer 费用标签走 `getBillingLabel`。收尾链（drainInput → stop → dispose → flushStdout → exit）未动；
+  autostart 的 `source: "extension"` 预校验与派发路径不变。
+- `resource-loader.js` / `extensions/loader.js`：只把 `resolvePath` 调用里的
+  `{ normalizeUnicodeSpaces: true }` 去掉（`normalizePath` 同次移除该选项，`stripAtPrefix` 也被删）。
+  `HOST_PROVIDED_EXTENSION_PACKAGES` 集合（10 个成员，含 `typebox` / `@sinclair/typebox`）
+  逐字节未变 → peer 声明规则不变。
+- `agent-session-runtime.js`：会话替换时若换了新的 `modelRuntime` 就 dispose 旧的并把 credential
+  write 记入 `retiredCredentialWrites`，`dispose()` 再一并 wait 它们。收尾 `dispose()` 仍是无超时
+  await，与我们的 `ctx.shutdown()` 路径相同。
+- `main.js`：`--help` / `--list-models` 判断提前到创建会话之前，terminal capability overrides /
+  HTTP proxy 配置也提前；`initialRuntime` 的 `sessionStartEvent` 默认不变（autostart 的
+  「启动即旧会话 = startup」事实不变）。
+- `session-manager.js`：`getSessionName()` 加缓存（按 `fileEntries` 数组 + 长度失效）；语义不变
+  （talk 依赖的行为相同）。`model-resolver.js`：`findInitialModel` 重构 + 新增 `findProviderDefault`、
+  动态 provider 推荐默认（`getDefaultModelId`）；`settings-manager/schema` 新增
+  `markdown.showLinkUrls`；`package-manager.js` 的捕获命令统一走 `getNonInteractiveGitEnv`
+  （防 ssh/git 提示画到 TUI 上）；`utils/shell.js` 新增 `cacheShellConfig`（Windows-only）。
+  均不在我们的 import 面（我们的 `ModelRuntime` facade 只被未变的 `ModelSelectorComponent` 使用）。
+- pi-tui：渲染管线大改 —— `ChildLines` 结构改为 `entries`（`lines` / 嵌套 `nested`）并加
+  `anchorAt` / `rowOf` 锚定滚动，`Container.render()` 对嵌套普通容器延迟 join；帧调度按最近 5 帧
+  成本自适应渲染间隔（16–100ms，`requestViewRender` 走最短间隔），`spacer.js` 缓存输出数组，
+  `fuzzy.js` 改进对齐（anchor 起步），`utils.js` 宽度缓存 512 → 4096，`autocomplete` / `editor` /
+  `markdown` / `box` / `scroll-view` / `undo-stack` 均有改动。我们使用的 `Text` / `Spacer` /
+  `SelectList` / `SettingsList` / `matchesKey` 与 `Component.render(): readonly string[]` 签名不变；
+  `tui.d.ts` 的 `ChildLines` 公开字段变了（我们不用）。
+- 键位审计（`pnpm check:keybindings ctrl+a ctrl+j ctrl+alt+y ctrl+r`）结论与 1.10.0 相同：
   `ctrl+alt+y` 两层皆空闲，`ctrl+a` / `ctrl+j` 仍只是 🟡 选择器作用域遮蔽，`ctrl+r` 仍是
   `app.session.rename` 的 🔵 屏属提示。
 
@@ -775,9 +828,9 @@ pi 没有「提交注册」这一步：官方编目 https://pi.dev/packages 是�
 
 ### 已验证
 
-- 测试：`pnpm test` 70 个文件 / 1212 测试全绿；`pnpm check:compat` 在强制窗口
-  1.7.0–1.10.0 全绿（矩阵每版 1176 项全过），向后探针 1.6.x / 1.5.x / 1.4.x / 1.3.x /
-  1.2.x / 1.1.x 也全绿 —— **public floor 1.1.0**，peer `>=1.1.0`。
+- 测试：`pnpm test` 70 个文件 / 1229 测试全绿；`pnpm check:compat` 在强制窗口
+  1.8.0–1.11.0 全绿（矩阵每版 1193 项全过），向后探针 1.7.x / 1.6.x / 1.5.x / 1.4.x /
+  1.3.x / 1.2.x 也全绿 —— **public floor 1.2.0**，peer `>=1.2.0`。
 - 真实 pi 1.7.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`）；
   历史冒烟（1.5.2 同命令回 `OK`；1.4.0 项目 autostart 派发 `/ask` → 模型调用 `scratchpad`）；
   第一轮的工具集里就含 `scratchpad`，`plan.md` 写入 `/tmp/pi-ask/<session>/` 成功。
@@ -876,10 +929,11 @@ session_start(reason 过滤)
 - `sendUserMessage` 的 "/cmd" 触发语义在 0.99–1.4 全区间成立（`_tryExecuteExtensionCommand`
   与 `sendUserMessage` 包装逐字节一致，矩阵 typecheck/test + 真实冒烟已过；
   2026-10-23 随窗口迁移复核）
-- 2026-12-12 探针加长到 6 条线后复测：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3/1.2/1.1 全绿
-  （每版 1176 项），floor 1.1.0；1.10.0 只是在 emit `before_agent_start` 前刷新系统提示的
-  `model` 段（`_prepareRun` 唯一哈希变化，仅实参），`sendUserMessage` /
-  `_preparePrompt` / `_tryExecuteExtensionCommand` 逐函数哈希与 1.9.1 一致，派发路径不变。
+- 2026-12-23 窗口迁到 1.8–1.11：窗口 1.8.0–1.11.0 + 探针 1.7/1.6/1.5/1.4/1.3/1.2 全绿
+  （每版 1193 项），floor 1.2.0；1.11.0 只加工具直调报错钩子与 `_toolLoadout()` 抽取
+  （`_installAgentToolHooks` / `_applyToolLoadout` 是仅有的哈希变化处），`sendUserMessage` /
+  `_preparePrompt` / `_tryExecuteExtensionCommand` / `_prepareRun` 逐函数哈希与 1.10.0 一致，
+  派发路径不变。
 - 与 pi-add-dir 的 session_start 顺序：命令执行时 pi-add-dir 必已完成注册
   （扩展加载先于全部 session_start）——冒烟确认无问题
 
@@ -1009,8 +1063,8 @@ roots；自带完整框架的 root 标记 `independent`，不接管。
 
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（init 11 个测试文件 / 122 用例）；
   `pnpm check:keybindings` 全部 ✅（未新增任何键位）。
-- `pnpm check:compat`：窗口 1.7.0–1.10.0 全绿（矩阵每版 1176 项全过），探针 1.6.x / 1.5.x / 1.4.x /
-  1.3.x / 1.2.x / 1.1.x 全绿，floor 1.1.0（探针额度用满，最老一线就是 1.1.0）。
+- `pnpm check:compat`：窗口 1.8.0–1.11.0 全绿（矩阵每版 1193 项全过），探针 1.7.x / 1.6.x / 1.5.x / 1.4.x /
+  1.3.x / 1.2.x 全绿，floor 1.2.0（探针额度用满，最老一线就是 1.2.0）。
 - 测试稳定性（2026-11-04）：矩阵并发四沙箱时，vitest 默认 worker 数（22 核 → 21）会因内存
   压力让**不同的**测试偶发超时（1.0.2 的 git fixture、1.0.1 的动态 import），把 floor 拖到噪声上。
   已收敛测试环境（`vitest.config.ts`：`maxWorkers: 4`、30s 超时；`detect.test.ts` 的
@@ -1160,9 +1214,9 @@ src/features/permission/
   其余工具（MCP/subagent/…）无路径可判 → 按 write + 工作目录作用域。
 - footer 状态 `perm i:A/A o:A/ask`（A=allow、a=ask、D=deny，按等级着色）；
   `before_agent_start` 追加系统提示横幅说明策略与「拒绝是策略决定、不要换等价命令重试」。
-- 测试：`pnpm test` 70 个文件 / 1212 测试全绿；`pnpm check:compat` 强制窗口
-  1.7.0–1.10.0 + 向后探针 1.6.x / 1.5.x / 1.4.x / 1.3.x / 1.2.x / 1.1.x 全绿（floor 1.1.0）；
-  真实 pi 1.10.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools '' 'Reply with exactly: OK'`）回 OK 无警告。
+- 测试：`pnpm test` 70 个文件 / 1229 测试全绿；`pnpm check:compat` 强制窗口
+  1.8.0–1.11.0 + 向后探针 1.7.x / 1.6.x / 1.5.x / 1.4.x / 1.3.x / 1.2.x 全绿（floor 1.2.0）；
+  真实 pi 1.11.0 冒烟（`pi -p --no-extensions -e ./src/index.ts --tools '' 'Reply with exactly: OK'`）回 OK 无警告。
 
 ### 补充：同一会话的 `session_start` 可能发多次
 
@@ -1376,8 +1430,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已实现并验证（2026-11-25）
 
-- 2026-12-12 探针加长到 6 条线后复测：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3/1.2/1.1 全绿
-  （每版 1176 项），floor 1.1.0；真实 pi 1.10.0 冒烟回 `OK`。本轮未引入新宿主 API。
+- 2026-12-23 窗口迁到 1.8–1.11：窗口 1.8.0–1.11.0 + 探针 1.7/1.6/1.5/1.4/1.3/1.2 全绿
+  （每版 1193 项），floor 1.2.0；真实 pi 1.11.0 冒烟回 `OK`。本轮未引入新宿主 API。
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（keep 41 例：折叠/探活/补写/笔记回退/rebuild/四条拒绝理由/取消回滚/`--all` 过滤/picker 键位）。
 - 真实 pi 1.6.0 + tmux 冒烟（`-ne -e ./src/index.ts`，独立 `--session-dir`）：`/keep-quit` 后账本落 `keep`、进程退出；重开新会话
   notice `2 not loaded`；`/keep-load` 列表 `○`/`●` 两段（用 `capture-pane -e` 确认置灰色值不同）；enter 载入后注入 `[keep] Resumed …`
@@ -1475,8 +1529,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
   与 `index.test.ts` 的 restore 系列——空仓不跑/两种拼写/active 拒绝/同 session 续 v2/deny 后重发 feedback/
   approved 不算/跨项目排除/legacy 恢复/多候选选择与取消/无 UI 拒选/快照引用/工作区盖章；`prompt.test.ts` 补
   resume kickoff 三形态）；`pnpm typecheck` 绿。本轮未引入新宿主 API。
-- 2026-12-12 探针加长到 6 条线后复测：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3/1.2/1.1 全绿
-  （每版 1176 项），floor 1.1.0；真实 pi 1.10.0 冒烟回 `OK`。本轮未引入新宿主 API。
+- 2026-12-23 窗口迁到 1.8–1.11：窗口 1.8.0–1.11.0 + 探针 1.7/1.6/1.5/1.4/1.3/1.2 全绿
+  （每版 1193 项），floor 1.2.0；真实 pi 1.11.0 冒烟回 `OK`。本轮未引入新宿主 API。
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（spec 109 例）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 已更新 assets（`ui:check` 的 git-clean 断言需在提交 assets 后成立）。
 - 命令：只注册 `/ask-spec`（`/ask-plan` 别名 2026-11-27 移除）；裸命令武装等下一条消息（`specs/<slug>.md` 取需求首行），
   `spec_submit` 默认不在工具集里，进入评审期才激活；旧 `plan_submit` 仍被相位判定识别。
@@ -1588,7 +1642,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 - 2026-12-08 导出 markdown：`pnpm typecheck` 绿；`pnpm test` **66 文件 / 1151 测试**全绿（新增 `ui/src/talk-export.test.ts` 17 例 + `server.test.ts` 的 `markdown` 字段断言）；`pnpm ui:typecheck` / `pnpm ui:build` 绿（`ui:check` 的构建通过，git-clean 断言待 assets 随本轮提交后成立）。Playwright（mock state + 构建产物 + 真实 `download` 事件）：文件名 `ask-talk-2026-12-09-1530.md`、英文题头 `Model/Time/Characters·Blocks·Notes`、中文题头 `模型：`、批注紧跟所在块、多行批注共一个引用块、代码围栏含内部空行逐字节不变、草稿节 `## My message` / `## 我的补充`、`sent` 态仍可下载；真实 pi 1.8.0 会话（tmux）`/ask-talk` → 页面 `/api/state` 每项都有 `markdown`、点下载落盘内容与页面一致；`pi -p … --tools ''` 回 `OK`。
 - 2026-11-25：`pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿（新增 talk 命令生命周期、快照刷新、Continue 时 compact 等回归）；`pnpm ui:typecheck` 绿；`pnpm ui:build` 产物在 `src/features/review-page/assets/`。
-- `pnpm check:compat`：窗口 1.7.0–1.10.0 全绿（矩阵每版 1176 项全过），探针 1.6 / 1.5 / 1.4 / 1.3 / 1.2 / 1.1 全绿，**floor 1.1.0**、peer 声明一致（新代码只碰 `getBranch` / `buildContextEntries` / `sendUserMessage` / `isIdle`）。
+- `pnpm check:compat`：窗口 1.8.0–1.11.0 全绿（矩阵每版 1193 项全过），探针 1.7 / 1.6 / 1.5 / 1.4 / 1.3 / 1.2 全绿，**floor 1.2.0**、peer 声明一致（新代码只碰 `getBranch` / `buildContextEntries` / `sendUserMessage` / `isIdle`）。
 - 真实 pi 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools ''` 回 `OK`。
 - 真实会话端到端（tmux + 独立 `PI_CODING_AGENT_DIR`）：模型回答后 `/ask-talk` → 页面在 3501 打开、`/api/state` 报 `items=4 headings=[(2,Alpha),(2,Beta)]` → `POST /api/continue` 带一条 note + 一句话 → 会话里出现**逐字节符合模板**的两段式消息（`### Alpha` / `> Alpha` / `- …` / `## Operator's message`），模型据此改了标题，端口随即关闭（curl exit 7）。
 - Playwright 目检（真实 `buildTalkState` 产的 state + 构建产物）：talk 页 12 块、右栏统计与批注索引、底栏 pill + 输入框 + Continue；索引条 5 根横杠（2px/8px 间距）、悬停展开浮窗（缩进 + 当前节竖条）、点击跳到目标块（`scrollY 970`、`activeRow=2.1 The dialectic`）；回顶在 `rail.bottom=-405` 出现、`rail.bottom=165` 不出现；1024px 下索引条 `display:none`；输入框失焦 24px、聚焦四行 96px。
@@ -1794,8 +1848,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 - 2026-12-10 `--clean`：`planClean` / 清退后重新 derive 的回归（未勾、重开、打回项 + 未归类记录 + 空
   `features`；已验收项保留、无内容时计划为空），命令层 6 例（确认写入并开页、拒绝确认零写入、无 UI 拒绝、
   忙碌拒绝、spec 相位拒绝、无事可清不弹框）；全量 `pnpm test` **70 文件 / 1212 测试**全绿，`pnpm typecheck` 绿。
-- 2026-12-12 探针加长到 6 条线后复测：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3/1.2/1.1 全绿
-  （每版 1176 项），floor 1.1.0；真实 pi 1.10.0 冒烟回 `OK`。`server.test.ts` 去掉
+- 2026-12-23 窗口迁到 1.8–1.11：窗口 1.8.0–1.11.0 + 探针 1.7/1.6/1.5/1.4/1.3/1.2 全绿
+  （每版 1193 项），floor 1.2.0；真实 pi 1.11.0 冒烟回 `OK`。`server.test.ts` 去掉
   `portAttempts: 1`，避免四个兼容沙箱并发时撞同一固定端口（EADDRINUSE flake）。
 - 2026-12-03 出口与打回轮：全量 `pnpm test` **64 文件 / 1106 测试**全绿（UAT 增至 7 文件 / 128 用例，
   另有 `ui/uat/lifecycle.test.ts` 5 例）；`pnpm typecheck`、`pnpm ui:typecheck`、`pnpm ui:build` 绿，
@@ -1884,8 +1938,8 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 已验证与边界
 
-- 2026-12-12 探针加长到 6 条线后复测：窗口 1.7.0–1.10.0 + 探针 1.6/1.5/1.4/1.3/1.2/1.1 全绿
-  （每版 1176 项），floor 1.1.0；真实 pi 1.10.0 冒烟回 `OK`。本轮未引入新宿主 API。
+- 2026-12-23 窗口迁到 1.8–1.11：窗口 1.8.0–1.11.0 + 探针 1.7/1.6/1.5/1.4/1.3/1.2 全绿
+  （每版 1193 项），floor 1.2.0；真实 pi 1.11.0 冒烟回 `OK`。本轮未引入新宿主 API。
 - `pnpm typecheck` 绿；`pnpm test` **61 文件 / 1049 测试**全绿。真实 pi 1.7.0 冒烟（加载回 `OK`）；
   交互式展示行为在真实 pi 1.5.2 上复验过：预置旧版本后首启展示，第二次启动不再展示；
   单元测试断言不注册任何命令。

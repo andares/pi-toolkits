@@ -21,7 +21,7 @@ import type { KeyId } from "@earendil-works/pi-tui";
 /**
  * Stash hotkey.
  *
- * Compatibility rationale (keybinding tables audited across pi 1.0.0–1.7.0;
+ * Compatibility rationale (keybinding tables audited across pi 1.2.0–1.11.0;
  * matchesKey probes and terminal/OS behavior verified separately):
  *  - pi: no default binding for ctrl+alt+<letter> (only ctrl+alt+] is taken);
  *    extension shortcuts dispatch first while the editor is focused
