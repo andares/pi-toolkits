@@ -22,8 +22,14 @@ export const MAX_ITEMS_PER_RUN = 12;
  * short one; this bound only keeps one event from becoming a novel.
  */
 export const MAX_FEATURES_PER_ROUND = 24;
-/** Longest row sentence (the module-level outcome), in characters. */
+/** Longest row headline (the module-level phrase), in characters. */
 export const MAX_FEATURE_CHARS = 200;
+/**
+ * Hard cap on Han characters in a row headline: aim for about 10, never more
+ * than 12. ASCII (product names, English words) does not count; English
+ * headlines are kept short by the prompt instead of a character count.
+ */
+export const MAX_FEATURE_HEADLINE_HAN_CHARS = 12;
 /** Most highlights a row may carry under its sentence. */
 export const MAX_FEATURE_DETAILS = 6;
 /** Longest single detail line, in characters. */

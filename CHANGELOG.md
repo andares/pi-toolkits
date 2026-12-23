@@ -9,6 +9,7 @@ renames that heading to the version being published and refuses an empty section
 (`--skip-changelog` bypasses the gate).
 ## Unreleased
 
+- **ask-uat** — `Shipped this round` rows are now short module headlines (about 10 Chinese characters, at most 12) naming the module and what it roughly gained, fixed or changed, with the concrete highlights still behind a click; Regenerate applies the new wording to an existing round.
 - **host compatibility** — verified on every published pi release from 1.2.0 through 1.11.0; no runtime code changes were needed, and the minimum supported host is now pi 1.2.0.
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->

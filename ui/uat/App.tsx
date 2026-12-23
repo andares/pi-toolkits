@@ -23,7 +23,7 @@ import { PdTextarea, type PdTextareaHandle } from "../src/PdTextarea";
  *
  * Two views on one state:
  *   - `Checklist` — tick what passes, send back what fails with a note;
- *   - `Shipped this round` — the one-sentence feature list the operator
+ *   - `Shipped this round` — the short module-headline list the operator
  *     screenshots for people who did not watch the work.
  *
  * The note is written **once**, by an explicit action: `Hide note`, ticking the

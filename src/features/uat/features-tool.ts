@@ -2,10 +2,12 @@
  * UAT feature — the `uat_features` tool (round summary writes).
  *
  * The acceptance page has a second tab: `Shipped this round`, a short list of
- * one-sentence features the operator screenshots for people who did not watch
- * the work. That list is judgement, not derivation: it needs the model to merge
- * related items and phrase outcomes, so the model writes it — but only through
- * this tool, only while a UAT turn may write.
+ * module headlines the operator screenshots for people who did not watch the
+ * work. Each row is a short headline (about 10 Chinese characters, at most 12)
+ * naming a module and what it roughly gained, fixed or changed; the concrete
+ * highlights sit in `details`. That list is judgement, not derivation: it needs
+ * the model to merge related items and phrase outcomes, so the model writes it
+ * — but only through this tool, only while a UAT turn may write.
  *
  * One call carries the whole list. That makes a rewrite atomic: if the turn dies
  * halfway, the page keeps the previous list instead of showing half of a new
@@ -17,6 +19,7 @@ import {
 	MAX_FEATURE_CHARS,
 	MAX_FEATURE_DETAIL_CHARS,
 	MAX_FEATURE_DETAILS,
+	MAX_FEATURE_HEADLINE_HAN_CHARS,
 	MAX_FEATURES_PER_ROUND,
 	UAT_FEATURES_TOOL,
 } from "./constants.js";
@@ -35,10 +38,11 @@ const PARAMS = Type.Object({
 	features: Type.Array(
 		Type.Object({
 			text: Type.String({
-				description: "One module-level outcome that stands on its own (no file or function names).",
+				description:
+					"Short module headline: the module plus what it roughly gained, fixed or changed this round (about 10 Han characters, never more than 12; a few words otherwise; no specifics).",
 			}),
 			area: Type.Optional(
-				Type.String({ description: "Short area label used under the sentence, e.g. permission." }),
+				Type.String({ description: "Short area label used under the headline, e.g. permission." }),
 			),
 			details: Type.Optional(
 				Type.Array(
@@ -49,14 +53,14 @@ const PARAMS = Type.Object({
 					{
 						maxItems: MAX_FEATURE_DETAILS,
 						description:
-							"A few highlights under the row sentence; omit when the module's change is one sentence's worth.",
+							"A few concrete highlights under the headline; omit when the module's change needs no detail.",
 					},
 				),
 			),
 			items: Type.Optional(
 				Type.Array(
 					Type.String({
-						description: "Acceptance item id this sentence summarizes; drives the record count.",
+						description: "Acceptance item id this headline summarizes; drives the record count.",
 					}),
 				),
 			),
@@ -71,23 +75,32 @@ const PARAMS = Type.Object({
 
 const DESCRIPTION = `Write the \`Shipped this round\` list on the acceptance page.
 
-One row is one module or area the round touched — the way an engineering lead reports upward:
-what that part of the product now does, not a list of change records. There are three ways to
-phrase a row: sum up what the module does now, name the one or two core features worth picking
-out, or name the shared direction the batch of changes moved the module in. Put the few
-highlights inside a row in \`details\`; skip work nobody outside the repo would notice. The list
-length follows the change set: never pad it, and never merge unrelated modules to hit a number.
+One row is one module or area the round touched — the way an engineering lead reports upward.
+\`text\` is a short module headline, not a sentence and not a list of change records: name the
+module plus the coarse thing it gained, fixed or changed this round (about 10 Han characters,
+never more than 12; a few words otherwise). Put the concrete highlights inside a row in
+\`details\`; skip work nobody outside the repo would notice. The list length follows the change
+set: never pad it, and never merge unrelated modules to hit a number.
 
 One call carries the complete list. A second call replaces the first.`;
 
 const GUIDELINES = [
-	"Group by module or area. A row is that module's outcome for this round, not a change record, a commit or a test.",
-	"Phrase the row as one of: a summary of what the module now does, the one or two core features worth naming, or the shared direction the batch of changes moved in.",
-	"`details`: a few highlights inside the row, only the ones worth a line. Skip renames, dependency bumps and internal refactors, and do not enumerate every change record.",
+	"Group by module or area. A row is that module's headline for this round, not a change record, a commit or a test.",
+	"`text`: a short module headline — the module and what it roughly gained, fixed or changed. About 10 Han characters (never more than 12), or a few words otherwise; never a full sentence.",
+	"`details`: the few concrete highlights inside the row worth a line. Skip renames, dependency bumps and internal refactors, and do not enumerate every change record.",
 	"A module with one small change can be a row with no details; a new system gets its own row.",
-	"Pass the acceptance item ids a sentence summarizes in `items` — the page counts their records under the sentence.",
+	"Pass the acceptance item ids a headline summarizes in `items` — the page counts their records under the row.",
 	"Call it once with the complete list; a second call replaces the first instead of adding to it.",
 ];
+
+/** Count Han (CJK unified ideograph) code points; ASCII/labels do not count. */
+function countHanCharacters(value: string): number {
+	let count = 0;
+	for (const char of value) {
+		if (/\p{Script=Han}/u.test(char)) count++;
+	}
+	return count;
+}
 
 function errorResult(text: string) {
 	return { content: [{ type: "text" as const, text }], details: {}, isError: true };
@@ -148,6 +161,12 @@ export function registerUatFeaturesTool(pi: ExtensionAPI, options: UatFeaturesTo
 				if (text.length > MAX_FEATURE_CHARS) {
 					return errorResult(
 						`uat_features: row ${index + 1} is ${text.length} characters; the limit is ${MAX_FEATURE_CHARS}. Split or tighten it.`,
+					);
+				}
+				const hanChars = countHanCharacters(text);
+				if (hanChars > MAX_FEATURE_HEADLINE_HAN_CHARS) {
+					return errorResult(
+						`uat_features: row ${index + 1} headline has ${hanChars} Han characters; keep it to about 10 and never more than ${MAX_FEATURE_HEADLINE_HAN_CHARS} — move the specifics into details.`,
 					);
 				}
 				const area = row.area?.trim() || undefined;

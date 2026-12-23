@@ -23,6 +23,7 @@ import {
 	MAX_FEATURE_CHARS,
 	MAX_FEATURE_DETAIL_CHARS,
 	MAX_FEATURE_DETAILS,
+	MAX_FEATURE_HEADLINE_HAN_CHARS,
 	MAX_FEATURES_PER_ROUND,
 	UAT_FEATURES_TOOL,
 } from "./constants.js";
@@ -209,7 +210,41 @@ describe("uat_features", () => {
 		expect(blank.content[0].text).toContain("row 2");
 	});
 
-	it("enforces the sentence and row payload caps", async () => {
+	it("caps Chinese headlines at 12 Han characters and ignores ASCII labels", async () => {
+		const tool = harness();
+		const withLabel = await tool.execute(
+			"t",
+			{ features: [row("ask-talk 新增规格评审开关")] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(withLabel.isError).toBeFalsy();
+
+		const exact = await tool.execute(
+			"t",
+			{ features: [row("权限模块新增审批修复若干")] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(exact.isError).toBeFalsy();
+
+		const long = await tool.execute(
+			"t",
+			{ features: [row("权限模块新增审批修复若干问题")] },
+			undefined,
+			undefined,
+			ctx,
+		);
+		expect(long.isError).toBe(true);
+		expect(long.content[0].text).toContain("row 1");
+		expect(long.content[0].text).toContain(
+			`never more than ${MAX_FEATURE_HEADLINE_HAN_CHARS}`,
+		);
+	});
+
+	it("enforces the headline and row payload caps", async () => {
 		const tool = harness();
 		const long = await tool.execute(
 			"t",

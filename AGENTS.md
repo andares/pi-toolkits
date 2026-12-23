@@ -1765,7 +1765,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 9. **交付视图不显示验收状态**：一级只有编号 + 模块结果 + area/记录数 + 要点数；点开才显示 `details` 的几条重点（老账本没有细则就是平铺行、没有箭头），截图保持干净。
 10. **页面关着也能重写**：`/ask-uat summary` 走同一份工作单（`buildRoundSummaryKickoff`）。
 
-### 决策（崔总 2026-12-14 定：本轮交付按模块两级归纳）
+### 决策（崔总 2026-12-14 定：本轮交付按模块两级归纳；一级文案形态 2026-12-23 改为短标题，见下）
 
 1. **一级 = 大模块/大面，不是功能流水账**：一轮变更先按模块归并，一行说这个模块这轮成了什么样。
    三种口径任选：整块总结这个模块做了什么、只挑这一轮 1–2 条核心功能、或提炼这批变更共同的方向/效果
@@ -1777,6 +1777,17 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 4. **旧账本兼容**：`details` 是可选字段；没有它的旧 `features` 事件按平铺行渲染，不出现展开箭头。
 5. **交互**：一级行整行是 disclosure（键盘可达、`aria-expanded`），点开只展开该行的细则；
    行尾显示「N 条要点」，页头计数为「N 个模块 · M 条要点」。
+
+### 决策（崔总 2026-12-23 定：本轮交付一级标题再抽象为短标题）
+
+1. **一级 `text` 是模块短标题，不是句子**：只点名「哪个模块 + 这轮大致新增 / 修复 / 调整了什么」，
+   不展开具体能力、文件或数字。中文目标约 10 个汉字、**硬上限 12 个汉字**（ASCII 名称不计）；
+   英文保持几个词的短标题。
+2. **细节仍住 `details`**：具体改动放二级要点，展开才看；不为了标题短而删要点，也不把要点塞回标题。
+   2026-12-14 的「按模块两级归纳」分组 / 要点 / 不设组数配额口径不变，仅一级文案形态被本条收窄。
+3. **硬闸在 `uat_features`**：`text` 超过 12 个汉字直接拒绝该次写入并指明行号，提示把细节移进
+   `details`；`MAX_FEATURE_CHARS = 200` 仍是账本旧数据的载荷护栏。历史 `features` 事件不回写，
+   新口径在下次生成或点 Regenerate 时生效。
 
 ### 决策（崔总 2026-12-10 定：`--clean` 清掉未确认项）
 
@@ -1813,7 +1824,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `src/features/uat/state.ts` | 主仓解析（worktree）、框架检测、快照加载 |
 | `src/features/uat/record-tool.ts` | `record_change`（框架存在时激活） |
 | `src/features/uat/item-tool.ts` | `uat_item`（仅 `/ask-uat` 期间） |
-| `src/features/uat/features-tool.ts` | `uat_features`（相位内或 summary 那一轮可写；整份原子写入、悬空 id 丢弃；一级模块句 + `details` 要点） |
+| `src/features/uat/features-tool.ts` | `uat_features`（相位内或 summary 那一轮可写；整份原子写入、悬空 id 丢弃；一级模块短标题 ≤12 汉字硬闸 + `details` 要点） |
 | `src/features/uat/language.ts` | `en`/`cn` 解析（含 `zh`/`zh-CN`/`english` 别名）、默认值、`langName`（唯一向模型点名语言的地方） |
 | `src/features/uat/prompt.ts` | 聚类工作单（末尾接摘要段）、`buildRoundSummaryStep`（语言指令唯一所在）、`buildRoundSummaryKickoff`、阶段横幅、计数行 |
 | `src/features/uat/server.ts` | `/api/state`、`/api/toggle`、`/api/reject`、`/api/unreject`、`/api/continue`、`/api/exit`、`/api/lang`、`/api/regenerate`、`/api/report`、closed 广播、closing/busy 锁、ledger mtime 监听；错误统一带 `code` |
@@ -1822,12 +1833,15 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `ui/uat/` + `ui/vite.config.uat.ts` | 第二套 Solid 单页（产物 `src/features/uat/assets/`） |
 | `ui/uat/i18n.ts` | 两张文案表 + `copyFor` / `localeOf`；新键两边都缺一不可 |
 | `ui/uat/round.ts` | 两列切分、相对时间、日期/时间戳、批次取项、meta 行（纯函数，可测） |
-| `ui/uat/App.tsx` | 本轮交付：一级模块行 + 可展开的 `details` 要点（按行位置 + 句子记录展开态，重复文案互不联动） |
+| `ui/uat/App.tsx` | 本轮交付：一级模块短标题行 + 可展开的 `details` 要点（按行位置 + 句子记录展开态，重复文案互不联动） |
 | `design/ask-uat.ptr` | 三块板：Acceptance — items / decisions / shipped this round |
 | `src/lib/web-review.ts` | spec/uat 共用的 HTTP 壳（token、Host/Origin、端口池、静态文件、SSE） |
 
 ### 已验证
 
+- 2026-12-23 本轮交付一级标题改为模块短标题（约 10 汉字、硬上限 12）：`pnpm typecheck` / `pnpm ui:typecheck` 绿；
+  `pnpm test` **70 文件 / 1230 测试**全绿（prompt 口径 1 例改写、`uat_features` 短标题硬闸 1 例新增：
+  含 ASCII 标签与恰 12 汉字放行、14 汉字拒绝并指明行号）；UI 构建未变。
 - 2026-12-14 本轮交付按模块两级归纳：`pnpm typecheck` / `pnpm ui:typecheck` 绿；`pnpm test` **70 文件 / 1218 测试**
   全绿（新增 features 工具细则写入/校验 2 例、ledger 细则与坏行 2 例、prompt 模块口径 1 例）；
   `pnpm ui:build` 更新 assets；`pnpm ui:test:browser` **18 例**全绿（`ui/tests/uat-round.spec.ts` 6 例：
