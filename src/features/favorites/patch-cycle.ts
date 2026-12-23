@@ -13,22 +13,22 @@
  *    favorite, backward to the last (user-confirmed)
  *  - with exactly one favorite, already on it → undefined (stock "only one
  *    model available" feedback); otherwise jump to it
- *  - the apply logic mirrors pi's _cycleScopedModel/_cycleAvailableModel
- *    (byte-identical across every published version in the supported range
- *    1.2.0 → 1.11.0 — `cycleModel` itself is untouched by 1.4.0's recovery and
+ *  - the apply logic mirrors pi's _cycleScopedModel/_cycleAvailableModel.
+ *    `cycleModel` is byte-identical across every published version in the
+ *    supported range 1.2.0 → 1.11.0, untouched by 1.4.0's recovery and
  *    tool-restore rewrites, by 1.5.0's auth-routing/loadout-ordering changes,
  *    by 1.5.1's extraction of the index math into `getNextCycleIndex`, by the
  *    later 1.6.x/1.7.x changes, by 1.8.0's prompt-queue rework, by
  *    1.9.0's model label/rank additions, by 1.9.1's system-prompt model
  *    section, by 1.10.0's model-section refresh in `_prepareRun`, and by
- *    1.11.0's `directCallError`/`_toolLoadout` changes)
- *    (that refactor lives in `_cycleScopedModel`/`_cycleAvailableModel`, which
- *    this patch replaces rather than calls; the semantics it encodes —
+ *    1.11.0's `directCallError`/`_toolLoadout` changes.
+ *    The 1.5.1 refactor lives in `_cycleScopedModel`/`_cycleAvailableModel`,
+ *    which this patch replaces rather than calls; the semantics it encodes —
  *    wrap-around, and "current model not in the list → forward first /
- *    backward last" — are what nextCycleIndex below already does):
- *    state swap, session persistence, default-model persistence only when
- *    `options.persist` is set, thinking-level re-clamp, model_select emit
- *    with source "cycle")
+ *    backward last" — are what nextCycleIndex below already does. The mirrored
+ *    apply steps are: state swap, session persistence, default-model
+ *    persistence only when `options.persist` is set, thinking-level re-clamp,
+ *    and model_select emit with source "cycle".
  *
  * Version guard: missing cycleModel → warn and skip; the patch is idempotent
  * across /reload.

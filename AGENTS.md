@@ -563,7 +563,8 @@ assistant thinking 写进摘要请求（thinking 可能不在模型活动上下�
   `tui.d.ts` 的 `ChildLines` 公开字段变了（我们不用）。
 - 键位审计（`pnpm check:keybindings ctrl+a ctrl+j ctrl+alt+y ctrl+r`）结论与 1.10.0 相同：
   `ctrl+alt+y` 两层皆空闲，`ctrl+a` / `ctrl+j` 仍只是 🟡 选择器作用域遮蔽，`ctrl+r` 仍是
-  `app.session.rename` 的 🔵 屏属提示。
+  `app.session.rename` 的 🔵 屏属提示。**规范要求的真机逐键实测本轮未执行**，仍需人工补做；
+  上述自动审计只覆盖宿主键位表，不能替代机器层验证。
 
 ## Release
 
