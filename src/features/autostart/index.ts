@@ -27,7 +27,7 @@
  * that flag is what routes "/cmd args" through _tryExecuteExtensionCommand
  * instead of the model prompt path. The wrapper defaults it to false in this
  * package. `_tryExecuteExtensionCommand` is byte-identical across every
- * published version of the supported range (1.2.0 → 1.11.0); `sendUserMessage`
+ * published version of the supported range (1.3.0 → 1.12.0); `sendUserMessage`
  * itself was refactored in 1.5.1 (the rest of the body moved into
  * `_preparePrompt`, #9154), but the extension-command branch is still the
  * first early exit of the wrapper, so `/cmd args` never reaches the model
@@ -37,9 +37,10 @@
  * `outputSchema` to `getAllTools()`, 1.9.1 only names the current model
  * inside the system prompt (`_promptModel()` + the `model` prompt section),
  * 1.10.0 only refreshes that model section before `before_agent_start`
- * (`_currentBaseSystemPromptOptions()` in `_prepareRun`), and 1.11.0 adds
+ * (`_currentBaseSystemPromptOptions()` in `_prepareRun`), 1.11.0 adds
  * `directCallError` support and extracts `_toolLoadout()` from
- * `_applyToolLoadout` — none of them touches these functions. See
+ * `_applyToolLoadout`, and 1.12.0 leaves `agent-session.js`
+ * byte-identical — none of them touches these functions. See
  * AGENTS.md host-compat discipline for the version matrix.
  *
  * Only extension commands can run this way. Built-in commands (/compact,

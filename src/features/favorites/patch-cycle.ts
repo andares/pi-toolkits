@@ -15,13 +15,14 @@
  *    model available" feedback); otherwise jump to it
  *  - the apply logic mirrors pi's _cycleScopedModel/_cycleAvailableModel.
  *    `cycleModel` is byte-identical across every published version in the
- *    supported range 1.2.0 → 1.11.0, untouched by 1.4.0's recovery and
+ *    supported range 1.3.0 → 1.12.0, untouched by 1.4.0's recovery and
  *    tool-restore rewrites, by 1.5.0's auth-routing/loadout-ordering changes,
  *    by 1.5.1's extraction of the index math into `getNextCycleIndex`, by the
  *    later 1.6.x/1.7.x changes, by 1.8.0's prompt-queue rework, by
  *    1.9.0's model label/rank additions, by 1.9.1's system-prompt model
- *    section, by 1.10.0's model-section refresh in `_prepareRun`, and by
- *    1.11.0's `directCallError`/`_toolLoadout` changes.
+ *    section, by 1.10.0's model-section refresh in `_prepareRun`, by
+ *    1.11.0's `directCallError`/`_toolLoadout` changes, and by 1.12.0
+ *    leaving `agent-session.js` byte-identical.
  *    The 1.5.1 refactor lives in `_cycleScopedModel`/`_cycleAvailableModel`,
  *    which this patch replaces rather than calls; the semantics it encodes —
  *    wrap-around, and "current model not in the list → forward first /

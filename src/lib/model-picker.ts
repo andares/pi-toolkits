@@ -9,7 +9,7 @@
  *
  * The component is driven through a small ModelRuntime facade backed by
  * ctx.modelRegistry (pi's extension-facing wrapper). SAFETY: verified
- * against pi 1.2.0–1.11.0 dist (modes/interactive/components/model-selector.js +
+ * against pi 1.2.0–1.12.0 dist (modes/interactive/components/model-selector.js +
  * model-catalog-refresh.js) — the component only calls getAvailableSnapshot,
  * getModel and getError on modelRuntime (plus refresh, which ModelRegistry
  * provides) across that whole span. 1.5.0 changed the selector's rendering
@@ -18,7 +18,7 @@
  * changed how a background refresh re-applies the filter (a second
  * `preferredModel` argument that keeps the highlighted row, #9109), 1.9.0
  * only added the model's short `label` column and a fuzzy-search penalty
- * inside the selector itself, and 1.10.0 / 1.11.0 left the component
+ * inside the selector itself, and 1.10.0 / 1.11.0 / 1.12.0 left the component
  * byte-identical — still no new runtime call. The 1.11.0 ModelRuntime type
  * adds a `dispose()` used by the session runtime, never by this selector.
  *
@@ -49,7 +49,7 @@ function modelRuntimeFacade(ctx: ExtensionContext): ModelRuntime {
 		refresh: (options?: { signal?: AbortSignal }) =>
 			ctx.modelRegistry.refresh(options),
 	};
-	// SAFETY: the selector only touches the four members above (pi 1.0–1.11.0
+	// SAFETY: the selector only touches the four members above (pi 1.0–1.12.0
 	// model-selector.js; the 1.5.0 rendering/page-key changes, the 1.5.1
 	// refresh-selection change and the 1.9.0 label/penalty changes add no
 	// runtime call); everything else on ModelRuntime is never reached from

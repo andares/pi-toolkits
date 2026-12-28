@@ -9,6 +9,8 @@ renames that heading to the version being published and refuses an empty section
 (`--skip-changelog` bypasses the gate).
 ## Unreleased
 
+- **host compatibility** — verified on every published pi release from 1.3.0 through 1.12.0; no runtime code changes were needed, and the minimum supported host is now pi 1.3.0.
+
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
 ## 1.8.0 — 2026-12-23
