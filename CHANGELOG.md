@@ -9,9 +9,11 @@ renames that heading to the version being published and refuses an empty section
 (`--skip-changelog` bypasses the gate).
 ## Unreleased
 
-- **host compatibility** — verified on every published pi release from 1.3.0 through 1.12.0; no runtime code changes were needed, and the minimum supported host is now pi 1.3.0.
-
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
+
+## 1.8.1 — 2026-12-28
+
+- **host compatibility** — verified on every published pi release from 1.3.0 through 1.12.0; no runtime code changes were needed, and the minimum supported host is now pi 1.3.0.
 
 ## 1.8.0 — 2026-12-23
 
@@ -165,6 +167,7 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
 
