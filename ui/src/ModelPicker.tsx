@@ -17,6 +17,8 @@ export interface ModelPickerProps {
 	onError?: (message: string) => void;
 	/** Keeps the parent state in sync as soon as a row is accepted. */
 	onSelected?: (option: api.ModelOption) => void;
+	/** The submit buttons must wait for the selection POST to settle. */
+	onBusyChange?: (busy: boolean) => void;
 }
 
 function SparkleIcon() {
@@ -90,13 +92,19 @@ export function ModelPicker(props: ModelPickerProps) {
 		return (props.picker?.models.length ?? 0) > 0 || favorites().length > 0;
 	});
 
+	function updateBusy(next: boolean): void {
+		if (busy() === next) return;
+		setBusy(next);
+		props.onBusyChange?.(next);
+	}
+
 	async function choose(option: api.ModelOption): Promise<void> {
 		if (props.disabled || busy()) return;
 		if (option.key === selected()?.key) {
 			setOpen(false);
 			return;
 		}
-		setBusy(true);
+		updateBusy(true);
 		try {
 			const result = await api.postModel(option.key);
 			setSelected(result.selected);
@@ -105,7 +113,7 @@ export function ModelPicker(props: ModelPickerProps) {
 		} catch (cause) {
 			props.onError?.(cause instanceof Error ? cause.message : String(cause));
 		} finally {
-			setBusy(false);
+			updateBusy(false);
 		}
 	}
 

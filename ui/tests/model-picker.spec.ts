@@ -277,6 +277,64 @@ test("spec footer: trigger sits before Send feedback and Approve spec and disabl
 	await expect(page.locator("footer .model-trigger")).toBeDisabled();
 });
 
+test("talk Continue waits for the selection POST, including the composer shortcut", async ({ page }) => {
+	let started = false;
+	let release: () => void = () => undefined;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route("**/api/model", async (route) => {
+		started = true;
+		await gate;
+		await route.continue();
+	});
+	await openPage(page, "talk");
+	await page.locator("footer .model-trigger").click();
+	await page.locator(".model-list .model-row", { hasText: "k3-256k" }).click();
+	await expect.poll(() => started).toBe(true);
+	const continueButton = page.locator("footer .btn-approve");
+	await expect(continueButton).toBeDisabled();
+
+	// The button's disabled state alone is not enough: the composer's Cmd/Ctrl+Enter
+	// path must observe the same in-flight selection guard.
+	await page.locator("pd-editor.composer-input").click();
+	await page.keyboard.insertText("queued while selecting");
+	await page.keyboard.press("Control+Enter");
+	let sent = await page.evaluate(async () => (await (await fetch("/__requests")).json()) as Array<{ path: string }>);
+	expect(sent.some((entry) => entry.path === "/api/continue")).toBe(false);
+
+	release();
+	await expect(continueButton).toBeEnabled();
+	await continueButton.click();
+	await expect.poll(async () => {
+		sent = await page.evaluate(async () => (await (await fetch("/__requests")).json()) as Array<{ path: string }>);
+		return sent.some((entry) => entry.path === "/api/continue");
+	}).toBe(true);
+});
+
+test("spec decisions wait for the selection POST", async ({ page }) => {
+	let release: () => void = () => undefined;
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route("**/api/model", async (route) => {
+		await gate;
+		await route.continue();
+	});
+	await openPage(page, "spec");
+	await page.locator("footer .model-trigger").click();
+	await page.locator(".model-list .model-row", { hasText: "k3-256k" }).click();
+	await expect(page.locator("footer .btn-feedback")).toBeDisabled();
+	await expect(page.locator("footer .btn-approve")).toBeDisabled();
+	release();
+	await expect(page.locator("footer .btn-feedback")).toBeEnabled();
+	await page.locator("footer .btn-feedback").click();
+	await expect.poll(async () => {
+		const sent = await page.evaluate(async () => (await (await fetch("/__requests")).json()) as Array<{ path: string }>);
+		return sent.some((entry) => entry.path === "/api/decide");
+	}).toBe(true);
+});
+
 test("talk footer: trigger disables once the snapshot is sent", async ({ page }) => {
 	await page.route("**/api/state**", async (route) => {
 		const response = await route.fetch();

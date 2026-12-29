@@ -36,6 +36,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 	const [outcome, setOutcome] = createSignal<api.Decision | undefined>(
 		props.initial.decided && props.initial.decision ? props.initial.decision.action : undefined,
 	);
+	const [modelSelecting, setModelSelecting] = createSignal(false);
 	const [showAll, setShowAll] = createSignal(false);
 	const [editor, setEditor] = createSignal<EditorTarget>();
 	const [draft, setDraft] = createSignal("");
@@ -261,7 +262,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 
 	async function decide(action: api.Decision) {
 		const current = state();
-		if (!current) return;
+		if (!current || modelSelecting()) return;
 		try {
 			await api.postDecision(action, current.version);
 			setOutcome(action);
@@ -598,17 +599,18 @@ export function SpecView(props: { initial: api.SpecState }) {
 						lang={lang()}
 						onError={(message) => setError(message)}
 						onSelected={updateModelSelection}
+						onBusyChange={setModelSelecting}
 					/>
 					<button
 						type="button" class="btn-feedback"
-						disabled={readOnly() || outcome() !== undefined}
+						disabled={readOnly() || outcome() !== undefined || modelSelecting()}
 						onClick={() => void decide("deny")}
 					>
 						{t("deny")}
 					</button>
 					<button
 						type="button" class="btn-approve"
-						disabled={readOnly() || outcome() !== undefined}
+						disabled={readOnly() || outcome() !== undefined || modelSelecting()}
 						onClick={() => void decide("approve")}
 					>
 						<span>{t("approve")}</span>

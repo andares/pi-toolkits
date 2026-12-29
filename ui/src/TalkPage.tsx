@@ -40,6 +40,7 @@ export function TalkPage(props: { initial: api.TalkState }) {
 	const [sent, setSent] = createSignal(props.initial.sent);
 	const [specMode, setSpecMode] = createSignal(props.initial.specMode === true);
 	const [submitting, setSubmitting] = createSignal(false);
+	const [modelSelecting, setModelSelecting] = createSignal(false);
 	const [editing, setEditing] = createSignal<string>();
 	const [noteDraft, setNoteDraft] = createSignal("");
 	const [error, setError] = createSignal<string>();
@@ -244,7 +245,7 @@ export function TalkPage(props: { initial: api.TalkState }) {
 	}
 
 	async function submit() {
-		if (locked()) return;
+		if (locked() || modelSelecting()) return;
 		const pendingNotes = notesForSubmit();
 		const hasNotes = Object.values(pendingNotes).some((text) => text.trim() !== "");
 		const message = composerField?.value() ?? draft();
@@ -525,8 +526,14 @@ export function TalkPage(props: { initial: api.TalkState }) {
 						lang={lang()}
 						onError={(message) => setError(message)}
 						onSelected={updateModelSelection}
+						onBusyChange={setModelSelecting}
 					/>
-					<button type="button" class="btn-approve" disabled={locked()} onClick={() => void submit()}>
+					<button
+						type="button"
+						class="btn-approve"
+						disabled={locked() || modelSelecting()}
+						onClick={() => void submit()}
+					>
 						<span>{t("talkContinue")}</span>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
 							<path d="M5 12h14M13 6l6 6-6 6" />
