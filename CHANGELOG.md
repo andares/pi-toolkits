@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+## 1.9.0 — 2026-12-30
+
 - **ask-spec / ask-talk** — both review footers now have a model button (left of `Send feedback` and left of `Continue`) that opens a picker above the bar: a fixed-height provider-grouped list of available models with favorites left out, above a Favorites section that sits right next to the button and scrolls on its own past 6 rows. Long model names fade out instead of ending in an ellipsis. Picking a model only changes the page until you submit, when the session switches to it first; if the switch fails, your feedback is still sent on the current model with a warning.
 
 ## 1.8.1 — 2026-12-28
@@ -169,6 +171,7 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
 
