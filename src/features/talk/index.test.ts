@@ -5,9 +5,13 @@
  * which snapshot the still-open page is actually talking to after a new reply.
  * These tests go through the registered command and its routes for that reason.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { setSpecControl, type SpecFromTalkResult } from "../../lib/spec-control.js";
+import { FavoritesStore, setSharedFavoritesStore } from "../favorites/store.js";
 import { registerTalk, TALK_COMMAND } from "./index.js";
 
 /**
@@ -34,16 +38,23 @@ interface Harness {
 	setReply: (text: string) => void;
 	opened: ReturnType<typeof vi.fn>;
 	messages: ReturnType<typeof vi.fn>;
+	setModel: ReturnType<typeof vi.fn>;
 	notify: ReturnType<typeof vi.fn>;
 	shutdown: () => void;
 	start: (sessionId?: string) => void;
 }
 
 const cleanups: Array<() => void> = [];
+const favDir = mkdtempSync(join(tmpdir(), "pi-talk-favorites-"));
+let favSeq = 0;
 
 afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup();
 	setSpecControl(undefined);
+});
+
+afterAll(() => {
+	rmSync(favDir, { recursive: true, force: true });
 });
 
 function assistant(text: string): object {
@@ -62,9 +73,16 @@ function assistant(text: string): object {
 function harness(): Harness {
 	const commands = new Map<string, { handler: (args: string, ctx: ExtensionContext) => Promise<void> }>();
 	const handlers = new Map<string, Handler[]>();
+	favSeq += 1;
+	setSharedFavoritesStore(new FavoritesStore(join(favDir, `fav-${favSeq}.json`)));
 	const opened = vi.fn();
 	const messages = vi.fn();
 	const notify = vi.fn();
+	const setModel = vi.fn(async () => true);
+	const MODELS = [
+		{ provider: "test", id: "model", name: "Test Model" },
+		{ provider: "other", id: "alt-model", name: "Alt Model" },
+	];
 	let entries: unknown[] = [];
 	const idle = true;
 
@@ -75,12 +93,19 @@ function harness(): Harness {
 		on: (event: string, handler: Handler) => {
 			handlers.set(event, [...(handlers.get(event) ?? []), handler]);
 		},
+		setModel,
 		sendUserMessage: messages,
 	} as unknown as ExtensionAPI;
 
 	const ctx = {
 		isIdle: () => idle,
 		ui: { notify },
+		model: MODELS[0],
+		modelRegistry: {
+			getAvailable: () => MODELS,
+			find: (provider: string, id: string) =>
+				MODELS.find((model) => model.provider === provider && model.id === id),
+		},
 		sessionManager: {
 			getSessionId: () => "session-one",
 			getSessionName: () => "Session Alpha",
@@ -108,6 +133,7 @@ function harness(): Harness {
 		},
 		opened,
 		messages,
+		setModel,
 		notify,
 		shutdown: () => {
 			for (const handler of handlers.get("session_shutdown") ?? []) handler({}, ctx);
@@ -137,6 +163,7 @@ async function state(url: string): Promise<{
 	draft: string;
 	sent: boolean;
 	specMode: boolean;
+	modelPicker?: { selected: { key: string } | null; models: Array<{ key: string }> };
 }> {
 	const response = await fetch(localUrl(url, "/api/state"));
 	expect(response.status).toBe(200);
@@ -398,6 +425,94 @@ describe("ask-talk command", () => {
 		expect(response.status).toBe(200);
 		expect(h.messages).toHaveBeenCalledWith("no spec here");
 		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("unavailable"), "warning");
+	});
+
+	it("switches to the page-selected model before sending Continue", async () => {
+		const h = harness();
+		await h.command();
+		const url = h.opened.mock.calls[0]?.[0] as string;
+		const initial = await state(url);
+		expect(initial.modelPicker?.selected?.key).toBe("test/model");
+		expect(await post(url, "/api/model", { key: "other/alt-model" })).toHaveProperty("status", 200);
+		const order: string[] = [];
+		h.setModel.mockClear();
+		h.messages.mockClear();
+		h.setModel.mockImplementation(async () => {
+			order.push("setModel");
+			return true;
+		});
+		h.messages.mockImplementation(() => {
+			order.push("sendUserMessage");
+		});
+		const response = await post(url, "/api/continue", { message: "use that model" });
+		expect(response.status).toBe(200);
+		await vi.waitFor(() => expect(order).toEqual(["setModel", "sendUserMessage"]));
+		expect(h.setModel).toHaveBeenCalledWith(
+			expect.objectContaining({ provider: "other", id: "alt-model" }),
+		);
+	});
+
+	it("warns and still sends when the selected model cannot be activated", async () => {
+		for (const mode of ["false", "throw"] as const) {
+			const h = harness();
+			await h.command();
+			const url = h.opened.mock.calls[0]?.[0] as string;
+			await post(url, "/api/model", { key: "other/alt-model" });
+			h.setModel.mockClear();
+			h.messages.mockClear();
+			h.notify.mockClear();
+			if (mode === "false") h.setModel.mockResolvedValue(false);
+			else h.setModel.mockRejectedValue(new Error("auth broke"));
+			const response = await post(url, "/api/continue", { message: "do not lose me" });
+			expect(response.status).toBe(200);
+			await vi.waitFor(() => expect(h.messages).toHaveBeenCalledTimes(1));
+			expect(h.messages.mock.calls[0]?.[0]).toContain("do not lose me");
+			expect(h.notify).toHaveBeenCalledWith(
+				expect.stringContaining("could not switch to other/alt-model"),
+				"warning",
+			);
+		}
+	});
+
+	it("skips setModel when the selected model is already active", async () => {
+		const h = harness();
+		await h.command();
+		const url = h.opened.mock.calls[0]?.[0] as string;
+		h.setModel.mockClear();
+		const response = await post(url, "/api/continue", { message: "default model" });
+		expect(response.status).toBe(200);
+		await vi.waitFor(() => expect(h.messages).toHaveBeenCalledTimes(1));
+		expect(h.setModel).not.toHaveBeenCalled();
+	});
+
+	it("resets the page selection to the active model on a new reply", async () => {
+		const h = harness();
+		await h.command();
+		const url = h.opened.mock.calls[0]?.[0] as string;
+		expect((await post(url, "/api/model", { key: "other/alt-model" })).status).toBe(200);
+		expect((await state(url)).modelPicker?.selected?.key).toBe("other/alt-model");
+		h.setReply("## Beta\n\nsecond reply");
+		await h.command();
+		expect((await state(url)).modelPicker?.selected?.key).toBe("test/model");
+	});
+
+	it("does not send Continue if the session changed while the model switch was pending", async () => {
+		const h = harness();
+		await h.command();
+		const url = h.opened.mock.calls[0]?.[0] as string;
+		await post(url, "/api/model", { key: "other/alt-model" });
+		let release: ((value: boolean) => void) | undefined;
+		h.setModel.mockImplementation(() => new Promise<boolean>((resolve) => {
+			release = resolve;
+		}));
+		h.messages.mockClear();
+		const response = await post(url, "/api/continue", { message: "stale session" });
+		expect(response.status).toBe(200);
+		await vi.waitFor(() => expect(release).toBeDefined());
+		h.start("session-two");
+		release?.(true);
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		expect(h.messages).not.toHaveBeenCalled();
 	});
 
 	it("drops the page when the session changes, but not on a duplicate start event", async () => {

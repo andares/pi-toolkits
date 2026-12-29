@@ -13,6 +13,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import * as api from "./api";
 import { initialLang, rememberLang, translate, type Lang, type MessageKey } from "./i18n";
+import { ModelPicker } from "./ModelPicker";
 import { buildTalkMarkdown, downloadMarkdown, exportFilename } from "./talk-export";
 import {
 	BackToTop,
@@ -60,6 +61,12 @@ export function TalkPage(props: { initial: api.TalkState }) {
 	const items = createMemo(() => state().items);
 	const locked = createMemo(() => sent() || submitting());
 	const noteCount = createMemo(() => Object.values(notes()).filter((text) => text.trim() !== "").length);
+
+	function updateModelSelection(option: api.ModelOption): void {
+		setState((current) =>
+			current.modelPicker ? { ...current, modelPicker: { ...current.modelPicker, selected: option } } : current,
+		);
+	}
 
 	/** Note entries in document order, for the rail. */
 	const noteEntries = createMemo(() =>
@@ -120,6 +127,7 @@ export function TalkPage(props: { initial: api.TalkState }) {
 			onDecided: () => undefined,
 			onRefresh: () => void reload(),
 			onSent: () => setSent(true),
+			onModel: updateModelSelection,
 		});
 		onCleanup(() => {
 			stopEvents?.();
@@ -511,6 +519,13 @@ export function TalkPage(props: { initial: api.TalkState }) {
 					/>
 				</div>
 				<div class="footer-actions">
+					<ModelPicker
+						picker={state().modelPicker}
+						disabled={locked()}
+						lang={lang()}
+						onError={(message) => setError(message)}
+						onSelected={updateModelSelection}
+					/>
 					<button type="button" class="btn-approve" disabled={locked()} onClick={() => void submit()}>
 						<span>{t("talkContinue")}</span>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

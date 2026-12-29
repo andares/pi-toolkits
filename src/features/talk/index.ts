@@ -13,6 +13,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { openInBrowser } from "../../lib/opener.js";
 import { getSpecControl } from "../../lib/spec-control.js";
+import { applyModelSelection, buildModelPicker, type ModelPickerPayload } from "../../lib/web-model-picker.js";
 import { parseBlocks } from "../review-page/blocks.js";
 import { extractHeadings } from "../review-page/headings.js";
 import { buildReplyMessage, type TalkNote } from "./message.js";
@@ -113,7 +114,9 @@ export function registerTalk(pi: ExtensionAPI, options: TalkOptions = {}): void 
 	async function openFresh(current: TalkSession, ctx: ExtensionContext): Promise<void> {
 		closeServer();
 		try {
-			const handle = await startServer(current);
+			const modelPicker = buildModelPicker(ctx);
+			current.selectedModel = modelPicker.selected?.key ?? null;
+			const handle = await startServer(current, modelPicker);
 			server = handle;
 			open(handle.url);
 			ctx.ui.notify(`ask-talk: review open at ${handle.url}`, "info");
@@ -178,29 +181,43 @@ export function registerTalk(pi: ExtensionAPI, options: TalkOptions = {}): void 
 		return text;
 	}
 
-	function startServer(current: TalkSession): Promise<TalkServerHandle> {
+	function startServer(current: TalkSession, modelPicker: ModelPickerPayload): Promise<TalkServerHandle> {
 		return startTalkServer({
 			session: current,
+			modelPicker,
 			portStart: options.portStart ?? PORT_START,
 			portAttempts: options.portAttempts,
 			closeDelayMs: options.closeDelayMs,
-			onContinue: ({ notes, message, specMode }) => {
-				// off / shutdown / a session switch invalidates the snapshot at once;
-				// an already in-flight HTTP request must not leak into the next session.
-				if (session !== current) return;
-				// The operator may have started another run (and a compaction) while the
-				// page was open. Context survival is a property of Continue time, not of
-				// the moment the page was opened.
-				current.inContext = ctxRef ? replyInContext(ctxRef, current.entryId) : current.inContext;
-				const text = buildReplyMessage({
-					blocks: current.blocks,
-					notes: noteList(notes),
-					message,
-					inContext: current.inContext,
-					replyText: current.text,
-				});
-				if (text.trim() === "") return;
-				pi.sendUserMessage(outgoingMessage(current, text, specMode));
+			onContinue: ({ notes, message, specMode, model }) => {
+				void (async () => {
+					// off / shutdown / a session switch invalidates the snapshot at once;
+					// an already in-flight HTTP request must not leak into the next session.
+					if (session !== current) return;
+					// The operator may have started another run (and a compaction) while the
+					// page was open. Context survival is a property of Continue time, not of
+					// the moment the page was opened.
+					const ctx = ctxRef;
+					current.inContext = ctx ? replyInContext(ctx, current.entryId) : current.inContext;
+					const text = buildReplyMessage({
+						blocks: current.blocks,
+						notes: noteList(notes),
+						message,
+						inContext: current.inContext,
+						replyText: current.text,
+					});
+					if (text.trim() === "") return;
+					if (model && ctx) {
+						const switched = await applyModelSelection(pi, ctx, model);
+						if (switched.status === "failed") {
+							ctx.ui.notify(
+								`ask-talk: could not switch to ${model} — sending with the current model.`,
+								"warning",
+							);
+						}
+						if (session !== current) return;
+					}
+					pi.sendUserMessage(outgoingMessage(current, text, specMode));
+				})();
 			},
 		});
 	}
@@ -289,6 +306,7 @@ export function registerTalk(pi: ExtensionAPI, options: TalkOptions = {}): void 
 				sent: false,
 				specMode: false,
 				inContext,
+				selectedModel: buildModelPicker(ctx).selected?.key ?? null,
 			};
 
 			const previous = session;

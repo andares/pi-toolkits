@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import * as api from "./api";
 import { initialLang, rememberLang, translate, type Lang, type MessageKey } from "./i18n";
+import { ModelPicker } from "./ModelPicker";
 import { BackToTop, ClosePageButton, ManualCloseNotice, Outline, useFooterHeight } from "./shared";
 import { PdTextarea, type PdTextareaHandle } from "./PdTextarea";
 
@@ -75,6 +76,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 				if (viewVersion() === undefined) void load();
 			},
 			onDecided: (decision) => setOutcome(decision.action),
+			onModel: updateModelSelection,
 		});
 		onCleanup(() => {
 			stopEvents?.();
@@ -103,6 +105,12 @@ export function SpecView(props: { initial: api.SpecState }) {
 		const current = state();
 		return current !== undefined && current.version !== latestRevision();
 	});
+
+	function updateModelSelection(option: api.ModelOption): void {
+		setState((current) =>
+			current.modelPicker ? { ...current, modelPicker: { ...current.modelPicker, selected: option } } : current,
+		);
+	}
 	const counts = createMemo(() => {
 		const result: Record<api.BlockStatus, number> = {
 			unchanged: 0,
@@ -283,6 +291,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 					<div class="brand">
 						<span class="brand-mark" aria-hidden="true">
 							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+								<title>Spec review</title>
 								<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z" />
 								<path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2z" />
 							</svg>
@@ -291,7 +300,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 					</div>
 					<div class="top-actions">
 						<button
-							class="ghost lang"
+							type="button" class="ghost lang"
 							onClick={() => {
 								const next: Lang = lang() === "en" ? "zh" : "en";
 								setLang(next);
@@ -327,7 +336,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 					<For each={historyAsc()}>
 						{(entry) => (
 							<button
-								class="chip"
+								type="button" class="chip"
 								classList={{ active: entry.n === state()?.version }}
 								onClick={() => {
 									if (entry.n === latestRevision()) {
@@ -360,6 +369,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 						<div class="banner">
 							<span>{t("viewingOld", { v: viewVersion() ?? state()?.version ?? 0 })}</span>
 							<button
+								type="button"
 								class="link"
 								onClick={() => {
 									setViewVersion(undefined);
@@ -385,6 +395,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 								<span class="global-count">{globalNotes().length}</span>
 								<Show when={!readOnly() && !globalEditorOpen()}>
 									<button
+										type="button"
 										class="add"
 										onClick={() => {
 											setEditor({ blockId: undefined });
@@ -402,7 +413,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 										<span class={verdictClass(annotation.verdict)}>{t(verdictKey(annotation.verdict))}</span>
 										<span class="note-text">{annotation.comment}</span>
 										<Show when={!readOnly()}>
-											<button class="remove" onClick={() => void removeAnnotation(undefined, index())}>
+											<button type="button" class="remove" onClick={() => void removeAnnotation(undefined, index())}>
 												{t("remove")}
 											</button>
 										</Show>
@@ -431,7 +442,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 					<Show when={hiddenCount() > 0}>
 						<div class="collapsed">
 							<span>{t(hiddenCount() === 1 ? "unchangedHiddenOne" : "unchangedHidden", { count: hiddenCount() })}</span>
-							<button class="link" onClick={() => setShowAll(true)}>
+							<button type="button" class="link" onClick={() => setShowAll(true)}>
 								{t("showAll")}
 							</button>
 						</div>
@@ -455,6 +466,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 											<span class="block-id">{item.id}</span>
 											<Show when={!readOnly()}>
 												<button
+													type="button"
 													class="add"
 													onClick={() => {
 														setEditor({ blockId: item.id });
@@ -475,7 +487,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 													</span>
 													<span class="note-text">{annotation.comment}</span>
 													<Show when={!readOnly()}>
-														<button class="remove" onClick={() => void removeAnnotation(item.id, index())}>
+														<button type="button" class="remove" onClick={() => void removeAnnotation(item.id, index())}>
 															{t("remove")}
 														</button>
 													</Show>
@@ -547,7 +559,7 @@ export function SpecView(props: { initial: api.SpecState }) {
 							<div class="rail-notes">
 								<For each={noteEntries()}>
 									{(entry) => (
-										<button class="rail-note" onClick={() => jumpToNote(entry)}>
+										<button type="button" class="rail-note" onClick={() => jumpToNote(entry)}>
 											<span class={`dot dot-${entry.annotation.verdict}`} aria-hidden="true" />
 											<span class="rail-note-body">
 												<span class="rail-note-label">{entry.label}</span>
@@ -565,11 +577,11 @@ export function SpecView(props: { initial: api.SpecState }) {
 			<footer class="footer">
 				<div class="footer-left">
 					<Show when={changedCount() > 0}>
-						<button class="ghost" onClick={() => setShowAll(!showAll())}>
+						<button type="button" class="ghost" onClick={() => setShowAll(!showAll())}>
 							{showAll() ? t("onlyChanged") : t("showAll")}
 						</button>
 					</Show>
-					<button class="ghost" onClick={toggleGlobalNotes} disabled={readOnly()}>
+					<button type="button" class="ghost" onClick={toggleGlobalNotes} disabled={readOnly()}>
 						{t("globalNotes")} ({globalNotes().length})
 					</button>
 				</div>
@@ -580,15 +592,22 @@ export function SpecView(props: { initial: api.SpecState }) {
 					</span>
 				</div>
 				<div class="footer-actions">
+					<ModelPicker
+						picker={state()?.modelPicker}
+						disabled={readOnly() || outcome() !== undefined}
+						lang={lang()}
+						onError={(message) => setError(message)}
+						onSelected={updateModelSelection}
+					/>
 					<button
-						class="btn-feedback"
+						type="button" class="btn-feedback"
 						disabled={readOnly() || outcome() !== undefined}
 						onClick={() => void decide("deny")}
 					>
 						{t("deny")}
 					</button>
 					<button
-						class="btn-approve"
+						type="button" class="btn-approve"
 						disabled={readOnly() || outcome() !== undefined}
 						onClick={() => void decide("approve")}
 					>
@@ -645,10 +664,10 @@ function NoteEditor(props: NoteEditorProps) {
 				handle={props.handle}
 			/>
 			<div class="editor-actions">
-				<button class="ghost" onClick={props.onCancel}>
+				<button type="button" class="ghost" onClick={props.onCancel}>
 					{props.t("cancel")}
 				</button>
-				<button class="primary" onClick={props.onSave} disabled={props.draft().trim() === ""}>
+				<button type="button" class="primary" onClick={props.onSave} disabled={props.draft().trim() === ""}>
 					{props.t("save")}
 				</button>
 			</div>

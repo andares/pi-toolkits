@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseBlocks } from "../review-page/blocks.js";
 import { renderBlockHtml } from "../review-page/render.js";
 import { buildTalkState, sanitizeNotes, startTalkServer, type TalkServerHandle, type TalkSession } from "./server.js";
+import type { ModelPickerPayload } from "../../lib/web-model-picker.js";
 
 /**
  * Distinct port per server, never reused inside this file.
@@ -20,6 +21,15 @@ function takePort(): number {
 }
 
 const REPLY = "## Approach\n\nfirst block\n\n## Milestones\n\nsecond block";
+
+const PICKER: ModelPickerPayload = {
+	selected: { provider: "p1", id: "m1", key: "p1/m1" },
+	favorites: [{ provider: "p2", id: "m2", key: "p2/m2" }],
+	models: [
+		{ provider: "p1", id: "m1", key: "p1/m1" },
+		{ provider: "p3", id: "m3", key: "p3/m3" },
+	],
+};
 
 function makeSession(overrides: Partial<TalkSession> = {}): TalkSession {
 	const blocks = parseBlocks(REPLY);
@@ -303,6 +313,122 @@ describe("talk server", () => {
 			});
 			expect(response.status).toBe(200);
 			expect(seen).toContain("sent");
+		} finally {
+			await server.close();
+		}
+	});
+
+	it("exposes the model picker, records a selection and broadcasts it", async () => {
+		const session = makeSession();
+		const server = await serve(session, { modelPicker: PICKER, closeDelayMs: 400 });
+		try {
+			const initial = (await call(server.port, `/api/state?t=${server.token}`)).json() as {
+				modelPicker?: ModelPickerPayload;
+			};
+			expect(initial.modelPicker).toEqual(PICKER);
+
+			const streamText: string[] = [];
+			const stream = await new Promise<{ close: () => void; done: Promise<void> }>((resolve, reject) => {
+				const req = request(
+					{ host: "127.0.0.1", port: server.port, path: `/api/events?t=${server.token}` },
+					(res) => {
+						res.on("data", (chunk: Buffer) => streamText.push(chunk.toString()));
+						resolve({
+							close: () => req.destroy(),
+							done: new Promise<void>((finish) => res.on("end", () => finish())),
+						});
+					},
+				);
+				req.on("error", (error) => {
+					if ((error as NodeJS.ErrnoException).code === "ECONNRESET") return;
+					reject(error);
+				});
+				req.end();
+			});
+			try {
+				await vi.waitFor(() => expect(streamText.join("")).toContain(": connected"));
+				const selected = await call(server.port, "/api/model", {
+					method: "POST",
+					token: server.token,
+					body: { key: "p2/m2" },
+				});
+				expect(selected.status).toBe(200);
+				expect(selected.json()).toEqual({ ok: true, selected: PICKER.favorites[0] });
+				const after = (await call(server.port, `/api/state?t=${server.token}`)).json() as {
+					modelPicker?: ModelPickerPayload;
+				};
+				expect(after.modelPicker?.selected).toEqual(PICKER.favorites[0]);
+				expect(session.selectedModel).toBe("p2/m2");
+				await vi.waitFor(() => expect(streamText.join("")).toContain("event: model"));
+				expect(streamText.join("")).toContain('"key":"p2/m2"');
+			} finally {
+				stream.close();
+			}
+
+			const bad = await call(server.port, "/api/model", {
+				method: "POST",
+				token: server.token,
+				body: { key: "missing/x" },
+			});
+			expect(bad.status).toBe(400);
+			const malformed = await call(server.port, "/api/model", {
+				method: "POST",
+				token: server.token,
+				body: { key: 42 },
+			});
+			expect(malformed.status).toBe(400);
+			// A selected model is still read back after a later state refresh.
+			expect(((await call(server.port, `/api/state?t=${server.token}`)).json() as { modelPicker?: ModelPickerPayload }).modelPicker?.selected?.key).toBe("p2/m2");
+		} finally {
+			await server.close();
+		}
+	});
+
+	it("passes the selected model to Continue and refuses selection after submit", async () => {
+		const session = makeSession();
+		const received: Array<{ model?: string }> = [];
+		const server = await serve(session, {
+			modelPicker: PICKER,
+			closeDelayMs: 400,
+			onContinue: (result) => received.push({ model: result.model }),
+		});
+		try {
+			expect((await call(server.port, "/api/model", {
+				method: "POST",
+				token: server.token,
+				body: { key: "p3/m3" },
+			})).status).toBe(200);
+			expect((await call(server.port, "/api/continue", {
+				method: "POST",
+				token: server.token,
+				body: { message: "go with this model" },
+			})).status).toBe(200);
+			expect(received).toEqual([{ model: "p3/m3" }]);
+			const late = await call(server.port, "/api/model", {
+				method: "POST",
+				token: server.token,
+				body: { key: "p1/m1" },
+			});
+			expect(late.status).toBe(409);
+		} finally {
+			await server.close();
+		}
+	});
+
+	it("keeps the existing Continue payload shape when no model picker is provided", async () => {
+		const received: Array<{ message: string; specMode: boolean; model?: string }> = [];
+		const server = await serve(makeSession(), {
+			onContinue: (result) => received.push(result),
+		});
+		try {
+			const state = (await call(server.port, `/api/state?t=${server.token}`)).json() as Record<string, unknown>;
+			expect(state).not.toHaveProperty("modelPicker");
+			await call(server.port, "/api/continue", {
+				method: "POST",
+				token: server.token,
+				body: { message: "plain" },
+			});
+			expect(received).toEqual([{ notes: {}, message: "plain", specMode: false }]);
 		} finally {
 			await server.close();
 		}

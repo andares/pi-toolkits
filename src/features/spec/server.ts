@@ -29,6 +29,7 @@ import {
 } from "./store.js";
 import { bindHost, isWsl, urlHost } from "../../lib/opener.js";
 import { startWebServer, type WebServerHandle } from "../../lib/web-review.js";
+import { optionForKey, type ModelPickerPayload } from "../../lib/web-model-picker.js";
 import { renderBlockHtml } from "../review-page/render.js";
 
 export interface SpecStateItem {
@@ -56,6 +57,7 @@ export interface SpecStatePayload {
 	history: Array<{ n: number; at: string; changed: number }>;
 	/** Outline entries over the revision being viewed (shared with talk mode). */
 	headings: Heading[];
+	modelPicker?: ModelPickerPayload;
 }
 
 /** Compose what the page renders: blocks of one revision, tagged with their diff status. */
@@ -125,8 +127,10 @@ export interface StartSpecServerOptions {
 	closeDelayMs?: number;
 	/** Render a block to HTML (injected so tests can skip the renderer). */
 	render?: (block: Pick<Block, "kind" | "text">) => string;
-	onDecision?: (decision: { action: "approve" | "deny"; version: number }) => void;
+	onDecision?: (decision: { action: "approve" | "deny"; version: number; model?: string }) => void;
 	onAnnotations?: (annotations: SpecAnnotations, version: number) => void;
+	/** Shared model picker snapshot captured when this page server starts. */
+	modelPicker?: ModelPickerPayload;
 	/** Overridable for tests: bind address and host used in the URL. */
 	bindHost?: string;
 	urlHost?: string;
@@ -196,6 +200,13 @@ export async function startSpecServer(options: StartSpecServerOptions): Promise<
 		await handle?.close();
 	};
 
+	const pickerBase = options.modelPicker;
+	let selectedKey = pickerBase?.selected?.key;
+	const pickerPayload = (): ModelPickerPayload | undefined => {
+		if (!pickerBase) return undefined;
+		return { ...pickerBase, selected: optionForKey(selectedKey) };
+	};
+
 	const server = await startWebServer({
 		assetsDir,
 		portStart: options.portStart,
@@ -220,10 +231,32 @@ export async function startSpecServer(options: StartSpecServerOptions): Promise<
 				for (const block of previous?.blocks ?? []) {
 					if (!htmlById.has(block.id)) htmlById.set(block.id, render(block));
 				}
+				const picker = pickerPayload();
 				ctx.json({
 					...state,
 					items: state.items.map((item) => ({ ...item, html: htmlById.get(item.id) ?? "" })),
+					...(picker ? { modelPicker: picker } : {}),
 				});
+				return true;
+			}
+
+			if (ctx.url.pathname === "/api/model" && ctx.req.method === "POST") {
+				if (closing) {
+					ctx.json({ error: "this review is already closed" }, 409);
+					return true;
+				}
+				const body = (await ctx.readBody()) as { key?: unknown };
+				const key = typeof body.key === "string" ? body.key : "";
+				const option = pickerBase
+					? [...pickerBase.models, ...pickerBase.favorites].find((candidate) => candidate.key === key)
+					: undefined;
+				if (!option) {
+					ctx.json({ error: "model is not available" }, 400);
+					return true;
+				}
+				selectedKey = option.key;
+				ctx.json({ ok: true, selected: option });
+				ctx.broadcast("model", { selected: option });
 				return true;
 			}
 
@@ -281,9 +314,10 @@ export async function startSpecServer(options: StartSpecServerOptions): Promise<
 				ctx.json({ ok: true, action, version });
 				ctx.broadcast("decided", { action, version });
 				if (!closing) {
+					const selected = pickerPayload()?.selected?.key;
 					closing = true;
 					setTimeout(() => {
-						options.onDecision?.({ action, version });
+						options.onDecision?.({ action, version, ...(selected ? { model: selected } : {}) });
 						void closeHandle();
 					}, closeDelayMs).unref();
 				}

@@ -19,6 +19,7 @@ import { getSpecControl, setSpecControl } from "../../lib/spec-control.js";
 import { LEGACY_SPEC_PHASE_TOOL, UAT_PHASE_TOOL } from "../../lib/phases.js";
 import { registerSpec, SPEC_COMMAND, SPEC_SUBMIT_TOOL } from "./index.js";
 import { createSpecSession } from "./store.js";
+import { FavoritesStore, setSharedFavoritesStore } from "../favorites/store.js";
 
 /**
  * Distinct port per server, never reused inside this file.
@@ -41,6 +42,7 @@ let workDir: string;
 beforeEach(() => {
 	agentDir = mkdtempSync(join(tmpdir(), "plan-agent-"));
 	workDir = mkdtempSync(join(tmpdir(), "plan-work-"));
+	setSharedFavoritesStore(new FavoritesStore(join(agentDir, "favorites.json")));
 });
 
 afterEach(() => {
@@ -71,6 +73,7 @@ interface Harness {
 	inputs: Array<(event: InputEvent, ctx: ExtensionContext) => InputEventResult | undefined>;
 	gates: Array<{ name: string; order?: number; evaluate: (event: ToolCallEvent) => GateVerdict | undefined }>;
 	sendUserMessage: ReturnType<typeof vi.fn>;
+	setModel: ReturnType<typeof vi.fn>;
 	activeTools: () => string[];
 	openBrowser: ReturnType<typeof vi.fn>;
 	notify: ReturnType<typeof vi.fn>;
@@ -87,6 +90,11 @@ function harness(): Harness {
 	const inputs: Harness["inputs"] = [];
 	let activeTools = ["read", "grep", "bash", "write", "edit"];
 	const sendUserMessage = vi.fn();
+	const setModel = vi.fn(async () => true);
+	const MODELS = [
+		{ provider: "test", id: "model", name: "Test Model" },
+		{ provider: "other", id: "alt-model", name: "Alt Model" },
+	];
 	const pi = {
 		registerCommand: (name: string, def: never) => commands.set(name, def),
 		registerTool: (def: { name: string } & { execute: unknown }) => {
@@ -117,6 +125,7 @@ function harness(): Harness {
 		setActiveTools: (names: string[]) => {
 			activeTools = names;
 		},
+		setModel,
 		sendUserMessage,
 	} as unknown as ExtensionAPI;
 	const notify = vi.fn();
@@ -125,6 +134,12 @@ function harness(): Harness {
 		cwd: workDir,
 		hasUI: true,
 		isIdle: () => true,
+		model: MODELS[0],
+		modelRegistry: {
+			getAvailable: () => MODELS,
+			find: (provider: string, id: string) =>
+				MODELS.find((model) => model.provider === provider && model.id === id),
+		},
 		ui: { notify, select },
 	} as unknown as ExtensionContext;
 	const openBrowser = vi.fn();
@@ -141,10 +156,34 @@ function harness(): Harness {
 		portStart: takePort(),
 		closeDelayMs: 25,
 	});
-	return { pi, commands, tools, gates, handlers, inputs, sendUserMessage, activeTools: () => activeTools, openBrowser, notify, select, ctx, control };
+	return { pi, commands, tools, gates, handlers, inputs, sendUserMessage, setModel, activeTools: () => activeTools, openBrowser, notify, select, ctx, control };
 }
 
 /** Talk to the review server the way the page does. */
+async function postJson(url: string, path: string, body: unknown): Promise<number> {
+	const parsed = new URL(url);
+	const token = parsed.searchParams.get("t") ?? "";
+	return new Promise((resolve, reject) => {
+		const req = request(
+			{
+				host: "127.0.0.1",
+				port: Number(parsed.port),
+				path,
+				method: "POST",
+				headers: { "content-type": "application/json", "x-plan-token": token },
+				agent: false,
+			},
+			(res) => {
+				res.resume();
+				resolve(res.statusCode ?? 0);
+			},
+		);
+		req.on("error", reject);
+		req.write(JSON.stringify(body));
+		req.end();
+	});
+}
+
 async function decide(url: string, action: "approve" | "deny"): Promise<number> {
 	const parsed = new URL(url);
 	const token = parsed.searchParams.get("t") ?? "";
@@ -202,6 +241,14 @@ async function reviewState(url: string): Promise<{
 		req.on("error", reject);
 		req.end();
 	});
+}
+
+/** Enter spec mode, submit the temp spec file and return its review URL. */
+async function openReview(h: Harness): Promise<string> {
+	await h.commands.get(SPEC_COMMAND)!.handler("topic", h.ctx);
+	writeSpec("specs/topic.md", "# SPEC: topic\n\nfirst step");
+	await h.tools.get(SPEC_SUBMIT_TOOL)!.execute("id", { path: "specs/topic.md" });
+	return h.openBrowser.mock.calls[0]?.[0] as string;
 }
 
 /** Resolve once nothing accepts connections on that URL's port any more. */
@@ -772,6 +819,74 @@ describe("spec_submit", () => {
 		expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
 	});
 
+	it("switches to the page-selected model before sending the decision", async () => {
+		const h = harness();
+		const url = await openReview(h);
+		expect(await postJson(url, "/api/model", { key: "other/alt-model" })).toBe(200);
+		const order: string[] = [];
+		h.setModel.mockClear();
+		h.sendUserMessage.mockClear();
+		h.setModel.mockImplementation(async () => {
+			order.push("setModel");
+			return true;
+		});
+		h.sendUserMessage.mockImplementation(() => {
+			order.push("sendUserMessage");
+		});
+		expect(await decide(url, "deny")).toBe(200);
+		await vi.waitFor(() => expect(order).toEqual(["setModel", "sendUserMessage"]), { timeout: 5000 });
+		expect(h.setModel).toHaveBeenCalledWith(
+			expect.objectContaining({ provider: "other", id: "alt-model" }),
+		);
+	});
+
+	it("warns and still sends when the selected model cannot be activated", async () => {
+		for (const mode of ["false", "throw"] as const) {
+			const h = harness();
+			const url = await openReview(h);
+			expect(await postJson(url, "/api/model", { key: "other/alt-model" })).toBe(200);
+			h.setModel.mockClear();
+			h.sendUserMessage.mockClear();
+			h.notify.mockClear();
+			if (mode === "false") h.setModel.mockResolvedValue(false);
+			else h.setModel.mockRejectedValue(new Error("auth broke"));
+			expect(await decide(url, "approve")).toBe(200);
+			await vi.waitFor(() => expect(h.sendUserMessage).toHaveBeenCalledTimes(1), { timeout: 5000 });
+			expect(h.notify).toHaveBeenCalledWith(
+				expect.stringContaining("could not switch to other/alt-model"),
+				"warning",
+			);
+			// Approval still leaves the phase even though the switch failed.
+			expect(h.activeTools()).not.toContain(SPEC_SUBMIT_TOOL);
+		}
+	});
+
+	it("skips setModel when the selected model is already active", async () => {
+		const h = harness();
+		const url = await openReview(h);
+		h.setModel.mockClear();
+		expect(await decide(url, "deny")).toBe(200);
+		await vi.waitFor(() => expect(h.sendUserMessage).toHaveBeenCalledTimes(2), { timeout: 5000 });
+		expect(h.setModel).not.toHaveBeenCalled();
+	});
+
+	it("does not send if the phase closed while the model switch was pending", async () => {
+		const h = harness();
+		const url = await openReview(h);
+		expect(await postJson(url, "/api/model", { key: "other/alt-model" })).toBe(200);
+		let release: ((value: boolean) => void) | undefined;
+		h.setModel.mockImplementation(() => new Promise<boolean>((resolve) => {
+			release = resolve;
+		}));
+		h.sendUserMessage.mockClear();
+		expect(await decide(url, "deny")).toBe(200);
+		await vi.waitFor(() => expect(release).toBeDefined(), { timeout: 5000 });
+		await h.commands.get(SPEC_COMMAND)!.handler("off", h.ctx);
+		release?.(true);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+	});
+
 	it("drops a browser decision that arrives after spec mode was closed", async () => {
 		const h = harness();
 		const handler = h.commands.get(SPEC_COMMAND)!.handler;
@@ -849,12 +964,15 @@ describe("plan write boundary", () => {
 });
 
 describe("model policy", () => {
-	it("contains no model-switching call in production code", () => {
+	it("only switches models through the shared submit helper", () => {
 		const root = join(process.cwd(), "src", "features", "spec");
 		for (const file of readdirSync(root)) {
 			if (!file.endsWith(".ts") || file.endsWith(".test.ts")) continue;
-			expect(readFileSync(join(root, file), "utf8"), file).not.toContain("setModel");
+			const source = readFileSync(join(root, file), "utf8");
+			expect(source, file).not.toMatch(/\bpi\.setModel\b/);
+			expect(source, file).not.toContain(".setModel(");
 		}
+		expect(readFileSync(join(root, "index.ts"), "utf8")).toContain("applyModelSelection");
 	});
 });
 

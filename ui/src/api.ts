@@ -33,6 +33,18 @@ export interface Annotations {
 	blocks: BlockAnnotations[];
 }
 
+export interface ModelOption {
+	provider: string;
+	id: string;
+	key: string;
+}
+
+export interface ModelPickerPayload {
+	selected: ModelOption | null;
+	favorites: ModelOption[];
+	models: ModelOption[];
+}
+
 export interface SpecItem {
 	/** Absent in talk mode: a snapshot has no diff against anything. */
 	status?: BlockStatus;
@@ -59,6 +71,7 @@ export interface SpecState {
 	decided: boolean;
 	history: Array<{ n: number; at: string; changed: number }>;
 	headings: Heading[];
+	modelPicker?: ModelPickerPayload;
 }
 
 /** `/ask-talk`: one reply, one note per block, one composer, no versions. */
@@ -74,6 +87,7 @@ export interface TalkState {
 	sent: boolean;
 	/** Continue should deliver the notes into spec mode after sending. */
 	specMode: boolean;
+	modelPicker?: ModelPickerPayload;
 }
 
 export type PageState = SpecState | TalkState;
@@ -97,6 +111,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export function fetchState(version?: number): Promise<PageState> {
 	return request<PageState>(version === undefined ? "/api/state" : `/api/state?version=${version}`);
+}
+
+export function postModel(key: string): Promise<{ ok: true; selected: ModelOption }> {
+	return request<{ ok: true; selected: ModelOption }>("/api/model", {
+		method: "POST",
+		body: JSON.stringify({ key }),
+	});
 }
 
 export function postTalkNotes(
@@ -154,6 +175,8 @@ export interface EventHandlers {
 	onRefresh?: () => void;
 	/** talk mode: Continue was accepted; the port closes right after. */
 	onSent?: () => void;
+	/** Another tab (or this one) changed the model selection. */
+	onModel?: (selected: ModelOption) => void;
 }
 
 /** SSE payloads are ours, but a malformed frame must not break the page. */
@@ -179,5 +202,9 @@ export function subscribe(handlers: EventHandlers): () => void {
 	});
 	source.addEventListener("refresh", () => handlers.onRefresh?.());
 	source.addEventListener("sent", () => handlers.onSent?.());
+	source.addEventListener("model", (event) => {
+		const data = parseEvent<{ selected: ModelOption }>(event);
+		if (data?.selected) handlers.onModel?.(data.selected);
+	});
 	return () => source.close();
 }

@@ -1638,3 +1638,265 @@ pd-editor {
 		animation: none;
 	}
 }
+
+/* ── footer model picker (shared by spec & talk) ───────────────────────── */
+/* Anchored to the trigger wrapper, not to the footer: the popover opens upward
+   and grows upwards as favorites grow, so the favorites stay the same short
+   distance above the button no matter how many there are. */
+.model-picker {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+}
+
+.model-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	width: 196px;
+	height: 44px;
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: rgba(255, 253, 251, 0.72);
+	color: var(--ink);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.2;
+	cursor: pointer;
+	transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+
+.model-trigger:hover:not(:disabled) {
+	border-color: #d9a99c;
+	background: #fff7f4;
+	box-shadow: 0 4px 12px rgba(71, 27, 39, 0.08);
+}
+
+.model-trigger.is-open,
+.model-trigger.is-open:hover:not(:disabled) {
+	border-color: rgba(224, 68, 107, 0.38);
+	background: linear-gradient(120deg, #fff3ee, #ffe5dd);
+	color: #a9304a;
+	box-shadow: 0 2px 10px rgba(224, 68, 107, 0.16);
+}
+
+.model-trigger:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.model-trigger:focus-visible {
+	outline: 2px solid rgba(224, 68, 107, 0.45);
+	outline-offset: 2px;
+}
+
+.model-trigger-icon {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	color: var(--muted);
+}
+
+.model-trigger.is-open .model-trigger-icon {
+	color: #a9304a;
+}
+
+/* 126px window for the name (icon 14 + gap 8 + name 126 + gap 8 + chevron 14 = 170,
+   exactly the 196px pill's inner content box after 1px borders and 12px padding).
+   The trailing 28px of the window fades out through a mask — no ellipsis taking
+   up space, and short names that end before 98px stay fully opaque. */
+.model-trigger-name {
+	position: relative;
+	display: block;
+	flex: none;
+	width: 126px;
+	height: 18px;
+	overflow: hidden;
+	white-space: nowrap;
+	-webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+	mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+}
+
+.model-trigger-text {
+	display: block;
+	height: 18px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 18px;
+	white-space: nowrap;
+	text-overflow: clip;
+}
+
+.model-trigger-chevron {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	color: var(--muted);
+}
+
+.model-trigger.is-open .model-trigger-chevron {
+	color: #a9304a;
+}
+
+.model-popover {
+	position: absolute;
+	bottom: calc(100% + 10px);
+	left: 50%;
+	z-index: 60;
+	width: 360px;
+	max-width: calc(100vw - 24px);
+	border: 1px solid #ebd8d1;
+	border-radius: 20px;
+	background: var(--surface);
+	box-shadow: 0 18px 48px rgba(71, 27, 39, 0.16);
+	overflow: hidden;
+	transform: translateX(-50%);
+}
+
+/* All-models area: fixed 340px, scrolls internally, unaffected by favorites. */
+.model-list {
+	height: 340px;
+	padding: 6px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	scrollbar-color: #dcc3bc transparent;
+}
+
+.model-provider {
+	display: flex;
+	align-items: center;
+	height: 26px;
+	padding: 0 10px;
+	color: var(--muted);
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 1.4px;
+	line-height: 1.2;
+}
+
+.model-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	height: 32px;
+	padding: 0 10px;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--ink);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.2;
+	text-align: left;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.model-row:hover:not(:disabled) {
+	background: #f8ede8;
+}
+
+.model-row.is-selected {
+	background: #fdf0ec;
+	color: #a9304a;
+	font-weight: 600;
+}
+
+.model-row:disabled {
+	cursor: default;
+}
+
+.model-row-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.model-row-provider {
+	flex: none;
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 400;
+}
+
+.model-row.is-selected .model-row-provider {
+	color: #b72847;
+}
+
+.model-check {
+	flex: none;
+	width: 14px;
+	height: 14px;
+	color: var(--brand);
+}
+
+.model-star {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	color: var(--warning);
+}
+
+.model-star-small {
+	flex: none;
+	width: 11px;
+	height: 11px;
+	color: var(--warning);
+}
+
+/* Favorites area: sits at the bottom next to the trigger, elastic up to 6 rows
+   (header 25px + 6×32px rows + 8px bottom padding = 225px). Past 6 rows the list
+   scrolls on its own while the heading and the 340px list above stay put. */
+.model-favorites {
+	border-top: 1px solid var(--border);
+	background: var(--paper);
+}
+
+.model-favorites-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 25px;
+	padding: 0 16px;
+	color: var(--muted);
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 1.6px;
+	line-height: 1.2;
+	text-transform: uppercase;
+}
+
+.model-favorites-list {
+	max-height: 200px;
+	padding: 0 6px 8px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	scrollbar-color: #dcc3bc transparent;
+}
+
+@media (max-width: 800px) {
+	.footer-actions {
+		flex-wrap: wrap;
+	}
+}
+
+@media (max-width: 640px) {
+	.model-popover {
+		right: 0;
+		left: auto;
+		transform: none;
+	}
+}
+
+@media (max-height: 640px) {
+	.model-list {
+		height: 240px;
+	}
+}

@@ -14,9 +14,9 @@
  *   - the decision always carries the annotations. Approve and deny only choose
  *     the next step (implement vs revise); notes written for an approval still
  *     reach the model.
- *   - this feature never touches the model or its configuration:
- *     plannotator's habit of switching models silently is the reason this one
- *     is written from scratch.
+ *   - this feature never switches models silently: the operator may pick a model
+ *     in the browser footer, and that explicit choice is applied through the
+ *     shared helper only when a decision is submitted.
  */
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -39,6 +39,7 @@ import { resolveProjectRoot } from "../uat/state.js";
 import { canonicalize, isWithin } from "../permission/paths.js";
 import { parseCommandUnits } from "../permission/units.js";
 import { buildFeedbackMarkdown } from "./feedback.js";
+import { applyModelSelection, buildModelPicker } from "../../lib/web-model-picker.js";
 import { openInBrowser } from "../../lib/opener.js";
 import {
 	buildSpecKickoff,
@@ -157,9 +158,10 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 			portStart: options.portStart,
 			portAttempts: options.portAttempts,
 			closeDelayMs: options.closeDelayMs,
-			onDecision: ({ action, version: decidedVersion }) => {
+			modelPicker: ctxRef ? buildModelPicker(ctxRef) : undefined,
+			onDecision: ({ action, version: decidedVersion, model }) => {
 				const ctx = ctxRef;
-				if (ctx) void handleDecision({ action, version: decidedVersion }, ctx);
+				if (ctx) void handleDecision({ action, version: decidedVersion, model }, ctx);
 			},
 		});
 	}
@@ -335,7 +337,7 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 	}
 
 	async function handleDecision(
-		decision: { action: "approve" | "deny"; version: number },
+		decision: { action: "approve" | "deny"; version: number; model?: string },
 		ctx: ExtensionContext,
 	): Promise<void> {
 		// The operator may leave spec mode, or switch sessions, during the short
@@ -343,6 +345,16 @@ export function registerSpec(pi: ExtensionAPI, gates: GateHub, options: SpecOpti
 		// an empty message into the new phase.
 		if (!active) return;
 		const message = decisionMessage(decision.version);
+		if (decision.model) {
+			const switched = await applyModelSelection(pi, ctx, decision.model);
+			if (switched.status === "failed") {
+				ctx.ui.notify(
+					`ask-spec: could not switch to ${decision.model} — sending with the current model.`,
+					"warning",
+				);
+			}
+		}
+		if (!active) return;
 		if (decision.action === "approve") {
 			// Leave the phase before the message goes out: the implementation
 			// turn must not run under the spec-review gates.

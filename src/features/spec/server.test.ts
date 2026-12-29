@@ -7,6 +7,7 @@ import { parseBlocks } from "../review-page/blocks.js";
 import { renderBlockHtml } from "../review-page/render.js";
 import { buildSpecState, normalizeAnnotations, startSpecServer, type SpecServerHandle } from "./server.js";
 import { appendSpecVersion, createSpecSession, type SpecSession } from "./store.js";
+import type { ModelPickerPayload } from "../../lib/web-model-picker.js";
 
 /**
  * Distinct port per server, never reused inside this file.
@@ -32,6 +33,15 @@ beforeAll(() => {
 afterAll(() => {
 	rmSync(agentDir, { recursive: true, force: true });
 });
+
+const PICKER: ModelPickerPayload = {
+	selected: { provider: "p1", id: "m1", key: "p1/m1" },
+	favorites: [{ provider: "p2", id: "m2", key: "p2/m2" }],
+	models: [
+		{ provider: "p1", id: "m1", key: "p1/m1" },
+		{ provider: "p3", id: "m3", key: "p3/m3" },
+	],
+};
 
 function makeSession(text = "## Spec\n\nfirst step"): SpecSession {
 	return createSpecSession({
@@ -389,6 +399,99 @@ describe("startSpecServer", () => {
 				body: { annotations: { global: [], blocks: [] } },
 			});
 			expect(crossSiteWithoutOrigin.status).toBe(403);
+		} finally {
+			await server.close();
+		}
+	});
+
+	it("exposes the model picker, persists a choice in memory and broadcasts it", async () => {
+		const session = makeSession();
+		const server = await serve(session, { modelPicker: PICKER });
+		const stream = openStream(server.port, `/api/events?t=${server.token}`);
+		try {
+			const initial = (await call({ port: server.port, path: `/api/state?t=${server.token}` })).json() as {
+				modelPicker?: ModelPickerPayload;
+			};
+			expect(initial.modelPicker).toEqual(PICKER);
+			expect(await stream.until(": connected")).toContain(": connected");
+			const response = await call({
+				port: server.port,
+				path: "/api/model",
+				method: "POST",
+				token: server.token,
+				body: { key: "p2/m2" },
+			});
+			expect(response.status).toBe(200);
+			expect(response.json()).toEqual({ ok: true, selected: PICKER.favorites[0] });
+			const after = (await call({ port: server.port, path: `/api/state?t=${server.token}` })).json() as {
+				modelPicker?: ModelPickerPayload;
+			};
+			expect(after.modelPicker?.selected).toEqual(PICKER.favorites[0]);
+			expect(await stream.until("event: model")).toContain('"key":"p2/m2"');
+
+			const bad = await call({
+				port: server.port,
+				path: "/api/model",
+				method: "POST",
+				token: server.token,
+				body: { key: "missing/x" },
+			});
+			expect(bad.status).toBe(400);
+		} finally {
+			stream.close();
+			await server.close();
+		}
+	});
+
+	it("passes the selected model to the decision and refuses selection after it", async () => {
+		const session = makeSession();
+		const onDecision = vi.fn();
+		const server = await serve(session, { modelPicker: PICKER, onDecision, closeDelayMs: 400 });
+		expect((await call({
+			port: server.port,
+			path: "/api/model",
+			method: "POST",
+			token: server.token,
+			body: { key: "p3/m3" },
+		})).status).toBe(200);
+		const decision = await call({
+			port: server.port,
+			path: "/api/decide",
+			method: "POST",
+			token: server.token,
+			body: { action: "deny" },
+		});
+		expect(decision.status).toBe(200);
+		// Still inside the close delay: closing is already true, so the selection
+		// route must answer 409 before the socket goes away.
+		const late = await call({
+			port: server.port,
+			path: "/api/model",
+			method: "POST",
+			token: server.token,
+			body: { key: "p1/m1" },
+		});
+		expect(late.status).toBe(409);
+		await vi.waitFor(() => expect(onDecision).toHaveBeenCalledWith({ action: "deny", version: 1, model: "p3/m3" }));
+		await vi.waitFor(async () => {
+			await expect(call({ port: server.port, path: "/api/state" })).rejects.toThrow();
+		});
+	});
+
+	it("keeps the decision payload unchanged when no model picker is provided", async () => {
+		const session = makeSession();
+		const onDecision = vi.fn();
+		const server = await serve(session, { onDecision, closeDelayMs: 10 });
+		try {
+			const response = await call({
+				port: server.port,
+				path: "/api/decide",
+				method: "POST",
+				token: server.token,
+				body: { action: "deny" },
+			});
+			expect(response.status).toBe(200);
+			await vi.waitFor(() => expect(onDecision).toHaveBeenCalledWith({ action: "deny", version: 1 }));
 		} finally {
 			await server.close();
 		}

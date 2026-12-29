@@ -1496,8 +1496,23 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 ### 不变量
 
-- **绝不切模型**：`src/features/spec/` 下不出现 `pi.setModel`；评审期用什么模型就是会话当前模型。
-  （plannotator 会在计划流里自动换模型，2026-09 因此烧掉崔总 100+ 元现金额度。）
+- **绝不静默切模型，但支持提交区显式选模型**（2026-12-30 崔总批准设计稿与 spec 后实现）：
+  仍禁止 plannotator 式的流程内自动换模型（`src/features/spec/` 下不出现 `pi.setModel`，由测试钉住）。
+  底栏新增共享模型按钮（`ui/src/ModelPicker.tsx`），挂在 talk `Continue` 左侧与 spec
+  `Send feedback`/`Approve spec` 左侧。规则：
+  - 默认选中唤起时的 `ctx.model`；按钮显示模型 `id`，尾部 28px CSS mask 渐隐，**不用省略号**，chevron 固定。
+  - 弹层 360px 宽、底边锚定在按钮上方 10px（向上生长）：顶部列表**固定 340px 独立滚动**、按 provider 分组，
+    **收藏模型已从其中剔除**（服务端 `buildModelPicker` 构造 `models` 时按 `provider/id` 排除，前端不再二次过滤）；
+    底部收藏区**最多 6 行**（25px 标题 + 6×32px + 8px 底距 = 225px，加 1px 顶分隔线），超出后**独立滚动**、
+    标题不滚；0 条收藏整段隐藏；全是收藏时隐藏顶部列表；`selected` 为空且无收藏时不渲染按钮。
+  - 模型目录跟随会话范围：`ctx.scopedModels` 非空用它、否则 `ctx.modelRegistry.getAvailable()`
+    （`scopedModels` 按可选字段防御性读取，兼容老宿主）；收藏只显示仍在该目录里的项。
+  - **点选只改页面选择**（`POST /api/model` + SSE `model` 同步多标签页），不调 `pi.setModel`；
+    **提交时**（talk `Continue`、spec `Send feedback`/`Approve spec`）才先经共享辅助函数
+    `applyModelSelection`（`src/lib/web-model-picker.ts`）调 `pi.setModel` 再 `sendUserMessage`。
+    同模型跳过；模型失效 / `setModel` 返回 false / 抛错 → **英文 notify 警告但仍发送**，不丢批注；
+    切换期间相位退出或会话失效则不再发送。收藏本身仍由 `/model` 的 `ctrl+a` 管理，页面只读 `getFavoritesStore()`。
+  （原「绝不切模型」防的是 plannotator 在计划流里自动换模型烧额度；显式由人点的提交切换不违背该初衷。）
 - **`spec_submit` 立即返回**，回合当场结束；决定稍后以 `pi.sendUserMessage` 作为新消息回来。
 - **批注与决策解耦**：approve/deny 都携带批注，只决定「实施 / 改 spec」；批准额外把
   **被批准版本的原文**贴回去（文件可能在提交后被改过），并要求模型把实施任务记进 `todo`。

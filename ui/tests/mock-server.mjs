@@ -21,6 +21,82 @@ const UAT_ASSETS = join(REPO, "src", "features", "uat", "assets");
 
 const at = "2026-12-08T10:00:00+08:00";
 
+const opt = (provider, id) => ({ provider, id, key: `${provider}/${id}` });
+
+const BASE_MODELS = [
+	opt("deepseek", "deepseek-flash"),
+	opt("deepseek", "deepseek-v4-pro"),
+	opt("kimi-coding", "k3"),
+	opt("kimi-coding", "k3-256k"),
+	opt("kimi-coding", "k3.2-flash"),
+	opt("kimi-coding", "kimi-for-coding-highspeed"),
+	opt("minimax-cn", "MiniMax-M4"),
+	opt("opencode-go", "glm-5.3"),
+	opt("opencode-go", "gpt-6-luna"),
+	opt("opencode-go", "qwen4-max"),
+	opt("zai-coding-cn", "glm-5.3-flash"),
+	opt("zai-coding-cn", "glm-5.4"),
+];
+
+const BASE_FAVS = [
+	opt("deepseek", "deepseek-flash"),
+	opt("kimi-coding", "k3.1-pro"),
+	opt("opencode-go", "deepseek-v4.1-flash"),
+];
+
+function makeModelPicker(variant = "default") {
+	if (variant === "mp-none") {
+		return { selected: BASE_MODELS[0], favorites: [], models: [...BASE_MODELS] };
+	}
+	if (variant === "mp-six" || variant === "mp-many") {
+		const count = variant === "mp-six" ? 6 : 9;
+		const favorites = Array.from({ length: count }, (_, i) =>
+			opt("fav-provider", `fav-model-${String(i + 1).padStart(2, "0")}`),
+		);
+		return {
+			selected: favorites[0],
+			favorites,
+			models: [...BASE_MODELS],
+		};
+	}
+	if (variant === "mp-allfav") {
+		return { selected: BASE_FAVS[0], favorites: [...BASE_FAVS], models: [] };
+	}
+	if (variant === "mp-empty") {
+		return { selected: null, favorites: [], models: [] };
+	}
+	if (variant === "mp-long") {
+		const longOpt = opt("kimi-coding", "kimi-for-coding-highspeed");
+		return {
+			selected: longOpt,
+			favorites: [...BASE_FAVS],
+			models: BASE_MODELS.filter((m) => m.key !== longOpt.key),
+		};
+	}
+	const favKeys = new Set(BASE_FAVS.map((f) => f.key));
+	const extraFav = opt("kimi-coding", "k3.1-pro");
+	const allFavs = [...BASE_FAVS.filter((f) => f.key !== extraFav.key), extraFav];
+	return {
+		selected: BASE_FAVS[2],
+		favorites: allFavs,
+		models: BASE_MODELS.filter((m) => !favKeys.has(m.key)),
+	};
+}
+
+const pickers = new Map();
+
+function pickerVariantOf(request) {
+	const referer = request.headers.referer ?? "";
+	const match = /[?&]case=([a-z0-9-]+)/.exec(referer);
+	return match ? match[1] : "default";
+}
+
+function pickerFor(request) {
+	const variant = pickerVariantOf(request);
+	if (!pickers.has(variant)) pickers.set(variant, makeModelPicker(variant));
+	return pickers.get(variant);
+}
+
 /** Two spec blocks: one changed (visible by default), one unchanged. */
 const specState = {
 	mode: "spec",
@@ -223,6 +299,7 @@ function resetState() {
 	talkState.draft = "";
 	talkState.sent = false;
 	talkState.specMode = false;
+	pickers.clear();
 	for (const item of uatState.items) {
 		delete item.rejectedAt;
 		delete item.rejectNote;
@@ -261,12 +338,13 @@ const server = createServer(async (request, response) => {
 		requests.push({ path, body: undefined });
 		const profiles = { spec: specState, talk: talkState, uat: uatState };
 		const duplicateRound = (request.headers.referer ?? "").includes("case=duplicate-round");
-		sendJson(
-			response,
+		const base =
 			duplicateRound && profileOf(request) === "uat"
 				? duplicateRoundState
-				: (profiles[profileOf(request)] ?? specState),
-		);
+				: (profiles[profileOf(request)] ?? specState);
+		const payload = { ...base };
+		if (profileOf(request) !== "uat") payload.modelPicker = pickerFor(request);
+		sendJson(response, payload);
 		return;
 	}
 
@@ -275,6 +353,17 @@ const server = createServer(async (request, response) => {
 		requests.push({ path, body });
 		if (path === "/api/annotate" && body?.annotations) {
 			specState.annotations = body.annotations;
+		}
+		if (path === "/api/model") {
+			const picker = pickerFor(request);
+			const found = [...picker.models, ...picker.favorites].find((m) => m.key === body?.key);
+			if (!found) {
+				sendJson(response, { error: "model is not available" }, 400);
+				return;
+			}
+			picker.selected = found;
+			sendJson(response, { ok: true, selected: found });
+			return;
 		}
 		if (path === "/api/notes" && body) {
 			talkState.notes = body.notes ?? talkState.notes;

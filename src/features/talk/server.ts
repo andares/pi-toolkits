@@ -19,6 +19,7 @@ import type { Heading } from "../review-page/headings.js";
 import { renderBlockHtml } from "../review-page/render.js";
 import { bindHost, isWsl, urlHost } from "../../lib/opener.js";
 import { startWebServer, type WebServerHandle } from "../../lib/web-review.js";
+import { optionForKey, type ModelPickerPayload } from "../../lib/web-model-picker.js";
 
 /** The one reply being annotated. Lives in memory; a session switch drops it. */
 export interface TalkSession {
@@ -48,6 +49,8 @@ export interface TalkSession {
 	specMode: boolean;
 	/** False when compaction pushed the reply out of the model's context. */
 	inContext: boolean;
+	/** Page-level model selection key (`provider/id`); undefined means initial payload. */
+	selectedModel?: string | null;
 }
 
 export interface TalkStateItem {
@@ -75,6 +78,7 @@ export interface TalkStatePayload {
 	draft: string;
 	sent: boolean;
 	specMode: boolean;
+	modelPicker?: ModelPickerPayload;
 }
 
 /** Everything except the rendered HTML, which needs the renderer. */
@@ -133,8 +137,15 @@ export interface StartTalkServerOptions {
 	closeDelayMs?: number;
 	render?: (block: Pick<Block, "kind" | "text">) => string;
 	/** Fired once, as soon as Continue is accepted. */
-	onContinue?: (result: { notes: Record<string, string>; message: string; specMode: boolean }) => void;
+	onContinue?: (result: {
+		notes: Record<string, string>;
+		message: string;
+		specMode: boolean;
+		model?: string;
+	}) => void;
 	onNotes?: (result: { notes: Record<string, string>; draft: string }) => void;
+	/** Shared model picker snapshot captured when this page server starts. */
+	modelPicker?: ModelPickerPayload;
 	bindHost?: string;
 	urlHost?: string;
 }
@@ -167,6 +178,16 @@ export async function startTalkServer(
 		await handle?.close();
 	};
 
+	const pickerBase = options.modelPicker;
+	const pickerPayload = (): ModelPickerPayload | undefined => {
+		if (!pickerBase) return undefined;
+		const key =
+			options.session.selectedModel !== undefined
+				? options.session.selectedModel
+				: pickerBase.selected?.key;
+		return { ...pickerBase, selected: optionForKey(key) };
+	};
+
 	const server = await startWebServer({
 		assetsDir,
 		portStart: options.portStart ?? 7600,
@@ -178,10 +199,32 @@ export async function startTalkServer(
 				const state = buildTalkState(options.session);
 				const html = new Map<string, string>();
 				for (const block of options.session.blocks) html.set(block.id, render(block));
+				const picker = pickerPayload();
 				ctx.json({
 					...state,
 					items: state.items.map((item) => ({ ...item, html: html.get(item.id) ?? "" })),
+					...(picker ? { modelPicker: picker } : {}),
 				});
+				return true;
+			}
+
+			if (ctx.url.pathname === "/api/model" && ctx.req.method === "POST") {
+				if (closing || options.session.sent) {
+					ctx.json({ error: "this review is already closed" }, 409);
+					return true;
+				}
+				const body = (await ctx.readBody()) as { key?: unknown };
+				const key = typeof body.key === "string" ? body.key : "";
+				const option = pickerBase
+					? [...pickerBase.models, ...pickerBase.favorites].find((candidate) => candidate.key === key)
+					: undefined;
+				if (!option) {
+					ctx.json({ error: "model is not available" }, 400);
+					return true;
+				}
+				options.session.selectedModel = option.key;
+				ctx.json({ ok: true, selected: option });
+				ctx.broadcast("model", { selected: option });
 				return true;
 			}
 
@@ -233,7 +276,13 @@ export async function startTalkServer(
 				closing = true;
 				ctx.json({ ok: true });
 				ctx.broadcast("sent", { at: new Date().toISOString() });
-				options.onContinue?.({ notes, message, specMode });
+				const selected = pickerPayload()?.selected?.key;
+				options.onContinue?.({
+					notes,
+					message,
+					specMode,
+					...(selected ? { model: selected } : {}),
+				});
 				setTimeout(() => void closeHandle(), closeDelayMs).unref();
 				return true;
 			}
