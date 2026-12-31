@@ -423,6 +423,47 @@ test("UAT 编辑器主 Send back 立即交付，页面保持打开，Agent 状�
 	await expect(page.locator(".agent-status")).toContainText("Agent working");
 });
 
+test("UAT 打回发送失败：编辑器和备注保留，可以原样重试", async ({ page }) => {
+	await page.goto("/uat/?t=mock");
+	const row = page.locator(".item", { hasText: "Editor bridge" });
+	await row.locator("button.send-back").click();
+	await typeInto(page, HOST.uatNote, "失败后不能丢这段备注");
+	await page.request.get("/__uat_fail_send?on=1");
+	await page.locator(".send-now").click();
+
+	await expect(page.locator(".banner.error")).toContainText("The agent could not be reached");
+	await expect(page.locator(HOST.uatNote)).toBeVisible();
+	expect(await innerValue(page, HOST.uatNote)).toBe("失败后不能丢这段备注");
+	await expect(page.locator(".send-now")).toBeEnabled();
+	await expect(row.locator(".badge.delivered")).toHaveCount(0);
+
+	await page.request.get("/__uat_fail_send?on=0");
+	await page.locator(".send-now").click();
+	await expect(row.locator(".badge.delivered")).toBeVisible();
+	await expect(page.locator(HOST.uatNote)).toHaveCount(0);
+});
+
+test("UAT 并行打回两条：各自保持 Sending，第一条不会被第二次发送重新启用", async ({ page }) => {
+	await page.request.post("/api/reject", { data: { item: "U-1", note: "第一条备注" } });
+	await page.request.post("/api/reject", { data: { item: "U-2", note: "第二条备注" } });
+	await page.request.get("/__uat_send_delay?ms=300");
+	await page.goto("/uat/?t=mock");
+	const first = page.locator(".item", { hasText: "Editor bridge" }).locator("button.send-back.small");
+	const second = page.locator(".item", { hasText: "Composer" }).locator("button.send-back.small");
+
+	await first.click();
+	await second.click();
+	// 两个请求都在飞行：开始第二条不能把第一条的按钮重新启用，否则会重复派发。
+	await expect(first).toBeDisabled();
+	await expect(second).toBeDisabled();
+	await expect.poll(async () => (await requests(page, "/api/send")).length).toBe(2);
+	await expect(page.locator(".badge.delivered")).toHaveCount(2);
+	expect((await requests(page, "/api/send")).map((entry) => entry.body)).toEqual([
+		{ item: "U-1", note: "第一条备注" },
+		{ item: "U-2", note: "第二条备注" },
+	]);
+});
+
 test("UAT 打回备注：刷新列表不重建输入框，光标留在原处", async ({ page }) => {
 	await page.goto("/uat/?t=mock");
 	await page.locator(".item").first().locator("button.send-back").click();

@@ -54,8 +54,8 @@ function block(item: UatItemView): string[] {
 	return lines;
 }
 
-const FINISH_STEPS = (itemId: string): string[] => [
-	`- When the subagent completes and wakes you: record the change with \`record_change\`, then link that record to this item with \`uat_item\` op="link" and item "${itemId}". Tell the operator to re-verify the item on the acceptance page. Do not tick the item and do not create a new item for it.`,
+const FINISH_STEPS = (itemId: string, subagentAvailable: boolean): string[] => [
+	`- ${subagentAvailable ? "When the subagent completes and wakes you" : "After implementing the fix"}: record the change with \`record_change\`, then link that record to this item with \`uat_item\` op="link" and item "${itemId}". Tell the operator to re-verify the item on the acceptance page. Do not tick the item and do not create a new item for it.`,
 	"- If `uat_item` is not active (the page was closed), only record the change and mention the link was skipped.",
 ];
 
@@ -70,13 +70,13 @@ export function buildUatSendBack(
 			'- Call `subagent` once with `agent: "worker"` (and the task above). Do not pass `async: false` and do not call `subagent_wait`.',
 			"- After launching, end your turn so the main session stays free for the next send-back.",
 			"- Each send-back is a separate work order: launch a new subagent for it; do not merge items.",
-			...FINISH_STEPS(item.id),
+			...FINISH_STEPS(item.id, true),
 		);
 	} else {
 		lines.push(
 			"The `subagent` tool is not available in this session: implement this fix directly and say so in your reply.",
 			"- Each send-back is a separate work order; do not merge items.",
-			...FINISH_STEPS(item.id),
+			...FINISH_STEPS(item.id, false),
 		);
 	}
 	return lines.join("\n");

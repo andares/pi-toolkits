@@ -54,7 +54,7 @@ export function App() {
 	const [evidenceExpanded, setEvidenceExpanded] = createSignal<ReadonlySet<string>>(new Set());
 	const [report, setReport] = createSignal<{ id: string; text: string }>();
 	const [busy, setBusy] = createSignal<string>();
-	const [sending, setSending] = createSignal<string>();
+	const [sending, setSending] = createSignal<ReadonlySet<string>>(new Set());
 	const [showAccepted, setShowAccepted] = createSignal(false);
 	const [showRetired, setShowRetired] = createSignal(false);
 	const [editing, setEditing] = createSignal<ReadonlySet<string>>(new Set());
@@ -346,11 +346,15 @@ export function App() {
 	}
 
 	async function sendItem(itemId: string, note: string): Promise<void> {
-		if (sending() === itemId || busy() !== undefined) return;
+		if (sending().has(itemId) || busy() !== undefined) return;
 		if (note.trim() === "") return;
-		setSending(itemId);
+		setSending(new Set([...sending(), itemId]));
 		setError(undefined);
 		try {
+			// A hide/save click already in flight must land before Send back;
+			// otherwise its later `reject` would clear this delivery's mark.
+			const pending = saveChains.get(itemId);
+			if (pending && !(await pending)) return;
 			const next = await api.send(itemId, note);
 			applyState(next);
 			setError(undefined);
@@ -359,7 +363,9 @@ export function App() {
 		} catch (cause) {
 			if (finished() === undefined) setError(describeError(cause));
 		} finally {
-			if (sending() === itemId) setSending(undefined);
+			const next = new Set(sending());
+			next.delete(itemId);
+			setSending(next);
 		}
 	}
 
@@ -419,7 +425,7 @@ export function App() {
 	}
 
 	async function closePage(): Promise<void> {
-		if (busy() !== undefined || finished() !== undefined) return;
+		if (busy() !== undefined || sending().size > 0 || finished() !== undefined) return;
 		const c = copy();
 		const draftsToSave = [...editing()].filter(
 			(id) => (drafts()[id] ?? "").trim() !== "",
@@ -487,7 +493,7 @@ export function App() {
 					<input
 						type="checkbox"
 						checked={false}
-						disabled={busy() !== undefined}
+						disabled={busy() !== undefined || sending().has(item.id)}
 						onChange={() => void setChecked(item.id, true)}
 					/>
 					<span class="check-box" />
@@ -552,7 +558,7 @@ export function App() {
 								<Show when={!delivered}>
 									<button
 										class="send-back small"
-										disabled={busy() !== undefined || sending() === item.id}
+										disabled={busy() !== undefined || sending().has(item.id)}
 										onClick={() => {
 											const note = item.rejectNote ?? "";
 											if (note.trim() === "") openEditor(item);
@@ -563,12 +569,12 @@ export function App() {
 											<path d="m22 2-7 20-4-9-9-4Z" />
 											<path d="M22 2 11 13" />
 										</svg>
-										{sending() === item.id ? c.sending : c.sendBack}
+										{sending().has(item.id) ? c.sending : c.sendBack}
 									</button>
 								</Show>
 								<button
 									class="link"
-									disabled={busy() !== undefined || sending() === item.id}
+									disabled={busy() !== undefined || sending().has(item.id)}
 									onClick={() => openEditor(item)}
 								>
 									{c.editNote}
@@ -576,7 +582,7 @@ export function App() {
 								<span class="foot-dot">·</span>
 								<button
 									class="link"
-									disabled={busy() !== undefined || sending() === item.id}
+									disabled={busy() !== undefined || sending().has(item.id)}
 									onClick={() => void undoRejection(item)}
 								>
 									{c.reopenItem}
@@ -659,7 +665,7 @@ export function App() {
 								class="reject-input"
 								maxLength={NOTE_LIMIT}
 								placeholder={c.notePlaceholder}
-								disabled={busy() !== undefined || sending() === item.id}
+								disabled={busy() !== undefined || sending().has(item.id)}
 								value={draft}
 								styles={REJECT_STYLES}
 								handle={(next) => {
@@ -691,14 +697,14 @@ export function App() {
 								<div class="reject-editor-actions">
 									<button
 										class="link danger"
-										disabled={busy() !== undefined || sending() === item.id}
+										disabled={busy() !== undefined || sending().has(item.id)}
 										onClick={() => void undoRejection(item)}
 									>
 										{c.undoRejection}
 									</button>
 									<button
 										class="ghost small"
-										disabled={busy() !== undefined || sending() === item.id}
+										disabled={busy() !== undefined || sending().has(item.id)}
 										onClick={() => void hideEditor(item.id)}
 									>
 										{c.hideNote}
@@ -708,7 +714,7 @@ export function App() {
 										disabled={
 											noteMissing() ||
 											busy() !== undefined ||
-											sending() === item.id
+											sending().has(item.id)
 										}
 										onClick={() => {
 											const latest = field?.value();
@@ -724,7 +730,7 @@ export function App() {
 											<path d="m22 2-7 20-4-9-9-4Z" />
 											<path d="M22 2 11 13" />
 										</svg>
-										{sending() === item.id ? c.sending : c.sendBack}
+										{sending().has(item.id) ? c.sending : c.sendBack}
 									</button>
 								</div>
 							</div>
@@ -938,7 +944,7 @@ export function App() {
 							<span class="action-divider" />
 							<button
 								class="ghost close-exit"
-								disabled={busy() !== undefined}
+								disabled={busy() !== undefined || sending().size > 0}
 								onClick={() => void closePage()}
 							>
 								<svg viewBox="0 0 24 24" aria-hidden="true" class="icon danger">

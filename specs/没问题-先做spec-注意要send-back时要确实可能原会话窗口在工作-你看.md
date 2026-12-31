@@ -1,6 +1,6 @@
 # SPEC: ask-uat 逐项打回即时派发（主进程后台 subagent 执行）
 
-> 状态：待评审。设计稿：`design/ask-uat.ptr`（更新后的 `dec-page` 板 + 新增 `sendback-page` 板，validate 0 error）。
+> 状态：**已实现**（2026-12-31，含第三方复核修正）。设计稿：`design/ask-uat.ptr`（更新后的 `dec-page` 板 + 新增 `sendback-page` 板，validate 0 error）。
 
 ## Context
 

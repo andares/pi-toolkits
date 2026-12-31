@@ -58,6 +58,8 @@ describe("buildUatSendBack", () => {
 		expect(message).not.toContain("Delegate this rework to a background subagent");
 		expect(message).not.toContain('Call `subagent` once');
 		expect(message).toContain('`uat_item` op="link" and item "U-1"');
+		expect(message).toContain("- After implementing the fix: record the change");
+		expect(message).not.toContain("When the subagent completes and wakes you");
 	});
 
 	it("keeps the operator's note verbatim, including a 2000-character note", () => {

@@ -240,6 +240,8 @@ const duplicateRoundState = {
 
 /** POSTs the page made, so a test can assert the payload without a database. */
 const requests = [];
+let uatSendDelayMs = 0;
+let uatFailSend = false;
 
 const TYPES = {
 	".html": "text/html; charset=utf-8",
@@ -315,6 +317,8 @@ function resetState() {
 	talkState.specMode = false;
 	pickers.clear();
 	uatState.agentBusy = false;
+	uatSendDelayMs = 0;
+	uatFailSend = false;
 	for (const item of uatState.items) {
 		delete item.rejectedAt;
 		delete item.rejectNote;
@@ -340,6 +344,18 @@ const server = createServer(async (request, response) => {
 
 	if (path === "/__uat_busy") {
 		uatState.agentBusy = url.searchParams.get("on") === "1";
+		sendJson(response, { ok: true });
+		return;
+	}
+
+	if (path === "/__uat_send_delay") {
+		uatSendDelayMs = Math.max(0, Number(url.searchParams.get("ms")) || 0);
+		sendJson(response, { ok: true });
+		return;
+	}
+
+	if (path === "/__uat_fail_send") {
+		uatFailSend = url.searchParams.get("on") === "1";
 		sendJson(response, { ok: true });
 		return;
 	}
@@ -401,7 +417,14 @@ const server = createServer(async (request, response) => {
 			}
 			refreshUatDerived();
 		}
+		if (path === "/api/send" && uatFailSend) {
+			sendJson(response, { error: "could not send the item back", code: "could-not-send" }, 500);
+			return;
+		}
 		if (path === "/api/send" && body) {
+			if (uatSendDelayMs > 0) {
+				await new Promise((resolve) => setTimeout(resolve, uatSendDelayMs));
+			}
 			for (const item of uatState.items) {
 				if (item.id === body.item) {
 					item.rejectedAt = at;

@@ -1881,14 +1881,16 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 
 - 2026-12-31 逐项即时打回 + 主进程后台 subagent：`pnpm typecheck` / `pnpm ui:typecheck` 绿；
   `pnpm test` **71 文件 / 1261 测试**全绿（feedback 改写 + server `/api/send` 6 例 + index/steer/subagent 降级/gate/banner 用例 +
-  lifecycle 更新）；`pnpm ui:build` 更新 `src/features/uat/assets/`；`pnpm ui:test:browser` **33 例**全绿
+  lifecycle 更新）；`pnpm ui:build` 更新 `src/features/uat/assets/`；`pnpm ui:test:browser` **35 例**全绿
   （`multiline-pd.spec.ts` 新增/改写：打字不写盘、Hide note 写草稿、行内 Send back 只交付该条且不关页、
-  编辑器主 Send back、底部无 Continue、Agent idle/working 状态）；`pnpm check:compat` 窗口 1.9.0–1.12.0 +
+  编辑器主 Send back、发送失败保留备注并可重试、两条并行发送各自保持 in-flight、底部无 Continue、Agent idle/working 状态）；`pnpm check:compat` 窗口 1.9.0–1.12.0 +
   探针 1.8/1.7/1.6/1.5/1.4/1.3 全绿（每版 1225 项），floor 与 peer 仍为 1.3.0。
   真实 pi 1.12.0 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools '' 'Reply with exactly: OK'` 回 `OK`；
   tmux + `--no-extensions -e ./src/index.ts` 跑 `/ask-uat` → `POST /api/send` 200、`deliveredAt` 写入、
-  页面保持可访问、主会话收到单条 send-back 消息并开始处理（该模式未加载 pi-subagents，走的是直接修复降级句；
-  带 pi-subagents 的真实后台子代理启动仍需在装该扩展的交互会话里人工按 spec 复验）。
+  页面保持可访问、主会话收到单条 send-back 消息并开始处理（该模式未加载 pi-subagents，走直接修复降级句）。
+  另以 `-e pi-subagents/bundle/index.js -e ./src/index.ts` 实测：两条打回各启动一个后台 worker，
+  第二条在主回合仍运行时按 steering 送达；worker 完成后主进程依次调用 `record_change` 与 `uat_item`，
+  新记录通过 `link` 事件挂回原打回项。第三方复核修正了直接修复降级句的完成条件与并行发送的逐项 in-flight 跟踪。
 - 2026-12-23 本轮交付一级标题改为模块短标题（约 10 汉字、硬上限 12）：`pnpm typecheck` / `pnpm ui:typecheck` 绿；
   `pnpm test` **70 文件 / 1230 测试**全绿（prompt 口径 1 例改写、`uat_features` 短标题硬闸 1 例新增：
   含 ASCII 标签与恰 12 汉字放行、14 汉字拒绝并指明行号）；UI 构建未变。

@@ -261,13 +261,22 @@ describe("send and exit routes", () => {
 			},
 		);
 		sse.end();
-		await tick();
-		busy = true;
-		for (let attempt = 0; attempt < 40 && !stream.includes("event: state"); attempt += 1) {
-			await tick();
+		try {
+			// Four compatibility sandboxes can starve this event loop while the
+			// other workers transform imports. Wait for the actual SSE handshake
+			// before flipping busy, then allow the watcher a bounded 15 seconds.
+			for (let attempt = 0; attempt < 500 && !stream.includes(": connected"); attempt += 1) {
+				await tick();
+			}
+			expect(stream).toContain(": connected");
+			busy = true;
+			for (let attempt = 0; attempt < 1_500 && !stream.includes("event: state"); attempt += 1) {
+				await tick();
+			}
+			expect(stream).toContain("event: state");
+		} finally {
+			sse.destroy();
 		}
-		sse.destroy();
-		expect(stream).toContain("event: state");
 		const after = await requestJson(server, "/api/state");
 		expect(after.body.agentBusy).toBe(true);
 	});

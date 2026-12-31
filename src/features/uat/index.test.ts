@@ -852,7 +852,7 @@ describe("main-session delegation guard", () => {
 		const banner = results
 			.map((result) => (result as { systemPrompt?: string } | undefined)?.systemPrompt ?? "")
 			.join("\n");
-		expect(banner).toContain("__UAT send-back__");
+		expect(banner).toContain("`UAT send-back` message");
 		expect(banner).toContain("background `subagent`");
 		expect(banner).toContain("record_change");
 		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
