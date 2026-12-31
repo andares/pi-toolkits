@@ -26,7 +26,7 @@ deduplicate by `id` (two branches may both append, and both sides are kept).
 | `item` | `uat_item` | one acceptance item: title, 2-3 sentence summary, test steps, evidence records |
 | `link` | `uat_item` | new evidence attached to an existing item (the N:M bridge) |
 | `check` / `uncheck` | the browser page | the operator's acceptance decision, written immediately |
-| `reject` / `unreject` / `send` | the browser page | a send-back with its remediation note, its withdrawal, and the Continue that delivered the notes |
+| `reject` / `unreject` / `send` | the browser page | a send-back with its remediation note, its withdrawal, and the per-item delivery of that send-back |
 | `amend` / `merge` / `drop` | `uat_item` | revise an item, merge duplicates, retire abandoned work |
 
 ## Rules
@@ -35,15 +35,14 @@ deduplicate by `id` (two branches may both append, and both sides are kept).
    an acceptance unit. Items are created by clustering on the UAT side, never by
    an implementation session — parallel sessions cannot see each other, so
    item identity must have a single writer.
-2. **Decisions are immediate; Continue only delivers.** Checking or sending
-   back an item writes its event at once — closing the page changes nothing.
-   The remediation note is written by an explicit action too: hiding the note,
-   ticking the item, withdrawing the send-back, or a terminal button. Typing it
-   writes nothing.
-   `Continue` delivers the rejected notes to the agent, records a `send` event
-   and leaves the phase; it is a delivery step, not an approval gate. `Close &
-   exit` leaves without sending anything, and undelivered notes stay in the
-   ledger for the next run.
+2. **Decisions are immediate; Send back delivers one item at a time.** Checking
+   or sending back an item writes its event at once — closing the page changes
+   nothing. The remediation note is written by an explicit action too: `Send
+   back`, hiding the note (a draft), ticking the item, withdrawing the send-back,
+   or `Close & exit`. Typing it writes nothing. `Send back` writes `reject` and
+   `send` for that single item and leaves the page open; a draft saved with
+   `Hide note` keeps an inline `Send back` button. `Close & exit` leaves without
+   sending anything, and drafts stay in the ledger for the next run.
 3. **New evidence reopens an item.** When a `link` (or a new record in an item)
    is newer than the item's last `check`, the item counts as unchecked again.
    "Checked" therefore means "checked against the current evidence set".

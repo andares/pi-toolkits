@@ -394,25 +394,33 @@ records that were never clustered, and an empty shipped list. It asks for confir
 accepted items, and opens the page on the cleaned queue. The events are append-only, so the
 retirement stays visible in the ledger.
 
-The page exits on its own: **Close & exit** (top right) leaves `/ask-uat`
-without sending anything, and **Send feedback & continue** (footer bar)
-delivers your send-back notes and leaves.
+The page stays open across send-backs: **Close & exit** (top right) leaves `/ask-uat`
+without sending anything.
 
 **The page** opens with a progress head (`verified / rejected / total` plus how many records are
 still unclustered), then lists open and sent-back items newest-first. Each item carries a 2-3
 sentence summary and an expandable test plan (steps, edge cases, what not to test) with the
 evidence records one click away in a drawer. Ticking an item appends a `check` event immediately;
 **Send back** rejects it and opens a remediation note that grows as you type and is written
-**once**, by an explicit action — hiding the note, ticking the item, withdrawing the send-back,
-or a terminal button; typing itself saves nothing, so the caret stays where it is — **it is a pd
-editor**, so PD syntax is highlighted, `Enter` continues lists and `Tab` indents, while the
-72→180px growth and the 2000-character limit stay exactly as before. Closing the page cannot lose
-a decision. **Continue** in the footer bar is the one
-delivery step: it sends every rejected note to the agent as one compact message, closes the page
-and leaves `/ask-uat` (a rejection without a note blocks it until text is added). **Close &
-exit** leaves without sending anything; undelivered notes stay in the ledger. Accepted items fold
-into a section you can expand to undo a tick; a side rail shows the current batch, the queue
-commands, what was accepted last and which records were retired.
+**once**, by an explicit action — `Send back` in the editor, `Hide note` (saves a draft without
+sending), ticking the item, withdrawing the send-back, or `Close & exit`; typing itself saves
+nothing, so the caret stays where it is — **it is a pd editor**, so PD syntax is highlighted,
+`Enter` continues lists and `Tab` indents, while the 72→180px growth and the 2000-character limit
+stay exactly as before. Closing the page cannot lose a decision.
+
+**Send back** in the editor saves the note and delivers just that one item to the agent right
+away as its own work order; the page stays open so you can keep verifying while the agent works.
+If the main session is idle the message starts a turn, and if it is already running it is queued
+as steering. The message tells the main agent to hand the fix to a background `subagent` (never
+`async: false` and never `subagent_wait`), end its turn, and after the subagent wakes it record
+the change and link it back to the rejected item; while `/ask-uat` is active, blocking waits and
+foreground subagent launches are refused. Rejected items show a `Delivered` badge and
+"delivered to agent" once sent, or a draft state with an inline **Send back** button when the
+note was saved with `Hide note`. The footer shows whether the main session is working or idle
+plus the sent-back/delivered counts instead of a batch button. **Close & exit** leaves without
+sending anything; drafts stay in the ledger. Accepted items fold into a section you can expand
+to undo a tick; a side rail shows the current batch, the queue commands, what was accepted last
+and which records were retired.
 
 **The page has two tabs.** *Checklist* is everything above. *Shipped this round* is a two-column
 list of **module headlines** for the latest clustering batch: one row per module or area the
@@ -434,9 +442,10 @@ project's own language — only the summary is written for the language you pick
 - **Append-only ledger, immediate decisions.** `.agents/uat/ledger.jsonl` is an event stream
   (`candidate`, `batch`, `item`, `link`, `check`, `uncheck`, `reject`, `unreject`, `send`,
   `amend`, `merge`, `drop`, `features`, `lang`), committed to git, deduplicated by event id, and
-  safe for two processes appending at once (no lock, no merge). Checking and sending back write
-  their events at once; `Continue` delivers the notes and records a `send` event. A reject clears
-  a tick, a tick clears a rejection, and a newer note clears the delivered mark.
+  safe for two processes appending at once (no lock, no merge). Checking writes its event at
+  once; `Send back` writes `reject` and `send` for that single item, and an edited note clears
+  the delivered mark until it is sent again. A reject clears a tick and a tick clears a
+  rejection.
 - **Newer evidence reopens an item.** An item counts as accepted only against the evidence it was
   ticked with: attaching a record whose own timestamp is newer than the tick shows it as
   `reopened`. Attaching an older record (backfilling history) leaves it accepted.

@@ -1716,7 +1716,7 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `item` | `uat_item` | 验收项（2–3 句摘要 + 步骤 + 证据记录） |
 | `link` | `uat_item` | 新证据挂到已有项（N:M 的桥） |
 | `check` / `uncheck` | 页面 | 验收决定，即时落盘 |
-| `reject` / `unreject` / `send` | 页面 | 打回（带整改备注，≤2000 字）、撤销打回、Continue 的交付标记 |
+| `reject` / `unreject` / `send` | 页面 | 打回（带整改备注，≤2000 字）、撤销打回、逐条 `send` 交付标记（`items: [id]`） |
 | `amend` / `merge` / `drop` | `uat_item` | 修订 / 合并 / 作废（`drop` 可只读记录 id 而不建项） |
 | `features` | `uat_features` | 整份「本轮交付」清单（一次调用写全，最新一条生效；每条带 `text` + 可选 `area` + 可选 `details` 要点 + 关联 item id） |
 | `lang` | 页面语言开关 / `/ask-uat --lang` | 页面语言（`en`/`cn`，最新一条生效，默认 `en`） |
@@ -1846,6 +1846,15 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
    整行保持 DOM；关掉编辑器后下一份快照即接管。代价是钉住期间该行的其它字段停在打开那一刻（备注以
    `drafts` 为准）。
 
+### 决策（崔总 2026-12-31 定：逐项即时打回 + 主进程后台 subagent，覆盖 Continue 批量交付）
+
+1. **逐项即时打回**：编辑器主按钮 `Send back` 保存备注并立即只交付当前这一条（`/api/send`），页面不关不退出 `/ask-uat`；批量 `Continue` / `Send feedback & continue` 与 `/api/continue` 移除。`Hide note` 仍是存草稿（`/api/reject`），草稿行保留行内 `Send back`；`Close & exit` 仍是不发送的静默出口。
+2. **投递**：`pi.sendUserMessage(message, { deliverAs: "steer" })`；空闲时直接起一轮，运行中按 steering 在当前工具调用结束后、下一次 LLM 调用前注入。`/api/send` 不做 busy 守卫（旧 Continue/exit 的 busy 守卫中 exit 保留）。
+3. **主进程只做协调**：每条打回消息与 `UAT_MODE_BANNER` 明确要求调用后台 `subagent`（默认后台、不传 `async:false`）、启动后结束回合；`/ask-uat` 激活期间共享 gate bus（`order: 30`）硬拦 `subagent_wait` 与 `subagent`/`subagent_workflow` 的 `async:false`，不拦 `write`/`edit`。`pi-subagents` 是软依赖，缺 `subagent` 工具时消息降级为直接修复。
+4. **并行同一工作区**：每条打回一个后台 subagent，不等前一个，不做 worktree/串行化（撞同文件的风险已知）。
+5. **完成后自动收尾**：子代理唤醒主进程后，主进程 `record_change` 并用 `uat_item op="link"` 把新记录挂回原打回项，不自动勾通过、不重建项；页面已关（`uat_item` 不可用）时只记 `record_change`。
+6. **页面**：设计稿 `design/ask-uat.ptr` 的 `dec-page` 更新 + `sendback-page` 新增；已交付态（`Delivered` 徽标 + 绿色状态）、草稿态（amber + 行内 Send back）、编辑器 `Send back` 主按钮；底部移除批量按钮，改为 Agent 状态卡（`/api/state` 的 `agentBusy`，watcher 把 busy 翻转也广播成 SSE state）与提示。
+
 ### 落位
 
 | 文件 | 职责 |
@@ -1858,18 +1867,28 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `src/features/uat/features-tool.ts` | `uat_features`（相位内或 summary 那一轮可写；整份原子写入、悬空 id 丢弃；一级模块短标题 ≤12 汉字硬闸 + `details` 要点） |
 | `src/features/uat/language.ts` | `en`/`cn` 解析（含 `zh`/`zh-CN`/`english` 别名）、默认值、`langName`（唯一向模型点名语言的地方） |
 | `src/features/uat/prompt.ts` | 聚类工作单（末尾接摘要段）、`buildRoundSummaryStep`（语言指令唯一所在）、`buildRoundSummaryKickoff`、阶段横幅、计数行 |
-| `src/features/uat/server.ts` | `/api/state`、`/api/toggle`、`/api/reject`、`/api/unreject`、`/api/continue`、`/api/exit`、`/api/lang`、`/api/regenerate`、`/api/report`、closed 广播、closing/busy 锁、ledger mtime 监听；错误统一带 `code` |
-| `src/features/uat/feedback.ts` | Continue 的消息构建（纯函数） |
-| `src/features/uat/index.ts` | 命令（含 `--lang` / `summary` / `--clean`）、相位、工具激活与 summary 单轮授权、空闲关服、Continue 发消息 + `send` 事件 |
+| `src/features/uat/server.ts` | `/api/state`（含 `agentBusy`）、`/api/toggle`、`/api/reject`（存草稿）、`/api/send`（逐条即时交付）、`/api/unreject`、`/api/exit`、`/api/lang`、`/api/regenerate`、`/api/report`、closed 广播、closing/busy 锁、ledger mtime + busy 监听；错误统一带 `code` |
+| `src/features/uat/feedback.ts` | 单条 send-back 消息构建（模块共用的块格式、后台 subagent 委派与收尾指令、无 subagent 降级句） |
+| `src/features/uat/index.ts` | 命令（含 `--lang` / `summary` / `--clean`）、相位、工具激活与 summary 单轮授权、空闲关服、`onSend` 以 `deliverAs: "steer"` 发消息、UAT gate 硬拦阻塞等待 |
 | `ui/uat/` + `ui/vite.config.uat.ts` | 第二套 Solid 单页（产物 `src/features/uat/assets/`） |
 | `ui/uat/i18n.ts` | 两张文案表 + `copyFor` / `localeOf`；新键两边都缺一不可 |
 | `ui/uat/round.ts` | 两列切分、相对时间、日期/时间戳、批次取项、meta 行（纯函数，可测） |
-| `ui/uat/App.tsx` | 本轮交付：一级模块短标题行 + 可展开的 `details` 要点（按行位置 + 标题文本记录展开态，重复文案互不联动） |
-| `design/ask-uat.ptr` | 三块板：Acceptance — items / decisions / shipped this round |
+| `ui/uat/App.tsx` | 清单/交付双视图；逐条 Send back、草稿/已交付态、Agent 状态卡；交付视图一级模块短标题行 + 可展开的 `details` |
+| `design/ask-uat.ptr` | 四块板：Acceptance — items / decisions / shipped this round / send-back states |
 | `src/lib/web-review.ts` | spec/uat 共用的 HTTP 壳（token、Host/Origin、端口池、静态文件、SSE） |
 
 ### 已验证
 
+- 2026-12-31 逐项即时打回 + 主进程后台 subagent：`pnpm typecheck` / `pnpm ui:typecheck` 绿；
+  `pnpm test` **71 文件 / 1261 测试**全绿（feedback 改写 + server `/api/send` 6 例 + index/steer/subagent 降级/gate/banner 用例 +
+  lifecycle 更新）；`pnpm ui:build` 更新 `src/features/uat/assets/`；`pnpm ui:test:browser` **33 例**全绿
+  （`multiline-pd.spec.ts` 新增/改写：打字不写盘、Hide note 写草稿、行内 Send back 只交付该条且不关页、
+  编辑器主 Send back、底部无 Continue、Agent idle/working 状态）；`pnpm check:compat` 窗口 1.9.0–1.12.0 +
+  探针 1.8/1.7/1.6/1.5/1.4/1.3 全绿（每版 1225 项），floor 与 peer 仍为 1.3.0。
+  真实 pi 1.12.0 冒烟：`pi -p --no-extensions -e ./src/index.ts --tools '' 'Reply with exactly: OK'` 回 `OK`；
+  tmux + `--no-extensions -e ./src/index.ts` 跑 `/ask-uat` → `POST /api/send` 200、`deliveredAt` 写入、
+  页面保持可访问、主会话收到单条 send-back 消息并开始处理（该模式未加载 pi-subagents，走的是直接修复降级句；
+  带 pi-subagents 的真实后台子代理启动仍需在装该扩展的交互会话里人工按 spec 复验）。
 - 2026-12-23 本轮交付一级标题改为模块短标题（约 10 汉字、硬上限 12）：`pnpm typecheck` / `pnpm ui:typecheck` 绿；
   `pnpm test` **70 文件 / 1230 测试**全绿（prompt 口径 1 例改写、`uat_features` 短标题硬闸 1 例新增：
   含 ASCII 标签与恰 12 汉字放行、14 汉字拒绝并指明行号）；UI 构建未变。
@@ -1916,9 +1935,10 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 ### 已知边界
 
 - 一个进程只有一个 UAT 页面；多进程靠端口池（7600–7699，与 spec/talk 共用）并存，页面靠 ledger mtime 轮询收敛。
-- 关页面不等于退相位：退出走页面按钮（Close & exit / Continue）或 `/ask-uat off`；两个 pi 会话各开一页
-  时 Continue 可能各发一次相同反馈（closing 锁只护单进程，已知边界、不引入跨进程锁）。
-- `send` 事件写失败只 warn（消息已发出，不把 Continue 变成失败）；已交付标记以账本为准。
+- 关页面不等于退相位：退出走页面按钮（Close & exit）或 `/ask-uat off`；页面开着时按 `/ask-uat off` 会关页但不发消息。
+- 逐条 `send` 的 `onSend` 同步抛错时 `/api/send` 返回 500 且只留下备注草稿（不写 `send` 事件）；扩展侧 `sendUserMessage` 是返回 void 的 fire-and-forget，异步失败由宿主报 extension error，页面已按同步返回记交付。
+- 多个后台 subagent 可以并行改同一工作区（按决策不做 worktree/串行化）；两条打回碰同一文件可能互相覆盖。
+- `pi-subagents` 不是本仓依赖：`getAllTools()` 没有 `subagent` 时消息降级为直接修复提示，UAT gate 只拦工具名 `subagent` / `subagent_workflow` / `subagent_wait`。
 - `record_change` 只在框架完备的项目激活（`state.toml` + `AGENTS.md` + 记忆合同 + `.agents/implementations/`）；缺失时 `/ask-uat` 直接拒绝并列出缺失项。
 - 聚类质量由实施侧行为句决定；`hint` 允许写 `none: <理由>`，让「这次不用测」也是明确记录。
 - 旧版本插件读到 `features` / `lang` 会当坏行计入 `skipped` 并弹警告（账本事件向前兼容的既有行为）；

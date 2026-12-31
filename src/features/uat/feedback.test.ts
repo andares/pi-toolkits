@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildUatFeedback } from "./feedback.js";
+import { buildUatSendBack } from "./feedback.js";
 import type { UatItemView } from "./ledger.js";
 
 function item(overrides: Partial<UatItemView> = {}): UatItemView {
 	return {
 		id: "U-1",
 		title: "Date column loses the year",
-		summary: "Summary that must not be repeated in the feedback.",
+		summary: "Summary that must not be repeated in the send-back.",
 		steps: [],
 		edge: [],
 		reports: ["2026-11-28_1042_sales-list-mode"],
@@ -20,90 +20,64 @@ function item(overrides: Partial<UatItemView> = {}): UatItemView {
 	};
 }
 
-const counts = { checked: 4, open: 5 };
-
-describe("buildUatFeedback", () => {
-	it("renders every rejected item with records, spec and a multi-line note", () => {
-		const message = buildUatFeedback({
-			sentBack: [
-				item({
-					title: "Date column loses the year",
-					reports: ["a", "b", "c", "d", "e"],
-					spec: "specs/sales-list.md",
-					rejectNote: "Refresh drops the year.\nKeep the year and add a regression step.",
-				}),
-				item({
-					id: "U-2",
-					title: "Export header order",
-					reports: ["2026-12-02_1120_export-columns"],
-					rejectNote: "The total row moved above the header; keep the header first.",
-				}),
-			],
-			counts,
-		});
+describe("buildUatSendBack", () => {
+	it("renders one item with id, capped records, spec, a multi-line note and delegation", () => {
+		const message = buildUatSendBack(
+			item({
+				reports: ["a", "b", "c", "d", "e"],
+				spec: "specs/sales-list.md",
+				rejectNote: "Refresh drops the year.\nKeep the year and add a regression step.",
+			}),
+		);
 
 		expect(message).toBe(
 			[
-				"## UAT feedback — 2 items sent back",
-				"",
-				"### Date column loses the year",
+				"## UAT send-back — Date column loses the year",
+				"- item: U-1",
 				"- records: a, b, c (+2 more)",
 				"- spec: specs/sales-list.md",
 				"- note: Refresh drops the year.",
 				"  Keep the year and add a regression step.",
 				"",
-				"### Export header order",
-				"- records: 2026-12-02_1120_export-columns",
-				"- note: The total row moved above the header; keep the header first.",
-				"",
-				"Accepted: 4 · Undecided: 5. The rejected items stay in the queue until they pass.",
-				"",
-				"Rework the sent-back items, record each change with record_change, and tell me to run /ask-uat again.",
+				"Delegate this rework to a background subagent; do not implement it in the main session.",
+				'- Call `subagent` once with `agent: "worker"` (and the task above). Do not pass `async: false` and do not call `subagent_wait`.',
+				"- After launching, end your turn so the main session stays free for the next send-back.",
+				"- Each send-back is a separate work order: launch a new subagent for it; do not merge items.",
+				'- When the subagent completes and wakes you: record the change with `record_change`, then link that record to this item with `uat_item` op="link" and item "U-1". Tell the operator to re-verify the item on the acceptance page. Do not tick the item and do not create a new item for it.',
+				"- If `uat_item` is not active (the page was closed), only record the change and mention the link was skipped.",
 			].join("\n"),
 		);
 	});
 
-	it("uses the singular header and caps records at three", () => {
-		const message = buildUatFeedback({
-			sentBack: [item({ reports: ["one", "two", "three", "four"] })],
-			counts,
-		});
-		expect(message).toContain("## UAT feedback — 1 item sent back");
-		expect(message).toContain("- records: one, two, three (+1 more)");
-		expect(message).not.toContain("- spec:");
-	});
-
-	it("says nothing was sent back without inventing rejection blocks", () => {
-		const message = buildUatFeedback({ sentBack: [], counts });
-		expect(message).toBe(
-			[
-				"## UAT — no items sent back",
-				"",
-				"Accepted: 4 · Undecided: 5. Undecided items stay in the acceptance queue.",
-				"",
-				"Continue with the next task.",
-			].join("\n"),
+	it("falls back to a direct-fix instruction when the subagent tool is unavailable", () => {
+		const message = buildUatSendBack(item(), { subagentAvailable: false });
+		expect(message).toContain("- item: U-1");
+		expect(message).toContain(
+			"The `subagent` tool is not available in this session: implement this fix directly and say so in your reply.",
 		);
+		expect(message).not.toContain("Delegate this rework to a background subagent");
+		expect(message).not.toContain('Call `subagent` once');
+		expect(message).toContain('`uat_item` op="link" and item "U-1"');
 	});
 
 	it("keeps the operator's note verbatim, including a 2000-character note", () => {
 		const note = "x".repeat(2000);
-		const message = buildUatFeedback({ sentBack: [item({ rejectNote: note })], counts });
+		const message = buildUatSendBack(item({ rejectNote: note }));
 		expect(message).toContain(`- note: ${note}`);
 		expect(message).not.toContain("…");
 	});
 
 	it("collapses newlines in a title and renders a missing evidence list honestly", () => {
-		const message = buildUatFeedback({
-			sentBack: [item({ title: "Date\ncolumn\tloses the year", reports: [] })],
-			counts,
-		});
-		expect(message).toContain("### Date column loses the year");
+		const message = buildUatSendBack(
+			item({ title: "Date\ncolumn\tloses the year", reports: [] }),
+		);
+		expect(message).toContain("## UAT send-back — Date column loses the year");
 		expect(message).toContain("- records: (none)");
+		expect(message).not.toContain("- spec:");
 	});
 
 	it("does not repeat the item summary anywhere in the message", () => {
-		const message = buildUatFeedback({ sentBack: [item()], counts });
+		const message = buildUatSendBack(item());
 		expect(message).not.toContain("Summary that must not be repeated");
 	});
 });

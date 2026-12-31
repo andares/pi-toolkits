@@ -17,8 +17,9 @@
  * The phase ends on `/ask-uat off`, on a session switch, or after the configured
  * idle timeout.
  */
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { getAskControl } from "../../lib/ask-control.js";
+import type { GateHub } from "../../lib/gates.js";
 import { SPEC_PHASE_TOOL, LEGACY_SPEC_PHASE_TOOL } from "../../lib/phases.js";
 import { openInBrowser } from "../../lib/opener.js";
 import {
@@ -33,6 +34,7 @@ import {
 import { registerUatItemTool } from "./item-tool.js";
 import { registerUatFeaturesTool } from "./features-tool.js";
 import { parseLang } from "./language.js";
+import { buildUatSendBack } from "./feedback.js";
 import {
 	cleanPlanIsEmpty,
 	deriveState,
@@ -70,7 +72,7 @@ function sessionIdOf(ctx: ExtensionContext): string {
 	}
 }
 
-export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
+export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOptions = {}): void {
 	const open = options.openBrowser ?? openInBrowser;
 	const now = options.now ?? (() => new Date());
 	const rootOf = options.root ?? resolveProjectRoot;
@@ -307,37 +309,17 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 			now,
 			onActivity: touch,
 			isBusy: () => (ctxRef ? !ctxRef.isIdle() : true),
-			onContinue: (message, items) => {
-				const activeCtx = ctxRef;
-				if (!activeCtx) throw new Error("no active session");
-				pi.sendUserMessage(message);
-				if (!root) return;
-				try {
-					const at = now();
-					appendEvent(ledgerPath(root), {
-						v: 1,
-						id: newEventId(at),
-						ts: at.toISOString(),
-						type: "send",
-						items: [...items],
-					});
-				} catch (error) {
-					activeCtx.ui.notify(
-						`ask-uat: feedback sent, but the delivery record could not be written: ${
-							error instanceof Error ? error.message : String(error)
-						}`,
-						"warning",
-					);
-				}
+			onSend: (item) => {
+				if (!ctxRef) throw new Error("no active session");
+				const message = buildUatSendBack(item, {
+					subagentAvailable: pi.getAllTools().some((tool) => tool.name === "subagent"),
+				});
+				pi.sendUserMessage(message, { deliverAs: "steer" });
 			},
 			onClose: (reason) => {
 				const activeCtx = ctxRef;
 				if (!activeCtx) return;
-				leave(
-					activeCtx,
-					reason === "continue" ? "feedback sent." : "closed.",
-					reason,
-				);
+				leave(activeCtx, "closed.", reason);
 			},
 			onRegenerate: () => {
 				if (!root) throw new Error("no project root");
@@ -454,6 +436,39 @@ export function registerUat(pi: ExtensionAPI, options: UatOptions = {}): void {
 		);
 		await start(ctx, false);
 	}
+
+	// While the acceptance page is open the main session must stay available for
+	// the next send-back: background subagents wake it when they finish, so
+	// blocking waits and foreground launches are refused. The gate only fires
+	// while this phase is active; subagents run in their own session where
+	// `active` is false.
+	gates.register({
+		name: "uat",
+		order: 30,
+		evaluate(event: ToolCallEvent) {
+			if (!active) return undefined;
+			if (event.toolName === "subagent_wait") {
+				return {
+					kind: "block" as const,
+					reason:
+						"The acceptance page is open: do not block the main session with subagent_wait. " +
+						"Background subagents wake this session when they finish — end your turn and handle the completion when it arrives.",
+				};
+			}
+			if (event.toolName === "subagent" || event.toolName === "subagent_workflow") {
+				const input = event.input as Record<string, unknown>;
+				if (input.async === false) {
+					return {
+						kind: "block" as const,
+						reason:
+							"/ask-uat is active: launch subagents in the background so the main session stays free for the next send-back. " +
+							"Omit `async` or pass `async: true` (do not use `async: false`).",
+					};
+				}
+			}
+			return undefined;
+		},
+	});
 
 	pi.registerCommand(UAT_COMMAND, {
 		description:

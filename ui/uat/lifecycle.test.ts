@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { retainedRejectedEditors, terminalForServerClose } from "./lifecycle";
 
 describe("terminalForServerClose", () => {
-	it("preserves a successful Continue when its SSE close arrives first", () => {
-		expect(terminalForServerClose("continue")).toEqual({ kind: "continue" });
-	});
-
 	it("preserves a silent Exit when its SSE close arrives first", () => {
 		expect(terminalForServerClose("exit")).toEqual({ kind: "exit" });
+	});
+
+	it("treats an old continue close reason as a generic closed page", () => {
+		expect(terminalForServerClose("continue")).toEqual({
+			kind: "closed",
+			reason: "continue",
+		});
 	});
 
 	it("keeps CLI, idle and session closes distinguishable", () => {

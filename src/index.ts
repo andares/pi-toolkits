@@ -63,7 +63,7 @@ export default function piToolkits(pi: ExtensionAPI): void {
 	registerTalk(pi);
 	// UAT registers after spec so its `before_agent_start` re-assertion runs last
 	// and can add `record_change` to whatever tool set spec installed.
-	registerUat(pi);
+	registerUat(pi, gates);
 	registerWhatsNew(pi);
 
 	gates.install(pi);

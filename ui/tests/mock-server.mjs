@@ -171,6 +171,7 @@ const uatItems = [uatItem("U-1", "Editor bridge"), uatItem("U-2", "Composer")];
 const uatState = {
 	root: "/repo",
 	skipped: 0,
+	agentBusy: false,
 	items: uatItems,
 	open: uatItems,
 	sentBack: [],
@@ -293,6 +294,19 @@ function profileOf(request) {
 /** 启动时的干净快照：每个用例前恢复，避免状态跨用例泄漏。 */
 const pristineAnnotations = JSON.stringify(specState.annotations);
 
+function refreshUatDerived() {
+	uatState.open = uatState.items.filter((item) => !item.rejectedAt);
+	uatState.sentBack = uatState.items.filter((item) => item.rejectedAt);
+	uatState.review = [...uatState.open, ...uatState.sentBack];
+	uatState.counts = {
+		...uatState.counts,
+		items: uatState.items.length,
+		open: uatState.open.length,
+		sentBack: uatState.sentBack.length,
+		checked: uatState.checked.length,
+	};
+}
+
 function resetState() {
 	specState.annotations = JSON.parse(pristineAnnotations);
 	talkState.notes = {};
@@ -300,12 +314,13 @@ function resetState() {
 	talkState.sent = false;
 	talkState.specMode = false;
 	pickers.clear();
+	uatState.agentBusy = false;
 	for (const item of uatState.items) {
 		delete item.rejectedAt;
 		delete item.rejectNote;
+		delete item.deliveredAt;
 	}
-	uatState.open = uatState.items.filter((item) => !item.rejectedAt);
-	uatState.sentBack = [];
+	refreshUatDerived();
 }
 
 const server = createServer(async (request, response) => {
@@ -319,6 +334,12 @@ const server = createServer(async (request, response) => {
 	if (path === "/__reset") {
 		requests.length = 0;
 		resetState();
+		sendJson(response, { ok: true });
+		return;
+	}
+
+	if (path === "/__uat_busy") {
+		uatState.agentBusy = url.searchParams.get("on") === "1";
 		sendJson(response, { ok: true });
 		return;
 	}
@@ -375,22 +396,32 @@ const server = createServer(async (request, response) => {
 				if (item.id === body.item) {
 					item.rejectedAt = at;
 					item.rejectNote = body.note ?? "";
+					delete item.deliveredAt;
 				}
 			}
-			uatState.open = uatState.items.filter((item) => !item.rejectedAt);
-			uatState.sentBack = uatState.items.filter((item) => item.rejectedAt);
+			refreshUatDerived();
+		}
+		if (path === "/api/send" && body) {
+			for (const item of uatState.items) {
+				if (item.id === body.item) {
+					item.rejectedAt = at;
+					item.rejectNote = body.note ?? "";
+					item.deliveredAt = at;
+				}
+			}
+			refreshUatDerived();
 		}
 		if (path === "/api/unreject" && body) {
 			for (const item of uatState.items) {
 				if (item.id === body.item) {
 					delete item.rejectedAt;
 					delete item.rejectNote;
+					delete item.deliveredAt;
 				}
 			}
-			uatState.open = uatState.items.filter((item) => !item.rejectedAt);
-			uatState.sentBack = uatState.items.filter((item) => item.rejectedAt);
+			refreshUatDerived();
 		}
-		sendJson(response, path.startsWith("/api/toggle") || path === "/api/reject" || path === "/api/unreject"
+		sendJson(response, path.startsWith("/api/toggle") || path === "/api/reject" || path === "/api/send" || path === "/api/unreject"
 			? { ok: true, state: uatState }
 			: { ok: true });
 		return;

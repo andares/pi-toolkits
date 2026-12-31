@@ -261,7 +261,8 @@ test("UAT 打回备注：72 起步、180 封顶、超出内部滚动、2000 字�
 
 test("UAT 打回备注：收起时写入备注原文，组合输入未回写 signal 也不丢", async ({ page }) => {
 	await page.goto("/uat/?t=mock");
-	await page.locator(".item").first().locator("button.send-back").click();
+	const row = page.locator(".item", { hasText: "Editor bridge" });
+	await row.locator("button.send-back").click();
 	await expect(page.locator(HOST.uatNote)).toBeVisible();
 	await typeInto(page, HOST.uatNote, "旧");
 	// 组合输入刚结束时 signal 可能晚一拍：只把元素值改成新文本，不发 pd-input。
@@ -279,7 +280,7 @@ test("UAT 打回备注：收起时写入备注原文，组合输入未回写 sig
 	}, HOST.uatNote);
 
 	// 收起备注是显式写入点：失焦不再自己写盘，但这一下必须带上元素里的原文。
-	await page.locator(".item").first().locator("button.ghost.small.dark").click();
+	await row.locator("button.ghost.small").click();
 	await expect
 		.poll(async () =>
 			(await requests(page, "/api/reject"))
@@ -366,30 +367,60 @@ test("talk 底栏：长文封顶内滚、失焦收回，窄屏 reduced-motion �
 	expect(await innerValue(page, HOST.composer)).toBe(lines);
 });
 
-test("UAT 打回备注：打字不写账本，Hide note 写一次、Continue 再交付一次", async ({ page }) => {
+test("UAT 打回：打字不写账本，Hide note 写草稿，行内 Send back 只交付这一条且页面不关", async ({ page }) => {
 	await page.goto("/uat/?t=mock");
-	const item = page.locator(".item").first();
-	await item.locator("button.send-back").click();
+	const row = page.locator(".item", { hasText: "Editor bridge" });
+	await row.locator("button.send-back").click();
 	await expect(page.locator(HOST.uatNote)).toBeVisible();
 	const writes = async () =>
 		(await requests(page, "/api/reject")).map((entry) => entry.body as { item?: string; note?: string });
-	// 打回本身写一条空备注；之后每一条写都必须来自一次显式点击。
+	// 打开编辑器写一条空备注；之后每一条写都必须来自一次显式点击。
 	expect(await writes()).toEqual([{ item: "U-1", note: "" }]);
 
 	await typeInto(page, HOST.uatNote, "需要修正保存时序");
-	// 旧行为是 500ms 防抖：停手半秒就会写一条 `reject` 事件（而且响应会把整行
-	// 换掉，光标跳到末尾）。现在停多久都不写。
+	// 停多久都不写；没有防抖。
 	await page.waitForTimeout(1_200);
 	expect(await writes()).toEqual([{ item: "U-1", note: "" }]);
 
-	await item.locator("button.ghost.small.dark").click();
+	await row.locator("button.ghost.small").click();
 	await expect.poll(async () => (await writes()).length).toBe(2);
 	expect((await writes()).at(-1)).toEqual({ item: "U-1", note: "需要修正保存时序" });
 
-	// Continue 只交付，不再重写同一段备注；且只发一次。
-	await page.locator("footer button.continue").click();
-	await expect.poll(async () => (await requests(page, "/api/continue")).length).toBe(1);
-	expect((await writes()).at(-1)).toEqual({ item: "U-1", note: "需要修正保存时序" });
+	// 草稿态：未交付、行内带 Send back；底部不再有批量 Continue。
+	await expect(row).toContainText("draft saved");
+	await expect(page.locator("footer button.continue")).toHaveCount(0);
+	await expect(page.locator(".agent-status")).toContainText("Agent idle");
+	await row.locator("button.send-back.small").click();
+	await expect.poll(async () => (await requests(page, "/api/send")).length).toBe(1);
+	expect((await requests(page, "/api/send"))[0].body).toEqual({
+		item: "U-1",
+		note: "需要修正保存时序",
+	});
+	await expect(row.locator(".badge.delivered")).toBeVisible();
+	await expect(row).toContainText("delivered to agent");
+	await expect(page.locator(HOST.uatNote)).toHaveCount(0);
+	await expect(page.locator(".closed-overlay")).toHaveCount(0);
+});
+
+test("UAT 编辑器主 Send back 立即交付，页面保持打开，Agent 状态跟随刷新", async ({ page }) => {
+	await page.goto("/uat/?t=mock");
+	const row = page.locator(".item", { hasText: "Editor bridge" });
+	await row.locator("button.send-back").click();
+	await typeInto(page, HOST.uatNote, "只改这一条");
+	await page.locator(".send-now").click();
+	await expect.poll(async () => (await requests(page, "/api/send")).length).toBe(1);
+	expect((await requests(page, "/api/send"))[0].body).toEqual({
+		item: "U-1",
+		note: "只改这一条",
+	});
+	await expect(row.locator(".badge.delivered")).toBeVisible();
+	await expect(page.locator(HOST.uatNote)).toHaveCount(0);
+	await expect(page.locator("footer button.continue")).toHaveCount(0);
+	await expect(page.locator(".closed-overlay")).toHaveCount(0);
+
+	await page.request.get("/__uat_busy?on=1");
+	await page.getByRole("button", { name: "refresh" }).click();
+	await expect(page.locator(".agent-status")).toContainText("Agent working");
 });
 
 test("UAT 打回备注：刷新列表不重建输入框，光标留在原处", async ({ page }) => {

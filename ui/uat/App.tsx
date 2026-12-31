@@ -27,12 +27,12 @@ import { PdTextarea, type PdTextareaHandle } from "../src/PdTextarea";
  *     screenshots for people who did not watch the work.
  *
  * The note is written **once**, by an explicit action: `Hide note`, ticking the
- * item, withdrawing the send-back, `Continue` or `Close & exit`. There is no
+ * item, withdrawing the send-back, `Send back` or `Close & exit`. There is no
  * autosave on a timer — it wrote a `reject` event per typing pause, and every
  * response rebuilt the row under the caret (caret to the end, IME composition
- * lost). `Continue` is the only submit on the checklist: it flushes open notes,
- * delivers every rejection, closes the page and leaves `/ask-uat`.
- * `Close & exit` is the silent way out and never delivers anything.
+ * lost). `Send back` delivers that single item to the agent immediately and
+ * leaves the page open for the next item. `Close & exit` is the silent way out
+ * and never delivers anything.
  *
  * Everything visible is bilingual: `state.lang` picks the copy table, and the
  * header switch persists the choice in the project ledger.
@@ -54,6 +54,7 @@ export function App() {
 	const [evidenceExpanded, setEvidenceExpanded] = createSignal<ReadonlySet<string>>(new Set());
 	const [report, setReport] = createSignal<{ id: string; text: string }>();
 	const [busy, setBusy] = createSignal<string>();
+	const [sending, setSending] = createSignal<string>();
 	const [showAccepted, setShowAccepted] = createSignal(false);
 	const [showRetired, setShowRetired] = createSignal(false);
 	const [editing, setEditing] = createSignal<ReadonlySet<string>>(new Set());
@@ -163,6 +164,9 @@ export function App() {
 		return all === 0 ? 0 : (counts().sentBack / all) * 100;
 	});
 	const waiting = createMemo(() => counts().pendingNew + counts().pendingLegacy);
+	const deliveredCount = createMemo(
+		() => (state()?.sentBack ?? []).filter((item) => item.deliveredAt !== undefined).length,
+	);
 	const batch = createMemo(() => state()?.batches?.[0]);
 	const batchItems = createMemo(() => {
 		const id = batch()?.id;
@@ -238,11 +242,6 @@ export function App() {
 		return item.rejectNote ?? "";
 	}
 
-	const missingNotes = createMemo(() =>
-		review().filter(
-			(item) => item.rejectedAt !== undefined && effectiveNote(item).trim() === "",
-		).length,
-	);
 	const undelivered = createMemo(
 		() =>
 			review().filter(
@@ -346,6 +345,24 @@ export function App() {
 		setEditing(new Set([...editing()].filter((value) => value !== id)));
 	}
 
+	async function sendItem(itemId: string, note: string): Promise<void> {
+		if (sending() === itemId || busy() !== undefined) return;
+		if (note.trim() === "") return;
+		setSending(itemId);
+		setError(undefined);
+		try {
+			const next = await api.send(itemId, note);
+			applyState(next);
+			setError(undefined);
+			setSaveError(undefined);
+			closeEditor(itemId);
+		} catch (cause) {
+			if (finished() === undefined) setError(describeError(cause));
+		} finally {
+			if (sending() === itemId) setSending(undefined);
+		}
+	}
+
 	async function sendBack(item: api.UatItem): Promise<void> {
 		setBusy(item.id);
 		try {
@@ -398,27 +415,6 @@ export function App() {
 			setError(describeError(cause));
 		} finally {
 			setBusy(undefined);
-		}
-	}
-
-	async function continuePage(): Promise<void> {
-		if (busy() !== undefined || missingNotes() > 0 || finished() !== undefined) return;
-		setBusy("continue");
-		setError(undefined);
-		try {
-			if (!(await flushAll())) {
-				setBusy(undefined);
-				return;
-			}
-			await api.continueUat();
-			finish("continue");
-		} catch (cause) {
-			if (cause instanceof api.ApiError) {
-				setError(describeError(cause));
-				setBusy(undefined);
-			} else {
-				finish("unreachable");
-			}
 		}
 	}
 
@@ -478,6 +474,7 @@ export function App() {
 	function renderItem(item: api.UatItem) {
 		const c = copy();
 		const rejected = item.rejectedAt !== undefined;
+		const delivered = item.deliveredAt !== undefined;
 		const isEditing = () => editing().has(item.id);
 		const draft = () => drafts()[item.id] ?? item.rejectNote ?? "";
 		const noteMissing = () => rejected && effectiveNote(item).trim() === "";
@@ -504,6 +501,9 @@ export function App() {
 							</Show>
 							<Show when={rejected}>
 								<span class="badge rejected">{c.rejected}</span>
+							</Show>
+							<Show when={delivered}>
+								<span class="badge delivered">{c.delivered}</span>
 							</Show>
 							<span class="badge">{c.records(item.reports.length)}</span>
 							<Show when={item.area}>
@@ -537,19 +537,38 @@ export function App() {
 									onClick={() => void sendBack(item)}
 								>
 									<svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-										<path d="M9 14 4 9l5-5" />
-										<path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+										<path d="m22 2-7 20-4-9-9-4Z" />
+										<path d="M22 2 11 13" />
 									</svg>
 									{c.sendBack}
 								</button>
 							</Show>
 							<Show when={rejected && !isEditing()}>
-								<span class={`reject-when${item.deliveredAt ? "" : " pending"}`}>
-									{c.rejectedWhen(formatRelative(item.rejectedAt, lang()), item.deliveredAt !== undefined)}
+								<span class={`reject-when${delivered ? " delivered" : " pending"}`}>
+									{delivered
+										? c.deliveredWhen(formatRelative(item.rejectedAt, lang()))
+										: c.draftWhen(formatRelative(item.rejectedAt, lang()))}
 								</span>
+								<Show when={!delivered}>
+									<button
+										class="send-back small"
+										disabled={busy() !== undefined || sending() === item.id}
+										onClick={() => {
+											const note = item.rejectNote ?? "";
+											if (note.trim() === "") openEditor(item);
+											else void sendItem(item.id, note);
+										}}
+									>
+										<svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
+											<path d="m22 2-7 20-4-9-9-4Z" />
+											<path d="M22 2 11 13" />
+										</svg>
+										{sending() === item.id ? c.sending : c.sendBack}
+									</button>
+								</Show>
 								<button
 									class="link"
-									disabled={busy() !== undefined}
+									disabled={busy() !== undefined || sending() === item.id}
 									onClick={() => openEditor(item)}
 								>
 									{c.editNote}
@@ -557,7 +576,7 @@ export function App() {
 								<span class="foot-dot">·</span>
 								<button
 									class="link"
-									disabled={busy() !== undefined}
+									disabled={busy() !== undefined || sending() === item.id}
 									onClick={() => void undoRejection(item)}
 								>
 									{c.reopenItem}
@@ -631,16 +650,16 @@ export function App() {
 							<div class="reject-editor-head">
 								<span class="reject-editor-label">{c.editorLabel}</span>
 								<span
-									class={`reject-editor-state${noteMissing() ? " missing" : ""}`}
+									class={`reject-editor-state${noteMissing() ? " missing" : " pending"}`}
 								>
-									{noteMissing() ? c.noteRequired : c.editingNote}
+									{noteMissing() ? c.noteRequired : c.notSentYet}
 								</span>
 							</div>
 							<PdTextarea
 								class="reject-input"
 								maxLength={NOTE_LIMIT}
 								placeholder={c.notePlaceholder}
-								disabled={busy() !== undefined}
+								disabled={busy() !== undefined || sending() === item.id}
 								value={draft}
 								styles={REJECT_STYLES}
 								handle={(next) => {
@@ -672,17 +691,40 @@ export function App() {
 								<div class="reject-editor-actions">
 									<button
 										class="link danger"
-										disabled={busy() !== undefined}
+										disabled={busy() !== undefined || sending() === item.id}
 										onClick={() => void undoRejection(item)}
 									>
 										{c.undoRejection}
 									</button>
 									<button
-										class="ghost small dark"
-										disabled={busy() !== undefined}
+										class="ghost small"
+										disabled={busy() !== undefined || sending() === item.id}
 										onClick={() => void hideEditor(item.id)}
 									>
 										{c.hideNote}
+									</button>
+									<button
+										class="send-now"
+										disabled={
+											noteMissing() ||
+											busy() !== undefined ||
+											sending() === item.id
+										}
+										onClick={() => {
+											const latest = field?.value();
+											const raw = latest ?? drafts()[item.id] ?? item.rejectNote ?? "";
+											const note = raw.slice(0, NOTE_LIMIT);
+											if (latest !== undefined && latest !== draft()) {
+												setDrafts({ ...drafts(), [item.id]: latest.slice(0, NOTE_LIMIT) });
+											}
+											void sendItem(item.id, note);
+										}}
+									>
+										<svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
+											<path d="m22 2-7 20-4-9-9-4Z" />
+											<path d="M22 2 11 13" />
+										</svg>
+										{sending() === item.id ? c.sending : c.sendBack}
 									</button>
 								</div>
 							</div>
@@ -1196,28 +1238,22 @@ export function App() {
 								</span>
 								<span class="pill pill-neutral">{copy().openCount(counts().open)}</span>
 							</div>
-							<p class="action-hint">
-								{missingNotes() > 0
-									? copy().missingNotes(missingNotes())
-									: copy().notesSavedAsYouType}
-							</p>
+							<p class="action-hint">{copy().footerHint}</p>
 						</div>
 						<div class="action-bar-right">
-							<p class="action-note">
-								{counts().sentBack > 0
-									? copy().continueNote(counts().sentBack)
-									: copy().continuePlain}
-							</p>
-							<button
-								class="primary continue"
-								disabled={missingNotes() > 0 || busy() !== undefined}
-								onClick={() => void continuePage()}
-							>
-								<svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-									<path d="M5 12h14M13 6l6 6-6 6" />
-								</svg>
-								{counts().sentBack > 0 ? copy().sendFeedback : copy().continueButton}
-							</button>
+							<div class={`agent-status${state()?.agentBusy ? " busy" : ""}`}>
+								<div class="agent-status-row">
+									<i class="agent-dot" />
+									<strong>
+										{state()?.agentBusy
+											? copy().agentWorking
+											: copy().agentIdle}
+									</strong>
+								</div>
+								<span class="agent-sub">
+									{copy().agentSummary(counts().sentBack, deliveredCount())}
+								</span>
+							</div>
 						</div>
 					</div>
 				</footer>
@@ -1283,8 +1319,6 @@ export function App() {
 
 function closedCopy(done: Finished, c: Copy): { title: string; hint: string } {
 	switch (done.kind) {
-		case "continue":
-			return { title: c.closedFeedbackTitle, hint: c.closedFeedbackHint };
 		case "exit":
 			return { title: c.closedTitle, hint: c.closedNothingSent };
 		case "unreachable":

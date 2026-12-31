@@ -604,6 +604,12 @@ h1 {
 	font-weight: 700;
 }
 
+.badge.delivered {
+	background: var(--leaf-soft);
+	color: var(--leaf-deep);
+	font-weight: 700;
+}
+
 .summary {
 	margin: 8px 0 0;
 	font-size: 14px;
@@ -681,6 +687,16 @@ h1 {
 
 .reject-when.pending {
 	color: var(--warn);
+}
+
+.reject-when.delivered {
+	color: var(--leaf-deep);
+}
+
+.send-back.small {
+	height: 28px;
+	padding: 0 10px;
+	font-size: 11px;
 }
 
 .foot-dot {
@@ -761,6 +777,10 @@ h1 {
 
 .reject-editor-state.missing {
 	color: var(--danger);
+}
+
+.reject-editor-state.pending {
+	color: var(--warn);
 }
 
 /* 与原生 textarea 的 placeholder 观感一致（目标浏览器 #757575 / opacity 1）。 */
@@ -848,6 +868,34 @@ pd-editor {
 .ghost.small.dark:hover {
 	background: #20382a;
 	border-color: #20382a;
+}
+
+.send-now {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 34px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 8px;
+	background: var(--danger);
+	color: #fff;
+	font-size: 12px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.send-now:hover {
+	background: #a93a30;
+}
+
+.send-now:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.send-now .icon {
+	color: #fff;
 }
 
 .details {
@@ -1290,41 +1338,41 @@ pd-editor {
 	flex: none;
 }
 
-.action-note {
-	margin: 0;
-	max-width: 240px;
-	font-size: 11px;
-	line-height: 1.5;
-	color: var(--muted);
-	text-align: right;
-}
-
-.primary.continue {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	height: 44px;
-	padding: 0 18px;
-	border: 0;
+.agent-status {
+	min-width: 236px;
+	padding: 8px 14px;
 	border-radius: 12px;
-	background: var(--leaf-deep);
-	color: #fff;
-	font-size: 14px;
-	font-weight: 700;
-	white-space: nowrap;
+	background: var(--paper-deep);
 }
 
-.primary.continue:hover {
-	background: #176b42;
+.agent-status-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
 }
 
-.primary.continue:disabled {
-	opacity: 0.5;
-	cursor: default;
+.agent-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--leaf);
+	flex: none;
 }
 
-.primary.continue .icon {
-	color: #fff;
+.agent-status.busy .agent-dot {
+	background: var(--warn);
+}
+
+.agent-status strong {
+	font-size: 12px;
+	color: var(--ink);
+}
+
+.agent-sub {
+	display: block;
+	margin-top: 2px;
+	font-size: 11px;
+	color: var(--muted);
 }
 
 /* ---------- closed overlay ---------- */

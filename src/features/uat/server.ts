@@ -4,28 +4,29 @@
  * Routes (all behind the shared token/Host/Origin shell):
  *   GET  /api/state    → derived acceptance state (items, pending records, counts)
  *   POST /api/toggle   → {item, checked}: append a check/uncheck event
- *   POST /api/reject   → {item, note}: append a send-back or update its note
+ *   POST /api/reject   → {item, note}: save a send-back draft without delivering it
+ *   POST /api/send     → {item, note}: save the note and deliver this one item now
  *   POST /api/unreject → {item}: withdraw a send-back
- *   POST /api/continue → deliver the rejected notes and leave the phase
  *   POST /api/exit     → leave the phase without sending anything
  *   GET  /api/report   → raw text of one change record (evidence in a drawer)
  *   GET  /api/events   → SSE; any change (from this process or another) arrives
  *                        as a `state` event, and `closed` announces the end
  *
- * Decisions write their events immediately; Continue is a delivery step, not
- * the acceptance decision. The watcher exists because the ledger is a file:
- * another pi session may append to it while this page is open, and the page
- * must converge without a reload.
+ * Decisions write their events immediately; Send back saves the note and
+ * delivers that single item straight to the agent, leaving the page open.
+ * The watcher exists because the ledger is a file: another pi session may
+ * append to it (or the main session may start/stop working) while this page is
+ * open, and the page must converge without a reload.
  */
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAX_REJECT_NOTE, UAT_WATCH_MS } from "./constants.js";
-import { buildUatFeedback } from "./feedback.js";
 import {
 	appendEvent,
 	ledgerPath,
 	newEventId,
+	type UatItemView,
 	type UatState,
 } from "./ledger.js";
 import { parseLang } from "./language.js";
@@ -40,14 +41,17 @@ export interface UatPayload extends UatState {
 	skipped: number;
 	/** Minimal record index for the evidence drawer. */
 	records: Array<{ id: string; title: string; at?: string }>;
+	/** True while the main session is running a turn (not whether a child is). */
+	agentBusy: boolean;
 }
 
-export function buildUatPayload(root: string): UatPayload {
+export function buildUatPayload(root: string, agentBusy = false): UatPayload {
 	const snapshot = loadSnapshot(root);
 	return {
 		...snapshot.state,
 		root,
 		skipped: snapshot.skipped,
+		agentBusy,
 		records: snapshot.records.map((record) => ({
 			id: record.id,
 			title: record.title,
@@ -68,14 +72,14 @@ export interface StartUatServerOptions {
 	/** Called on every request, for the idle timeout. */
 	onActivity?: () => void;
 	watchMs?: number;
-	/** True while the agent is running: continue/exit must not close mid-turn. */
+	/** True while the main session is running: exit must not close mid-turn. */
 	isBusy?: () => boolean;
-	/** Queue the feedback message; throwing keeps the page open. */
-	onContinue?: (message: string, items: readonly string[]) => void;
+	/** Deliver one saved send-back to the agent; throwing keeps the page open. */
+	onSend?: (item: UatItemView) => void;
 	/** Ask the agent to rewrite the round summary; throwing keeps the page open. */
 	onRegenerate?: () => void;
 	/** Leave the phase after the HTTP response has flushed. */
-	onClose?: (reason: "continue" | "exit") => void;
+	onClose?: (reason: "exit") => void;
 }
 
 export interface UatServerHandle {
@@ -92,8 +96,11 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 	const watchMs = options.watchMs ?? UAT_WATCH_MS;
 	const touch = options.onActivity ?? (() => {});
 
+	const payload = (): UatPayload =>
+		buildUatPayload(options.root, options.isBusy?.() === true);
+
 	const signature = (): string => {
-		const parts: string[] = [];
+		const parts: string[] = [`b:${options.isBusy?.() === true ? 1 : 0}`];
 		try {
 			const stat = statSync(ledgerPath(options.root));
 			parts.push(`l:${stat.size}:${stat.mtimeMs}`);
@@ -111,8 +118,8 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 
 	let handle: WebServerHandle | undefined;
 	let lastSignature = signature();
-	// Once Continue/Exit has been accepted, no later write may change the
-	// ledger: an in-flight note save must not alter what was just delivered.
+	// Once Exit has been accepted, no later write may change the ledger: an
+	// in-flight note save must not alter the closed page state.
 	let closing = false;
 
 	const server = await startWebServer({
@@ -130,7 +137,7 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 			};
 
 			if (ctx.url.pathname === "/api/state" && ctx.req.method === "GET") {
-				ctx.json(buildUatPayload(options.root));
+				ctx.json(payload());
 				return true;
 			}
 
@@ -157,10 +164,10 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 					type: checked ? "check" : "uncheck",
 					item,
 				});
-				const payload = buildUatPayload(options.root);
+
 				lastSignature = signature();
 				ctx.broadcast("state", { reason: "toggle" });
-				ctx.json({ ok: true, state: payload });
+				ctx.json({ ok: true, state: payload() });
 				return true;
 			}
 
@@ -198,10 +205,77 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 					item,
 					note,
 				});
-				const payload = buildUatPayload(options.root);
+
 				lastSignature = signature();
 				ctx.broadcast("state", { reason: "reject" });
-				ctx.json({ ok: true, state: payload });
+				ctx.json({ ok: true, state: payload() });
+				return true;
+			}
+
+			if (ctx.url.pathname === "/api/send" && ctx.req.method === "POST") {
+				if (guardClosing()) return true;
+				const body = (await ctx.readBody()) as { item?: unknown; note?: unknown };
+				const item = typeof body.item === "string" ? body.item : "";
+				if (typeof body.note !== "string") {
+					ctx.json({ error: "note must be a string", code: "bad-request" }, 400);
+					return true;
+				}
+				const note = body.note;
+				if (note.length > MAX_REJECT_NOTE) {
+					ctx.json(
+						{
+							error: `note is limited to ${MAX_REJECT_NOTE} characters`,
+							code: "note-too-long",
+						},
+						400,
+					);
+					return true;
+				}
+				if (note.trim() === "") {
+					ctx.json({ error: "note required", code: "note-required" }, 400);
+					return true;
+				}
+				const snapshot = loadSnapshot(options.root);
+				const known = snapshot.state.items.some((entry) => entry.id === item);
+				if (!known) {
+					ctx.json({ error: "unknown item", code: "unknown-item" }, 404);
+					return true;
+				}
+				const at = now();
+				appendEvent(ledgerPath(options.root), {
+					v: 1,
+					id: newEventId(at),
+					ts: at.toISOString(),
+					type: "reject",
+					item,
+					note,
+				});
+				const current = loadSnapshot(options.root).state.items.find(
+					(entry) => entry.id === item,
+				);
+				if (!current) {
+					ctx.json({ error: "unknown item", code: "unknown-item" }, 404);
+					return true;
+				}
+				try {
+					options.onSend?.(current);
+				} catch (error) {
+					console.error("ask-uat: could not send the item back", error);
+					lastSignature = signature();
+					ctx.broadcast("state", { reason: "reject" });
+					ctx.json({ error: "could not send the item back", code: "could-not-send" }, 500);
+					return true;
+				}
+				appendEvent(ledgerPath(options.root), {
+					v: 1,
+					id: newEventId(at),
+					ts: at.toISOString(),
+					type: "send",
+					items: [item],
+				});
+				lastSignature = signature();
+				ctx.broadcast("state", { reason: "send" });
+				ctx.json({ ok: true, state: payload() });
 				return true;
 			}
 
@@ -223,42 +297,10 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 					type: "unreject",
 					item,
 				});
-				const payload = buildUatPayload(options.root);
+
 				lastSignature = signature();
 				ctx.broadcast("state", { reason: "unreject" });
-				ctx.json({ ok: true, state: payload });
-				return true;
-			}
-
-			if (ctx.url.pathname === "/api/continue" && ctx.req.method === "POST") {
-				if (guardClosing()) return true;
-				if (options.isBusy?.() === true) {
-					ctx.json({ error: "agent is running", code: "busy" }, 409);
-					return true;
-				}
-				const payload = buildUatPayload(options.root);
-				const missing = payload.sentBack
-					.filter((entry) => (entry.rejectNote ?? "").trim() === "")
-					.map((entry) => entry.id);
-				if (missing.length > 0) {
-					ctx.json({ error: "note required", code: "note-required", items: missing }, 400);
-					return true;
-				}
-				const message = buildUatFeedback(payload);
-				try {
-					options.onContinue?.(
-						message,
-						payload.sentBack.map((entry) => entry.id),
-					);
-				} catch (error) {
-					console.error("ask-uat: could not send the feedback", error);
-					ctx.json({ error: "could not send the feedback", code: "could-not-send" }, 500);
-					return true;
-				}
-				closing = true;
-				lastSignature = signature();
-				ctx.json({ ok: true, rejected: payload.sentBack.length });
-				setTimeout(() => options.onClose?.("continue"), 0).unref();
+				ctx.json({ ok: true, state: payload() });
 				return true;
 			}
 
@@ -290,10 +332,10 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 					type: "lang",
 					lang,
 				});
-				const payload = buildUatPayload(options.root);
+
 				lastSignature = signature();
 				ctx.broadcast("state", { reason: "lang" });
-				ctx.json({ ok: true, state: payload });
+				ctx.json({ ok: true, state: payload() });
 				return true;
 			}
 

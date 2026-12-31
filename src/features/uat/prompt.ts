@@ -164,6 +164,8 @@ export const UAT_MODE_BANNER = [
 	"[ASK-UAT — ACCEPTANCE]",
 	"The operator is accepting behaviour on the page that is open in their browser.",
 	"`uat_item` is active: create, link, amend, merge or drop acceptance items when asked.",
+	"Each `__UAT send-back__` message is its own work order: hand it to a background `subagent` (do not pass `async: false`, do not call `subagent_wait`), then end your turn so the main session stays free for the next send-back. Do not implement the rework in the main session.",
+	"When the subagent completes and wakes you: record the change with `record_change`, then link that record to the sent-back item with `uat_item` op=\"link\". Do not tick the item and do not create a new item for it.",
 	"An item the operator sent back stays in the queue with their note — do not recreate it; link the rework evidence to it.",
 	"Do not write the ledger or edit code by hand — the page writes check, reject and send events itself.",
 ].join("\n");

@@ -10,8 +10,9 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { setAskControl } from "../../lib/ask-control.js";
+import { createGateHub, type GateHub } from "../../lib/gates.js";
 import { registerUat, uatSummary } from "./index.js";
 import { RECORD_CHANGE_TOOL, UAT_COMMAND, UAT_FEATURES_TOOL, UAT_ITEM_TOOL } from "./constants.js";
 import { appendEvent, ledgerPath, newEventId, type UatEvent } from "./ledger.js";
@@ -70,6 +71,8 @@ interface Harness {
 	notify: ReturnType<typeof vi.fn>;
 	confirm: ReturnType<typeof vi.fn>;
 	openBrowser: ReturnType<typeof vi.fn>;
+	gates: GateHub;
+	setAllTools: (names: string[]) => void;
 	activeTools: () => string[];
 	ctx: ExtensionContext;
 	shutdown: () => void;
@@ -80,7 +83,9 @@ function harness(): Harness {
 	const tools = new Map<string, never>();
 	const handlers: Harness["handlers"] = {};
 	let activeTools = ["read", "grep", "bash", "write", "edit"];
+	let allTools = ["read", "bash", "write", "edit", "subagent"];
 	const sendUserMessage = vi.fn();
+	const gates = createGateHub();
 	const pi = {
 		registerCommand: (name: string, def: never) => commands.set(name, def),
 		registerTool: (def: { name: string }) => tools.set(def.name, def as never),
@@ -88,6 +93,7 @@ function harness(): Harness {
 			handlers[type] = [...(handlers[type] ?? []), handler];
 		},
 		getActiveTools: () => activeTools,
+		getAllTools: () => allTools.map((name) => ({ name })),
 		setActiveTools: (names: string[]) => {
 			activeTools = names;
 		},
@@ -103,7 +109,7 @@ function harness(): Harness {
 		sessionManager: { getSessionId: () => sessionId },
 	} as unknown as ExtensionContext;
 	const openBrowser = vi.fn();
-	registerUat(pi, {
+	registerUat(pi, gates, {
 		openBrowser,
 		root: (cwd) => cwd,
 		now: () => fixedNow,
@@ -119,6 +125,10 @@ function harness(): Harness {
 		notify,
 		confirm,
 		openBrowser,
+		gates,
+		setAllTools: (names) => {
+			allTools = names;
+		},
 		activeTools: () => activeTools,
 		ctx,
 		shutdown: () => {
@@ -716,27 +726,44 @@ describe("page exit and feedback", () => {
 		return { url, itemId: (created.details as { item: string }).item };
 	}
 
-	it("sends the rejected notes, records delivery and leaves the phase", async () => {
+	it("delivers one saved item as a steering message and keeps the page open", async () => {
 		const h = harness();
 		const { url, itemId } = await openWithItem(h);
-		const rejected = await post(url, "/api/reject", { item: itemId, note: "fix the date" });
-		expect(rejected.status).toBe(200);
 
-		const continued = await post(url, "/api/continue", {});
-		expect(continued.status).toBe(200);
+		const sent = await post(url, "/api/send", { item: itemId, note: "fix the date" });
+		expect(sent.status).toBe(200);
 		expect(h.sendUserMessage).toHaveBeenCalledTimes(1);
-		const message = h.sendUserMessage.mock.calls[0][0] as string;
-		expect(message).toContain("## UAT feedback — 1 item sent back");
-		expect(message).toContain("One behaviour");
+		const [message, options] = h.sendUserMessage.mock.calls[0] as [
+			string,
+			{ deliverAs?: string } | undefined,
+		];
+		expect(options?.deliverAs).toBe("steer");
+		expect(message).toContain("## UAT send-back — One behaviour");
+		expect(message).toContain(`- item: ${itemId}`);
 		expect(message).toContain("fix the date");
+		expect(message).toContain("background subagent");
+		expect(message).toContain("do not call `subagent_wait`");
+		expect(message).toContain("record_change");
+		expect(message).toContain('uat_item` op="link"');
 
-		await tick();
-		expect(h.activeTools()).not.toContain(UAT_ITEM_TOOL);
-		expect(h.notify).toHaveBeenCalledWith(expect.stringContaining("feedback sent"), "info");
+		expect(h.activeTools()).toContain(UAT_ITEM_TOOL);
 		const summary = uatSummary(root);
 		expect(summary.items[0]?.deliveredAt).toBe(fixedNow.toISOString());
 		expect(summary.counts.sentBack).toBe(1);
-		await expect(get(url, "/api/state")).rejects.toBeTruthy();
+		expect((await get(url, "/api/state")).counts.sentBack).toBe(1);
+		expect(h.notify).not.toHaveBeenCalledWith(expect.stringContaining("closed"), "info");
+		h.shutdown();
+	});
+
+	it("falls back to a direct-fix message when the subagent tool is missing", async () => {
+		const h = harness();
+		h.setAllTools(["read", "bash", "write", "edit"]);
+		const { url, itemId } = await openWithItem(h);
+		const sent = await post(url, "/api/send", { item: itemId, note: "fix it directly" });
+		expect(sent.status).toBe(200);
+		const message = h.sendUserMessage.mock.calls[0][0] as string;
+		expect(message).toContain("The `subagent` tool is not available in this session");
+		expect(message).not.toContain("Delegate this rework to a background subagent");
 		h.shutdown();
 	});
 
@@ -758,20 +785,76 @@ describe("page exit and feedback", () => {
 		h.shutdown();
 	});
 
-	it("refuses to exit or continue while the agent is running", async () => {
+	it("allows sending while the agent is busy, but still refuses exit", async () => {
 		const h = harness();
 		const { url, itemId } = await openWithItem(h);
-		await post(url, "/api/reject", { item: itemId, note: "fix the date" });
-
 		const idle = (h.ctx as unknown as { isIdle: () => boolean });
 		idle.isIdle = () => false;
-		expect((await post(url, "/api/continue", {})).status).toBe(409);
+
+		const sent = await post(url, "/api/send", { item: itemId, note: "fix it while busy" });
+		expect(sent.status).toBe(200);
+		expect(h.sendUserMessage).toHaveBeenCalledTimes(1);
+		expect(h.sendUserMessage.mock.calls[0][1]).toEqual({ deliverAs: "steer" });
 		expect((await post(url, "/api/exit", {})).status).toBe(409);
-		expect(h.sendUserMessage).not.toHaveBeenCalled();
 		expect(h.activeTools()).toContain(UAT_ITEM_TOOL);
 
 		idle.isIdle = () => true;
-		expect((await post(url, "/api/unreject", { item: itemId })).status).toBe(200);
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		h.shutdown();
+	});
+});
+
+describe("main-session delegation guard", () => {
+	function callEvent(toolName: string, input: Record<string, unknown>): ToolCallEvent {
+		return { type: "tool_call", toolCallId: "t", toolName, input } as unknown as ToolCallEvent;
+	}
+
+	it("blocks waiting and foreground subagent launches only while /ask-uat is active", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+
+		expect((await h.gates.handle(callEvent("subagent_wait", {}), h.ctx))?.reason).toContain(
+			"do not block the main session",
+		);
+		expect(
+			(await h.gates.handle(callEvent("subagent", { agent: "worker", async: false }), h.ctx))
+				?.reason,
+		).toContain("background");
+		expect(
+			(
+				await h.gates.handle(
+					callEvent("subagent_workflow", { script: "...", async: false }),
+					h.ctx,
+				)
+			)?.reason,
+		).toContain("background");
+		expect(
+			await h.gates.handle(callEvent("subagent", { agent: "worker" }), h.ctx),
+		).toBeUndefined();
+		expect(
+			await h.gates.handle(callEvent("write", { path: "a.ts", content: "x" }), h.ctx),
+		).toBeUndefined();
+
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		expect(await h.gates.handle(callEvent("subagent_wait", {}), h.ctx)).toBeUndefined();
+		expect(
+			await h.gates.handle(callEvent("subagent", { agent: "worker", async: false }), h.ctx),
+		).toBeUndefined();
+		h.shutdown();
+	});
+
+	it("puts the background-subagent contract into the UAT system banner", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		const results = (h.handlers.before_agent_start ?? []).map((handler) =>
+			handler({ systemPrompt: "base" }, h.ctx),
+		);
+		const banner = results
+			.map((result) => (result as { systemPrompt?: string } | undefined)?.systemPrompt ?? "")
+			.join("\n");
+		expect(banner).toContain("__UAT send-back__");
+		expect(banner).toContain("background `subagent`");
+		expect(banner).toContain("record_change");
 		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
 		h.shutdown();
 	});

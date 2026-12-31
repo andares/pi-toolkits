@@ -5,17 +5,17 @@
 import type { UatPayload } from "./api";
 
 export type Finished = {
-	kind: "continue" | "exit" | "closed" | "unreachable";
+	kind: "exit" | "closed" | "unreachable";
 	reason?: string;
 };
 
 /**
- * The server emits `closed` after Continue/Exit as well as after CLI closes.
+ * The server emits `closed` after Exit as well as after CLI closes.
  * That event may reach the page before the HTTP response, so it must carry the
  * same terminal meaning instead of being rendered as a generic server close.
  */
 export function terminalForServerClose(reason: string): Finished {
-	if (reason === "continue" || reason === "exit") return { kind: reason };
+	if (reason === "exit") return { kind: "exit" };
 	return { kind: "closed", reason };
 }
 

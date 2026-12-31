@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+- **ask-uat** — each acceptance item can now be sent back on its own: press Send back in the note editor and that one item is delivered to the agent immediately as its own work order while the page stays open for the next item. The footer shows whether the main session is working or idle and no longer has a batch Continue button; a note saved with Hide note stays a draft with an inline Send back button. The message asks the main agent to run each fix in a background subagent and refuses blocking subagent waits or foreground launches while the acceptance page is active, then tells it to record the change and link the new evidence back to the rejected item.
+
 ## 1.9.0 — 2026-12-30
 
 - **ask-spec / ask-talk** — both review footers now have a model button (left of `Send feedback` and left of `Continue`) that opens a picker above the bar: a fixed-height provider-grouped list of available models with favorites left out, above a Favorites section that sits right next to the button and scrolls on its own past 6 rows. Long model names fade out instead of ending in an ellipsis. Picking a model only changes the page until you submit, when the session switches to it first; if the switch fails, your feedback is still sent on the current model with a warning.

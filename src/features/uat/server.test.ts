@@ -4,7 +4,7 @@
  * These tests drive the HTTP server directly (the same way the browser page
  * does) with a project root that already has one acceptance item. The index
  * wiring tests live in `index.test.ts`; this file pins the route-level rules:
- * note bounds, the empty-note hard gate, the busy guard and the closing lock.
+ * note bounds, the per-item send route, the busy guard and the closing lock.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";
@@ -63,16 +63,18 @@ afterEach(async () => {
 
 async function start(options: {
 	busy?: () => boolean;
-	onContinue?: (message: string, items: readonly string[]) => void;
+	onSend?: (item: { id: string; rejectNote?: string }) => void;
 	onRegenerate?: () => void;
-	onClose?: (reason: "continue" | "exit") => void;
+	onClose?: (reason: "exit") => void;
+	watchMs?: number;
 } = {}): Promise<UatServerHandle> {
 	handle = await startUatServer({
 		root,
 		portStart: takePort(),
 		now: () => fixedNow,
+		watchMs: options.watchMs,
 		isBusy: options.busy,
-		onContinue: options.onContinue,
+		onSend: options.onSend,
 		onRegenerate: options.onRegenerate,
 		onClose: options.onClose,
 	});
@@ -155,69 +157,119 @@ describe("reject and unreject routes", () => {
 	});
 });
 
-describe("continue and exit routes", () => {
-	it("delivers every rejected note once and then locks the page", async () => {
-		const onContinue = vi.fn();
+describe("send and exit routes", () => {
+	it("saves the note, delivers just that item, records send and keeps the page open", async () => {
+		const onSend = vi.fn();
 		const onClose = vi.fn();
-		const server = await start({ onContinue, onClose });
-		await requestJson(server, "/api/reject", { item: "U-1", note: "fix the date" });
-
-		const first = await requestJson(server, "/api/continue", {});
-		expect(first.status).toBe(200);
-		expect(first.body.rejected).toBe(1);
-		expect(onContinue).toHaveBeenCalledTimes(1);
-		const [message, items] = onContinue.mock.calls[0] as [string, readonly string[]];
-		expect(message).toContain("## UAT feedback — 1 item sent back");
-		expect(message).toContain("fix the date");
-		expect(items).toEqual(["U-1"]);
-		await tick();
-		expect(onClose).toHaveBeenCalledWith("continue");
-
-		const second = await requestJson(server, "/api/continue", {});
-		expect(second.status).toBe(409);
-		expect((await requestJson(server, "/api/reject", { item: "U-1", note: "late" })).status).toBe(409);
+		const server = await start({ onSend, onClose });
+		const sent = await requestJson(server, "/api/send", {
+			item: "U-1",
+			note: "fix the date",
+		});
+		expect(sent.status).toBe(200);
+		expect(onSend).toHaveBeenCalledTimes(1);
+		expect(onSend.mock.calls[0][0]).toMatchObject({ id: "U-1", rejectNote: "fix the date" });
+		expect(sent.body.state.sentBack[0]).toMatchObject({
+			id: "U-1",
+			rejectNote: "fix the date",
+			deliveredAt: fixedNow.toISOString(),
+		});
+		expect((await requestJson(server, "/api/state")).status).toBe(200);
+		expect(onClose).not.toHaveBeenCalled();
 	});
 
-	it("refuses to deliver an empty note and leaves the page open", async () => {
-		const onContinue = vi.fn();
-		const server = await start({ onContinue });
-		await requestJson(server, "/api/reject", { item: "U-1", note: "   " });
-
-		const blocked = await requestJson(server, "/api/continue", {});
-		expect(blocked.status).toBe(400);
-		expect(blocked.body.error).toBe("note required");
-		expect(blocked.body.items).toEqual(["U-1"]);
-		expect(onContinue).not.toHaveBeenCalled();
-
-		await requestJson(server, "/api/reject", { item: "U-1", note: "now it is a real note" });
-		expect((await requestJson(server, "/api/continue", {})).status).toBe(200);
+	it("refuses an empty or over-long note without calling onSend", async () => {
+		const onSend = vi.fn();
+		const server = await start({ onSend });
+		const empty = await requestJson(server, "/api/send", { item: "U-1", note: "   " });
+		expect(empty.status).toBe(400);
+		expect(empty.body.code).toBe("note-required");
+		const missing = await requestJson(server, "/api/send", { item: "U-1" });
+		expect(missing.status).toBe(400);
+		expect(missing.body.code).toBe("bad-request");
+		const long = await requestJson(server, "/api/send", {
+			item: "U-1",
+			note: "x".repeat(2001),
+		});
+		expect(long.status).toBe(400);
+		expect(long.body.code).toBe("note-too-long");
+		expect((await requestJson(server, "/api/send", { item: "U-ghost", note: "x" })).status).toBe(404);
+		expect(onSend).not.toHaveBeenCalled();
 	});
 
-	it("refuses to leave while the agent is running", async () => {
+	it("allows a send while the agent is busy, but refuses exit", async () => {
 		let busy = true;
-		const onContinue = vi.fn();
-		const server = await start({ busy: () => busy, onContinue });
-		await requestJson(server, "/api/reject", { item: "U-1", note: "fix it" });
-
-		expect((await requestJson(server, "/api/continue", {})).status).toBe(409);
+		const onSend = vi.fn();
+		const server = await start({ busy: () => busy, onSend });
+		const sent = await requestJson(server, "/api/send", { item: "U-1", note: "fix it" });
+		expect(sent.status).toBe(200);
+		expect(onSend).toHaveBeenCalledTimes(1);
 		expect((await requestJson(server, "/api/exit", {})).status).toBe(409);
-		expect(onContinue).not.toHaveBeenCalled();
 
 		busy = false;
-		expect((await requestJson(server, "/api/continue", {})).status).toBe(200);
+		expect((await requestJson(server, "/api/exit", {})).status).toBe(200);
+	});
+
+	it("keeps the note as a draft and writes no send event when dispatch throws", async () => {
+		const onSend = vi.fn(() => {
+			throw new Error("no session");
+		});
+		const server = await start({ onSend });
+		const result = await requestJson(server, "/api/send", { item: "U-1", note: "fix it" });
+		expect(result.status).toBe(500);
+		expect(result.body.code).toBe("could-not-send");
+		const state = await requestJson(server, "/api/state");
+		expect(state.body.sentBack[0]).toMatchObject({ id: "U-1", rejectNote: "fix it" });
+		expect(state.body.sentBack[0].deliveredAt).toBeUndefined();
 	});
 
 	it("exits without sending anything and locks the page", async () => {
-		const onContinue = vi.fn();
+		const onSend = vi.fn();
 		const onClose = vi.fn();
-		const server = await start({ onContinue, onClose });
+		const server = await start({ onSend, onClose });
 		await requestJson(server, "/api/reject", { item: "U-1", note: "fix it" });
 
 		expect((await requestJson(server, "/api/exit", {})).status).toBe(200);
 		await tick();
-		expect(onContinue).not.toHaveBeenCalled();
+		expect(onSend).not.toHaveBeenCalled();
 		expect(onClose).toHaveBeenCalledWith("exit");
 		expect((await requestJson(server, "/api/exit", {})).status).toBe(409);
+		expect((await requestJson(server, "/api/send", { item: "U-1", note: "late" })).status).toBe(409);
+	});
+
+	it("reports agentBusy in state and pushes a state event when it flips", async () => {
+		let busy = false;
+		const server = await start({ busy: () => busy, watchMs: 10 });
+		const before = await requestJson(server, "/api/state");
+		expect(before.body.agentBusy).toBe(false);
+		const parsed = new URL(server.url);
+		const token = parsed.searchParams.get("t") ?? "";
+		let stream = "";
+		const sse = request(
+			{
+				host: "127.0.0.1",
+				port: Number(parsed.port),
+				path: `/api/events?t=${encodeURIComponent(token)}`,
+				method: "GET",
+				agent: false,
+			},
+			(res) => {
+				res.setEncoding("utf8");
+				res.on("data", (chunk: string) => {
+					stream += chunk;
+				});
+			},
+		);
+		sse.end();
+		await tick();
+		busy = true;
+		for (let attempt = 0; attempt < 40 && !stream.includes("event: state"); attempt += 1) {
+			await tick();
+		}
+		sse.destroy();
+		expect(stream).toContain("event: state");
+		const after = await requestJson(server, "/api/state");
+		expect(after.body.agentBusy).toBe(true);
 	});
 });
 
@@ -277,8 +329,7 @@ describe("language and round summary routes", () => {
 
 	it("gives every page-visible error a stable code", async () => {
 		const server = await start();
-		await requestJson(server, "/api/reject", { item: "U-1", note: "   " });
-		const missing = await requestJson(server, "/api/continue", {});
+		const missing = await requestJson(server, "/api/send", { item: "U-1", note: "   " });
 		expect(missing.body.code).toBe("note-required");
 		const unknown = await requestJson(server, "/api/reject", { item: "U-ghost", note: "x" });
 		expect(unknown.body.code).toBe("unknown-item");

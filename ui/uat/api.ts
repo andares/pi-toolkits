@@ -5,10 +5,9 @@
  * opened, every API call echoes it, and SSE is how the page learns that
  * something changed (including changes written by another pi session).
  *
- * `reject` is called both when the operator presses Send back and on every
- * autosave of the note; the server appends an event each time and derivation
- * keeps the latest. `continue`/`exit` are terminal: the server replies first
- * and closes on the next tick.
+ * `reject` saves a draft note; `send` saves the note and delivers that one
+ * item to the agent immediately, keeping the page open. `exit` is terminal:
+ * the server replies first and closes on the next tick.
  */
 export interface UatItem {
 	id: string;
@@ -92,6 +91,8 @@ export interface UatPayload {
 	lang: "en" | "cn";
 	round: UatRound;
 	lastEventTs?: string;
+	/** True while the main session is running a turn (not a background child). */
+	agentBusy?: boolean;
 	counts: UatCounts;
 	records: Array<{ id: string; title: string; at?: string }>;
 }
@@ -170,9 +171,12 @@ export async function unreject(item: string): Promise<UatPayload> {
 	return response.state;
 }
 
-export function continueUat(): Promise<{ ok: true; rejected: number }> {	return withTimeout((signal) =>
-		request<{ ok: true; rejected: number }>("/api/continue", { method: "POST", signal }),
-	);
+export async function send(item: string, note: string): Promise<UatPayload> {
+	const response = await request<{ ok: boolean; state: UatPayload }>("/api/send", {
+		method: "POST",
+		body: JSON.stringify({ item, note }),
+	});
+	return response.state;
 }
 
 export function exitUat(): Promise<{ ok: true }> {

@@ -53,6 +53,7 @@ export interface Copy {
 	undoAccept: string;
 	reopened: string;
 	rejected: string;
+	delivered: string;
 	records: (n: number) => string;
 	showPlan: (n: number) => string;
 	hidePlan: string;
@@ -61,8 +62,11 @@ export interface Copy {
 	noteRequired: string;
 	editNote: string;
 	reopenItem: string;
-	rejectedWhen: (relative: string, delivered: boolean) => string;
+	deliveredWhen: (relative: string) => string;
+	draftWhen: (relative: string) => string;
 	editingNote: string;
+	notSentYet: string;
+	sending: string;
 	testPlan: string;
 	edgeCases: string;
 	notUnderTest: string;
@@ -95,12 +99,10 @@ export interface Copy {
 	retiredNoteAfter: string;
 	retiredDropped: string;
 
-	missingNotes: (n: number) => string;
-	notesSavedAsYouType: string;
-	continueNote: (n: number) => string;
-	continuePlain: string;
-	continueButton: string;
-	sendFeedback: string;
+	footerHint: string;
+	agentWorking: string;
+	agentIdle: string;
+	agentSummary: (sentBack: number, delivered: number) => string;
 
 	close: string;
 	readOnlyEvidence: string;
@@ -127,8 +129,6 @@ export interface Copy {
 	closeConfirmNothingSent: string;
 	closeConfirmDrafts: (n: number) => string;
 
-	closedFeedbackTitle: string;
-	closedFeedbackHint: string;
 	closedTitle: string;
 	closedNothingSent: string;
 	closedUnreachableTitle: string;
@@ -186,6 +186,7 @@ const EN: Copy = {
 	undoAccept: "Undo this acceptance",
 	reopened: "reopened",
 	rejected: "Rejected",
+	delivered: "Delivered",
 	records: (n) => `${n} record${n === 1 ? "" : "s"}`,
 	showPlan: (n) => `show test plan · ${n} step${n === 1 ? "" : "s"}`,
 	hidePlan: "hide test plan",
@@ -194,9 +195,11 @@ const EN: Copy = {
 	noteRequired: "note required",
 	editNote: "Edit note",
 	reopenItem: "Reopen",
-	rejectedWhen: (relative, delivered) =>
-		`rejected ${relative} · ${delivered ? "delivered" : "not delivered"}`,
+	deliveredWhen: (relative) => `sent back ${relative} · delivered to agent`,
+	draftWhen: (relative) => `draft saved ${relative} · not delivered`,
 	editingNote: "editing the note",
+	notSentYet: "not sent yet",
+	sending: "Sending…",
 	testPlan: "Test plan",
 	edgeCases: "Edge cases",
 	notUnderTest: "Not under test",
@@ -205,7 +208,7 @@ const EN: Copy = {
 	hide: "hide",
 	more: (n) => `+${n} more`,
 	notePlaceholder: "What failed, and what must change?",
-	noteHint: "Not saved while you type · Hide note or Continue writes it",
+	noteHint: "Not saved while typing · Send back sends this item now",
 	editorLabel: "SEND BACK · WHAT MUST CHANGE",
 	undoRejection: "Undo rejection",
 	hideNote: "Hide note",
@@ -220,10 +223,10 @@ const EN: Copy = {
 	batchNote: "Items stream in while the agent clusters; this page never needs a reload.",
 	howItWorks: "How this works",
 	howItWorksSteps: [
-		"A tick writes the ledger immediately — there is still no submit step.",
-		"Send back marks the item rejected; the note is written when you hide it or continue.",
-		"Continue delivers every rejected note, then leaves /ask-uat.",
-		"Close & exit leaves without sending; saved notes stay for the next run.",
+		"A tick writes the ledger immediately — there is no submit step.",
+		"Send back opens the note; the editor's Send back delivers that one item.",
+		"The page stays open while the agent works — keep verifying the rest.",
+		"Hide note saves a draft without sending; Close & exit leaves the phase.",
 	],
 	queue: "Queue",
 	nothingWaiting: "Nothing waiting — the queue is caught up.",
@@ -236,13 +239,11 @@ const EN: Copy = {
 		") or retired by the agent. They stay on disk and never come back as pending.",
 	retiredDropped: "dropped",
 
-	missingNotes: (n) => `${n} rejected note${n === 1 ? "" : "s"} still ${n === 1 ? "needs" : "need"} text.`,
-	notesSavedAsYouType: "Rejected notes are written when you hide them or submit; Continue delivers them.",
-	continueNote: (n) =>
-		`Continue closes this page, leaves /ask-uat, and sends ${n} note${n === 1 ? "" : "s"}.`,
-	continuePlain: "Continue closes this page and leaves /ask-uat.",
-	continueButton: "Continue",
-	sendFeedback: "Send feedback & continue",
+	footerHint: "Each Send back goes to the agent immediately — the page stays open.",
+	agentWorking: "Agent working",
+	agentIdle: "Agent idle",
+	agentSummary: (sentBack, delivered) =>
+		`${sentBack} sent back · ${delivered} delivered`,
 
 	close: "close",
 	readOnlyEvidence: "Read-only evidence — decisions happen on the item above.",
@@ -273,11 +274,9 @@ const EN: Copy = {
 	closeConfirmDrafts: (n) =>
 		`${n} open note${n === 1 ? "" : "s"} will be saved before closing.`,
 
-	closedFeedbackTitle: "Feedback sent",
-	closedFeedbackHint: "The agent is continuing. Acceptance mode has ended.",
 	closedTitle: "Acceptance closed",
 	closedNothingSent:
-		"Nothing was sent to the agent. Saved rejected notes stay in the ledger for the next run.",
+		"Closing sent nothing; drafts stay in the ledger for the next run.",
 	closedUnreachableTitle: "Page closed",
 	closedUnreachableHint:
 		"The extension could not be reached. Check the terminal before assuming acceptance is still open; nothing is claimed here.",
@@ -294,7 +293,7 @@ const EN: Copy = {
 		"bad-lang": "That language is not supported.",
 		"bad-request": "The request was malformed.",
 		"unknown-item": "That item no longer exists.",
-		"note-required": "Every rejected item needs a note before Continue.",
+		"note-required": "A send-back needs a note before it is delivered.",
 		"note-too-long": "The note is too long.",
 		"no-items": "There is nothing to summarize yet.",
 		"could-not-send": "The agent could not be reached.",
@@ -343,6 +342,7 @@ const CN: Copy = {
 	undoAccept: "撤销这次接受",
 	reopened: "已重开",
 	rejected: "已打回",
+	delivered: "已交付",
 	records: (n) => `${n} 条记录`,
 	showPlan: (n) => `显示测试步骤 · ${n} 步`,
 	hidePlan: "收起测试步骤",
@@ -351,8 +351,11 @@ const CN: Copy = {
 	noteRequired: "需要填写备注",
 	editNote: "编辑备注",
 	reopenItem: "重新打开",
-	rejectedWhen: (relative, delivered) => `${relative}打回 · ${delivered ? "已交付" : "未交付"}`,
+	deliveredWhen: (relative) => `${relative}打回 · 已交付给模型`,
+	draftWhen: (relative) => `草稿已保存 ${relative} · 未交付`,
 	editingNote: "正在编辑备注",
+	notSentYet: "尚未发送",
+	sending: "发送中…",
 	testPlan: "测试步骤",
 	edgeCases: "边界情况",
 	notUnderTest: "不在本轮验证",
@@ -361,7 +364,7 @@ const CN: Copy = {
 	hide: "收起",
 	more: (n) => `还有 ${n} 条`,
 	notePlaceholder: "哪里不对，要改成什么样？",
-	noteHint: "打字时不保存 · 收起或 Continue 时写入",
+	noteHint: "打字时不保存 · 打回会立刻把这一条交给模型",
 	editorLabel: "打回 · 需要改成什么样",
 	undoRejection: "撤销打回",
 	hideNote: "收起备注",
@@ -377,9 +380,9 @@ const CN: Copy = {
 	howItWorks: "使用说明",
 	howItWorksSteps: [
 		"勾选会立刻写入账本——没有「提交」这一步。",
-		"打回会把条目标成驳回，备注在收起或继续时写入。",
-		"Continue 交付所有打回备注，然后退出 /ask-uat。",
-		"关闭并退出不发送任何内容，已保存的备注留给下一次运行。",
+		"打回会展开备注；在编辑器里点打回，只把这一条立刻交给模型。",
+		"模型工作时页面保持打开——可以继续验收后面的项。",
+		"收起备注只保存草稿不发送；关闭并退出才离开 /ask-uat。",
 	],
 	queue: "队列",
 	nothingWaiting: "没有待聚类的记录。",
@@ -391,12 +394,11 @@ const CN: Copy = {
 	retiredNoteAfter: "）或由模型退休；它们留在磁盘上，不会再回到待处理队列。",
 	retiredDropped: "已退休",
 
-	missingNotes: (n) => `${n} 条打回备注还没写内容。`,
-	notesSavedAsYouType: "打回备注在收起或提交时写入；Continue 时统一交付。",
-	continueNote: (n) => `Continue 会关闭本页、退出 /ask-uat，并发送 ${n} 条备注。`,
-	continuePlain: "Continue 会关闭本页并退出 /ask-uat。",
-	continueButton: "继续",
-	sendFeedback: "发送反馈并继续",
+	footerHint: "每条打回都会立刻发给模型——页面保持打开，可以继续验收。",
+	agentWorking: "模型运行中",
+	agentIdle: "模型空闲",
+	agentSummary: (sentBack, delivered) =>
+		`${sentBack} 条已打回 · ${delivered} 条已交付`,
 
 	close: "关闭",
 	readOnlyEvidence: "只读证据——决定在上面的条目里做。",
@@ -423,10 +425,8 @@ const CN: Copy = {
 	closeConfirmNothingSent: "不会向模型发送任何内容。",
 	closeConfirmDrafts: (n) => `关闭前会先保存 ${n} 条正在编辑的备注。`,
 
-	closedFeedbackTitle: "反馈已发送",
-	closedFeedbackHint: "模型正在继续处理，验收模式已结束。",
 	closedTitle: "验收已关闭",
-	closedNothingSent: "没有向模型发送任何内容；已保存的打回备注留在账本里，供下一次运行使用。",
+	closedNothingSent: "关闭没有发送任何内容；草稿留在账本里供下一次运行使用。",
 	closedUnreachableTitle: "页面已关闭",
 	closedUnreachableHint:
 		"连不上扩展。先看终端确认验收是否还开着——这里不做任何断言。",
@@ -443,7 +443,7 @@ const CN: Copy = {
 		"bad-lang": "不支持这个语言。",
 		"bad-request": "请求格式不对。",
 		"unknown-item": "这一项已经不存在了。",
-		"note-required": "有打回项还没写备注，不能 Continue。",
+		"note-required": "打回需要先填写备注才能发送。",
 		"note-too-long": "备注太长了。",
 		"no-items": "还没有可以概括的验收项。",
 		"could-not-send": "没能触达模型。",
