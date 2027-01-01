@@ -44,7 +44,7 @@ const REJECT_STYLES: Record<string, string> = { padding: "10px 12px" };
 
 export function App() {
 	const [state, setState] = createSignal<api.UatPayload>();
-	const [view, setView] = createSignal<"checklist" | "round">("checklist");
+	const [view, setView] = createSignal<"checklist" | "round" | "changelog">("checklist");
 	const [error, setError] = createSignal<string>();
 	const [saveError, setSaveError] = createSignal<string>();
 	const [live, setLive] = createSignal(true);
@@ -59,6 +59,10 @@ export function App() {
 	const [showRetired, setShowRetired] = createSignal(false);
 	const [editing, setEditing] = createSignal<ReadonlySet<string>>(new Set());
 	const [drafts, setDrafts] = createSignal<Record<string, string>>({});
+	const [changelogExisting, setChangelogExisting] = createSignal(true);
+	const [changelogTarget, setChangelogTarget] = createSignal<string>("unreleased");
+	const [excludedChangelog, setExcludedChangelog] = createSignal<ReadonlySet<string>>(new Set());
+	const [changelogBusy, setChangelogBusy] = createSignal<"generate" | "write">();
 
 	// Write order is a side channel, not render state. `saveChains` serializes
 	// writes per item so two clicks in a row can never land out of order.
@@ -234,6 +238,113 @@ export function App() {
 			setBusy(undefined);
 		}
 	}
+
+	// ---------- changelog tab ----------
+
+	const changelog = createMemo(() => state()?.changelog);
+	/** Stable identity for one draft entry (matches the server's stale check). */
+	function changelogKey(entry: api.ChangelogEntry): string {
+		return JSON.stringify([entry.zh, entry.en, entry.reports]);
+	}
+	const changelogDraft = createMemo(() => changelog()?.draft ?? []);
+	const changelogVersions = createMemo(() => changelog()?.files.main.versions ?? []);
+	const changelogHasFiles = createMemo(() => {
+		const files = changelog()?.files;
+		return files !== undefined && (files.main.exists || files.dev.exists);
+	});
+	const changelogExistingCount = createMemo(() => {
+		const files = changelog()?.files;
+		if (!files) return 0;
+		return (
+			files.dev.entries.length +
+			files.main.unreleased.entries.length +
+			files.main.versions.reduce((sum, version) => sum + version.entries.length, 0)
+		);
+	});
+	const changelogSelected = createMemo(() =>
+		changelogDraft().filter((entry) => !excludedChangelog().has(changelogKey(entry))),
+	);
+	/** The select value always names a target the server can resolve right now. */
+	const effectiveChangelogTarget = createMemo(() => {
+		const target = changelogTarget();
+		if (target === "unreleased") return "unreleased";
+		return changelogVersions().some((row) => row.version === target) ? target : "unreleased";
+	});
+	const canGenerateChangelog = createMemo(
+		() =>
+			(changelog()?.candidates ?? 0) > 0 &&
+			changelogBusy() === undefined &&
+			busy() === undefined &&
+			finished() === undefined,
+	);
+	const changelogEmptyMessage = createMemo(() => {
+		const data = changelog();
+		if (!data) return "";
+		if (changelogBusy() === "generate") return copy().changelogGenerating;
+		if (!data.hasDraft && data.candidates > 0) return copy().changelogGenerating;
+		if (data.hasDraft) return copy().changelogEmptyDraft;
+		return copy().changelogEmptyNoCandidates;
+	});
+
+	function toggleChangelogEntry(entry: api.ChangelogEntry): void {
+		const key = changelogKey(entry);
+		const next = new Set(excludedChangelog());
+		if (next.has(key)) next.delete(key);
+		else next.add(key);
+		setExcludedChangelog(next);
+	}
+
+	async function generateChangelogDraft(): Promise<void> {
+		if (!canGenerateChangelog()) return;
+		setChangelogBusy("generate");
+		setError(undefined);
+		try {
+			await api.generateChangelog();
+		} catch (cause) {
+			if (finished() === undefined) setError(describeError(cause));
+		} finally {
+			setChangelogBusy(undefined);
+		}
+	}
+
+	async function updateChangelog(): Promise<void> {
+		if (changelogBusy() !== undefined) return;
+		const entries = changelogSelected();
+		if (entries.length === 0) return;
+		const target = effectiveChangelogTarget();
+		setChangelogBusy("write");
+		setError(undefined);
+		try {
+			const next = await api.writeChangelog(
+				target === "unreleased" ? "unreleased" : "version",
+				target === "unreleased" ? undefined : target,
+				entries,
+			);
+			applyState(next);
+			// Written entries leave the draft; keep exclusions only for what is left.
+			const remaining = new Set(next.changelog.draft.map(changelogKey));
+			setExcludedChangelog(
+				new Set([...excludedChangelog()].filter((key) => remaining.has(key))),
+			);
+		} catch (cause) {
+			if (finished() === undefined) setError(describeError(cause));
+		} finally {
+			setChangelogBusy(undefined);
+		}
+	}
+
+	// First open of the tab drafts once when no draft exists yet and there is
+	// something to draft; a failed or empty draft does not re-trigger until the
+	// operator presses Regenerate.
+	let changelogAutoRequested = false;
+	createEffect(() => {
+		const data = changelog();
+		if (view() !== "changelog" || data === undefined) return;
+		if (data.hasDraft || data.candidates === 0) return;
+		if (changelogAutoRequested || changelogBusy() !== undefined || busy() !== undefined) return;
+		changelogAutoRequested = true;
+		void generateChangelogDraft();
+	});
 
 	// ---------- note editing ----------
 
@@ -850,6 +961,207 @@ export function App() {
 		);
 	}
 
+	function renderChangelog() {
+		const c = copy();
+		const data = changelog();
+		const files = data?.files;
+		return (
+			<>
+				<section class="round changelog-existing">
+					<div class="round-sheet">
+						<div class="round-sheet-head">
+							<span class="kicker">{c.changelogExistingKicker}</span>
+							<span class="round-count">
+								{c.changelogEntriesCount(changelogExistingCount())}
+							</span>
+							<span class="round-spacer" />
+							<button
+								class="round-regen"
+								onClick={() => setChangelogExisting(!changelogExisting())}
+							>
+								{changelogExisting()
+									? c.changelogExistingHide
+									: c.changelogExistingShow(changelogExistingCount())}
+							</button>
+						</div>
+						<div class="round-rule" />
+						<Show when={!changelogHasFiles()}>
+							<p class="round-empty">{c.changelogNoFiles}</p>
+						</Show>
+						<Show when={changelogHasFiles() && changelogExisting()}>
+							<Show
+								when={changelogExistingCount() > 0}
+								fallback={<p class="round-empty">{c.changelogExistingEmpty}</p>}
+							>
+								<div class="changelog-files">
+									<Show when={files?.dev.exists}>
+										<div class="changelog-file">
+											<span class="changelog-file-name mono">
+												{files?.dev.path}
+											</span>
+											<ul class="changelog-lines">
+												<For each={files?.dev.entries ?? []}>
+													{(entry) => <li>{entry}</li>}
+												</For>
+											</ul>
+										</div>
+									</Show>
+									<Show when={files?.main.exists}>
+										<div class="changelog-file">
+											<span class="changelog-file-name mono">
+												{files?.main.path}
+											</span>
+											<Show when={files?.main.unreleased.exists}>
+												<div class="changelog-section">
+													<span class="changelog-section-name">
+														{c.changelogUnreleased}
+													</span>
+													<ul class="changelog-lines">
+														<For
+															each={files?.main.unreleased.entries ?? []}
+														>
+															{(entry) => <li>{entry}</li>}
+														</For>
+													</ul>
+												</div>
+											</Show>
+											<For each={files?.main.versions ?? []}>
+												{(version) => (
+													<div class="changelog-section">
+														<span class="changelog-section-name">
+															{version.version}
+														</span>
+														<ul class="changelog-lines">
+															<For each={version.entries}>
+																{(entry) => <li>{entry}</li>}
+															</For>
+														</ul>
+													</div>
+												)}
+											</For>
+										</div>
+									</Show>
+								</div>
+							</Show>
+						</Show>
+					</div>
+				</section>
+
+				<section class="round changelog-draft">
+					<div class="round-sheet">
+						<div class="round-sheet-head">
+							<span class="kicker">{c.changelogDraftKicker}</span>
+							<span class="round-count">
+								{c.changelogEntriesCount(changelogDraft().length)}{" · "}
+								{c.changelogSelectedCount(changelogSelected().length)}
+							</span>
+							<span class="round-spacer" />
+							<Show when={data?.generatedAt}>
+								<span class="round-generated">
+									{c.changelogGeneratedAgo(
+										formatRelative(data?.generatedAt, lang()),
+									)}
+								</span>
+							</Show>
+							<button
+								class="round-regen"
+								title={c.changelogGenerateTitle}
+								disabled={!canGenerateChangelog()}
+								onClick={() => void generateChangelogDraft()}
+							>
+								{changelogBusy() === "generate"
+									? c.changelogGenerating
+									: c.changelogRegenerate}
+							</button>
+						</div>
+						<div class="round-rule" />
+						<Show
+							when={changelogDraft().length > 0}
+							fallback={<p class="round-empty">{changelogEmptyMessage()}</p>}
+						>
+							<ul class="changelog-list">
+								<For each={changelogDraft()}>
+									{(entry) => {
+										const key = changelogKey(entry);
+										const isExcluded = () => excludedChangelog().has(key);
+										return (
+											<li class={`changelog-row${isExcluded() ? " excluded" : ""}`}>
+												<button
+													type="button"
+													class="changelog-toggle"
+													role="checkbox"
+													aria-checked={!isExcluded()}
+													title={
+														isExcluded()
+															? c.changelogInclude
+															: c.changelogExclude
+													}
+													onClick={() => toggleChangelogEntry(entry)}
+												>
+													<span class="changelog-box">
+														<Show when={!isExcluded()}>
+															<svg
+																viewBox="0 0 24 24"
+																aria-hidden="true"
+															>
+																<path d="M5 12.5 10 17.5 19 7.5" />
+															</svg>
+														</Show>
+													</span>
+												</button>
+												<div class="changelog-body">
+													<p class="changelog-zh">{entry.zh}</p>
+													<p class="changelog-en">{entry.en}</p>
+												</div>
+											</li>
+										);
+									}}
+								</For>
+							</ul>
+						</Show>
+						<div class="changelog-actions">
+							<label class="changelog-target">
+								<span>{c.changelogTargetLabel}</span>
+								<select
+									value={effectiveChangelogTarget()}
+									disabled={changelogBusy() !== undefined || !changelogHasFiles()}
+									onChange={(event) => setChangelogTarget(event.currentTarget.value)}
+								>
+									<option value="unreleased">{c.changelogTargetUnreleased}</option>
+									<For each={changelogVersions()}>
+										{(version) => (
+											<option value={version.version}>{version.heading}</option>
+										)}
+									</For>
+								</select>
+							</label>
+							<button
+								class="changelog-update"
+								disabled={
+									changelogSelected().length === 0 ||
+									!changelogHasFiles() ||
+									changelogBusy() !== undefined ||
+									finished() !== undefined
+								}
+								onClick={() => void updateChangelog()}
+							>
+								{changelogBusy() === "write"
+									? c.changelogUpdating
+									: c.changelogUpdate}
+							</button>
+						</div>
+					</div>
+					<div class="round-foot">
+						<span>{c.changelogFooter(projectName())}</span>
+						<span class="mono">
+							{data?.generatedAt ? formatStamp(data.generatedAt, lang()) : ""}
+						</span>
+					</div>
+				</section>
+			</>
+		);
+	}
+
 	const page = (
 		<div class="page">
 			<div class="glow glow-a" />
@@ -868,29 +1180,56 @@ export function App() {
 					</div>
 					<div class="head-row">
 						<div>
-							<h1>{view() === "round" ? copy().titleRound : copy().titleChecklist}</h1>
+							<h1>
+								{view() === "round"
+									? copy().titleRound
+									: view() === "changelog"
+										? copy().titleChangelog
+										: copy().titleChecklist}
+							</h1>
 							<Show
 								when={view() === "round"}
 								fallback={
-									<p class="meta">
-										<span class="mono">{projectName()}</span>
-										<span class="dot" />
-										<span>{copy().openCount(counts().open)}</span>
-										<Show when={counts().sentBack > 0}>
-											<>
+									<Show
+										when={view() === "changelog"}
+										fallback={
+											<p class="meta">
+												<span class="mono">{projectName()}</span>
 												<span class="dot" />
-												<span class="meta-danger">
-													{copy().rejectedCount(counts().sentBack)}
+												<span>{copy().openCount(counts().open)}</span>
+												<Show when={counts().sentBack > 0}>
+													<>
+														<span class="dot" />
+														<span class="meta-danger">
+															{copy().rejectedCount(counts().sentBack)}
+														</span>
+													</>
+												</Show>
+												<span class="dot" />
+												<span class="meta-strong">
+													{copy().acceptedCount(counts().checked)}
 												</span>
-											</>
-										</Show>
-										<span class="dot" />
-										<span class="meta-strong">
-											{copy().acceptedCount(counts().checked)}
-										</span>
-										<span class="dot" />
-										<span>{copy().waitingCount(waiting())}</span>
-									</p>
+												<span class="dot" />
+												<span>{copy().waitingCount(waiting())}</span>
+											</p>
+										}
+									>
+										<p class="meta">
+											<span class="mono">{projectName()}</span>
+											<span class="dot" />
+											<span>
+												{copy().changelogEntriesCount(
+													changelogDraft().length,
+												)}
+											</span>
+											<span class="dot" />
+											<span class="meta-strong">
+												{copy().changelogSelectedCount(
+													changelogSelected().length,
+												)}
+											</span>
+										</p>
+									</Show>
 								}
 							>
 								<p class="meta">
@@ -968,6 +1307,14 @@ export function App() {
 									onClick={() => setView("round")}
 								>
 									{copy().tabRound}
+								</button>
+								<button
+									role="tab"
+									class={`viewtab${view() === "changelog" ? " on" : ""}`}
+									aria-selected={view() === "changelog"}
+									onClick={() => setView("changelog")}
+								>
+									{copy().tabChangelog}
 								</button>
 							</div>
 						</div>
@@ -1229,6 +1576,7 @@ export function App() {
 				</Show>
 
 				<Show when={view() === "round"}>{renderRound()}</Show>
+				<Show when={view() === "changelog"}>{renderChangelog()}</Show>
 			</div>
 
 			<Show when={view() === "checklist"}>

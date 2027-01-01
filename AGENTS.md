@@ -41,10 +41,11 @@
   自己的输出选择，不是对模型的要求（2026-11-06 崔总定稿；init 曾在工作单里写
   `Prose language for anything you write: English.`、在 state.toml/plans 落盘 `lang`/
   `language` 字段，模型把它们连成「用英语」的证据链，全部清除并加了 `/ask-init scrub`）。
-- **窄例外（UAT 页面与它的摘要段，2026-12-08 崔总定）**：`/ask-uat` 的浏览器页面整页双语，
-  文案跟随项目账本里的 `lang`（`en` / `cn`，默认 `en`）；`buildRoundSummaryStep` 是全仓
-  **唯一**允许写「用某种语言写这份清单」的地方。聚类工作单、验收项字段说明、其它任何工作单
-  都不带语言要求；`lang` 只作为 UAT 账本事件存在，不进 state.toml/plans。例外之外仍按上面两条执行。
+- **窄例外（UAT 页面与它的摘要段，2026-12-08 崔总定；2027-01-01 扩到 changelog 工作单）**：
+  `/ask-uat` 的浏览器页面整页双语，文案跟随项目账本里的 `lang`（`en` / `cn`，默认 `en`）；
+  `buildRoundSummaryStep` 与 `buildChangelogKickoff` 是全仓**仅有的两处**允许写「用某种语言写这份清单」的地方
+  （后者固定中英双语：每条一行中文 + 缩进一行英文，不跟随页面语言开关）。聚类工作单、验收项字段说明、
+  其它任何工作单都不带语言要求；`lang` 只作为 UAT 账本事件存在，不进 state.toml/plans。例外之外仍按上面两条执行。
 - 中文只保留在：源码注释、`README.zh-CN.md`、`AGENTS.md` 与本仓内部维护脚本；以及 init 按
   `--lang` 渲染的框架生成文件（见 Feature: init）。
 
@@ -1855,6 +1856,16 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 5. **完成后自动收尾**：子代理唤醒主进程后，主进程 `record_change` 并用 `uat_item op="link"` 把新记录挂回原打回项，不自动勾通过、不重建项；页面已关（`uat_item` 不可用）时只记 `record_change`。
 6. **页面**：设计稿 `design/ask-uat.ptr` 的 `dec-page` 更新 + `sendback-page` 新增；已交付态（`Delivered` 徽标 + 绿色状态）、草稿态（amber + 行内 Send back）、编辑器 `Send back` 主按钮；底部移除批量按钮，改为 Agent 状态卡（`/api/state` 的 `agentBusy`，watcher 把 busy 翻转也广播成 SSE state）与提示。
 
+### 决策（崔总 2027-01-01 定：第三个页签 `Changelog`，见 `specs/关于-ask-uat.md`）
+
+1. **页签**：验收页在 `Shipped this round` 右边新增 `Changelog` 页签（同一服务器、同一条 SSE、同一份状态，切视图不丢备注）。页签相对独立：不读本轮摘要、不依赖 pending 或本次聚类，`/ask-uat` 随时打开都能用。
+2. **来源**：已聚类的变更记录（挂在存活验收项上的记录，不管勾没勾；**已打回（sent back）排除**，按崔总 2027-01-02 批注），减去已写进 changelog 的部分。判定双保险：账本 `changelog-write` 记账是权威，工作单同时把现有 changelog 内容交给模型防重复。
+3. **文案**：新工具 `uat_changelog` 一次写整份草稿（原子，最新一条生效，空数组合法 = 这次没有值得写的）。格式固定：无模块前缀、无连接符；顶格短横线加空格写中文一行，下一行缩进两个空格后同样以短横线加空格写英文一行。**固定中英双语**，不跟随页面语言开关也不跟随目标文件现有写法（升级提示 whats-new 只读顶格 bullet，所以只会显示中文行——已知后果）。
+4. **写入目标**：只选 `Unreleased`（默认）或 `CHANGELOG.md` 里已有的版本段落。选 `Unreleased` 时有 `CHANGELOG.dev.md` 就追加到 dev 文件末尾，否则追加到 `## Unreleased`（缺段落时在第一个 `## ` 之前新建）；选已有版本追加到该 `## <版本>` 段落末尾。不提供新版本号 / 递增按钮 / 手动版本号输入（spec 评审后崔总撤掉），不新建版本段落。两个文件都不存在时只提示，不自动创建。
+5. **写入**：「更新」由扩展进程直接写文件（`changelog.ts`，白名单只有这两个文件），**只追加、不重写其它字节**，写前重读文件。写成功后追加 `changelog-write` 事件；失败不记账、草稿不变。写已有版本段落不二次确认（崔总 2027-01-02 批注）。无终端命令。
+6. **交互**：现有 changelog 内容只读预览（可折叠）；草稿每条默认选中，行首排除控件一点即排除（整行删除线 + 变灰，只存页面不落盘）；未排除的写入后从草稿隐藏，被排除的留在草稿可换目标再写。首次打开页签且没有草稿事件、候选 > 0 时自动派发一次；之后只在点「重新生成」时重写。
+7. **事件与清理**：账本新增 `changelog`（草稿，最新一条生效）与 `changelog-write`（写入记账：`target` / `version?` / `file` / `entries`）。候选 = 存活且未打回项关联的记录 − 已写集合。`/ask-uat --clean` 追加空 `changelog` 清草稿，但保留写入记账。
+
 ### 落位
 
 | 文件 | 职责 |
@@ -1865,20 +1876,34 @@ ssh 嵌套引号、`$(basename)` 产生的未知输出目标、`sed -i $FILES`�
 | `src/features/uat/record-tool.ts` | `record_change`（框架存在时激活） |
 | `src/features/uat/item-tool.ts` | `uat_item`（仅 `/ask-uat` 期间） |
 | `src/features/uat/features-tool.ts` | `uat_features`（相位内或 summary 那一轮可写；整份原子写入、悬空 id 丢弃；一级模块短标题 ≤12 汉字硬闸 + `details` 要点） |
-| `src/features/uat/language.ts` | `en`/`cn` 解析（含 `zh`/`zh-CN`/`english` 别名）、默认值、`langName`（唯一向模型点名语言的地方） |
-| `src/features/uat/prompt.ts` | 聚类工作单（末尾接摘要段）、`buildRoundSummaryStep`（语言指令唯一所在）、`buildRoundSummaryKickoff`、阶段横幅、计数行 |
-| `src/features/uat/server.ts` | `/api/state`（含 `agentBusy`）、`/api/toggle`、`/api/reject`（存草稿）、`/api/send`（逐条即时交付）、`/api/unreject`、`/api/exit`、`/api/lang`、`/api/regenerate`、`/api/report`、closed 广播、closing/busy 锁、ledger mtime + busy 监听；错误统一带 `code` |
+| `src/features/uat/changelog.ts` | `CHANGELOG.md` / `CHANGELOG.dev.md` 解析（`Unreleased`、版本段落、dev 扁平列表）、双语条目渲染、只追加写入（写前重读、白名单两文件） |
+| `src/features/uat/changelog-tool.ts` | `uat_changelog`（相位内或 changelog generate 单轮授权可写；整份草稿、单行/长度校验、未知记录 id 丢弃并点名） |
+| `src/features/uat/language.ts` | `en`/`cn` 解析（含 `zh`/`zh-CN`/`english` 别名）、默认值、`langName`（本轮摘要工作单点名页面语言所用；changelog 工作单固定双语、直接点名中英） |
+| `src/features/uat/prompt.ts` | 聚类工作单（末尾接摘要段）、`buildRoundSummaryStep` 与 `buildChangelogKickoff`（仅有的两处语言指令）、`buildRoundSummaryKickoff`、阶段横幅、计数行 |
+| `src/features/uat/server.ts` | `/api/state`（含 `agentBusy`、`changelog` 块）、`/api/toggle`、`/api/reject`（存草稿）、`/api/send`（逐条即时交付）、`/api/unreject`、`/api/exit`、`/api/lang`、`/api/regenerate`、`/api/changelog/generate`、`/api/changelog/write`、`/api/report`、closed 广播、closing/busy 锁、ledger mtime + busy 监听；错误统一带 `code` |
 | `src/features/uat/feedback.ts` | 单条 send-back 消息构建（模块共用的块格式、后台 subagent 委派与收尾指令、无 subagent 降级句） |
 | `src/features/uat/index.ts` | 命令（含 `--lang` / `summary` / `--clean`）、相位、工具激活与 summary 单轮授权、空闲关服、`onSend` 以 `deliverAs: "steer"` 发消息、UAT gate 硬拦阻塞等待 |
 | `ui/uat/` + `ui/vite.config.uat.ts` | 第二套 Solid 单页（产物 `src/features/uat/assets/`） |
 | `ui/uat/i18n.ts` | 两张文案表 + `copyFor` / `localeOf`；新键两边都缺一不可 |
 | `ui/uat/round.ts` | 两列切分、相对时间、日期/时间戳、批次取项、meta 行（纯函数，可测） |
-| `ui/uat/App.tsx` | 清单/交付双视图；逐条 Send back、草稿/已交付态、Agent 状态卡；交付视图一级模块短标题行 + 可展开的 `details` |
-| `design/ask-uat.ptr` | 四块板：Acceptance — items / decisions / shipped this round / send-back states |
+| `ui/uat/App.tsx` | 清单/交付/Changelog 三视图；逐条 Send back、草稿/已交付态、Agent 状态卡；交付视图一级模块短标题行 + 可展开的 `details`；Changelog 视图只读预览 + 可排除草稿 + 目标选择 + 更新 |
+| `design/ask-uat.ptr` | 五块板：Acceptance — items / decisions / shipped this round / send-back states / changelog |
 | `src/lib/web-review.ts` | spec/uat 共用的 HTTP 壳（token、Host/Origin、端口池、静态文件、SSE） |
 
 ### 已验证
 
+- 2027-01-02 Changelog 页签：`pnpm typecheck` / `pnpm ui:typecheck` 绿；`pnpm test` **73 文件 / 1312 测试**全绿
+  （新增 `changelog.test.ts` 26 例：段落解析 / `Unreleased` 定位与新建 / dev 追加 / 版本段落追加 / 围栏伪标题排除 / 越界 symlink 拒绝；
+  `changelog-tool.test.ts` 6 例：整份原子、空草稿、单行与长度校验、未知记录 id 丢弃、超上限；ledger 新增
+  8 例：事件校验、草稿最新生效、已写隐藏、候选排除打回项、`planClean` 清草稿；server 新增 7 例路由与
+  index 3 例接线）；`pnpm ui:build` 更新 `src/features/uat/assets/`；`pnpm ui:test:browser` **42 例**全绿
+  （新增 `ui/tests/uat-changelog.spec.ts` 7 例：第三个页签位置与只读预览、双语文案、预览折叠、排除控件删除线与变灰且不入写入、
+  目标选择器与写入目标、全排除时按钮禁用、首次打开自动起草一次）。第三方复核补了围栏伪标题与越界 symlink 的回归，
+  以及真实只读文件的 `write-failed` 不记账用例。真实 pi 冒烟（tmux + `/tmp` 单文件项目）：`/ask-uat` →
+  `POST /api/changelog/generate` → 模型经 `uat_changelog` 写入一条中英双语草稿 → `POST /api/changelog/write`
+  写入 `## Unreleased`，文件只新增两行，草稿清空、候选归零、`changelog-write` 落账。设计稿
+  `design/ask-uat.ptr` 新增 `chg-page` 板（`Acceptance — changelog`），validate 0 error，截图已过目。
+  本轮未引入新宿主 API，未重跑 `pnpm check:compat`。
 - 2026-12-31 逐项即时打回 + 主进程后台 subagent：`pnpm typecheck` / `pnpm ui:typecheck` 绿；
   `pnpm test` **71 文件 / 1261 测试**全绿（feedback 改写 + server `/api/send` 6 例 + index/steer/subagent 降级/gate/banner 用例 +
   lifecycle 更新）；`pnpm ui:build` 更新 `src/features/uat/assets/`；`pnpm ui:test:browser` **35 例**全绿

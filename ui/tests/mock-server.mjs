@@ -206,6 +206,26 @@ const uatState = {
 		],
 		counts: { features: 2, details: 2, items: 2, records: 3, verified: 0 },
 	},
+	changelog: {
+		files: {
+			dev: { path: "CHANGELOG.dev.md", exists: false, entries: [] },
+			main: {
+				path: "CHANGELOG.md",
+				exists: true,
+				unreleased: { exists: true, entries: ["Existing unreleased note."] },
+				versions: [
+					{ version: "1.10.0", heading: "1.10.0 — 2026-12-31", entries: ["Old release note."] },
+				],
+			},
+		},
+		draft: [
+			{ zh: "新增 Changelog 页签。", en: "Adds a Changelog tab.", reports: ["r-1"] },
+			{ zh: "更新模型按钮。", en: "Updates the model button.", reports: ["r-2"] },
+		],
+		generatedAt: at,
+		hasDraft: true,
+		candidates: 2,
+	},
 	counts: {
 		items: 2,
 		open: 2,
@@ -218,6 +238,17 @@ const uatState = {
 		totalRecords: 2,
 	},
 	records: [],
+};
+
+/** A fresh Changelog tab: no draft yet, two candidates → opening the tab drafts once. */
+const changelogFreshState = {
+	...uatState,
+	changelog: {
+		...uatState.changelog,
+		draft: [],
+		hasDraft: false,
+		candidates: 2,
+	},
 };
 
 /** A duplicate-sentence fixture: disclosure identity must be per row, not per text. */
@@ -295,6 +326,7 @@ function profileOf(request) {
 
 /** 启动时的干净快照：每个用例前恢复，避免状态跨用例泄漏。 */
 const pristineAnnotations = JSON.stringify(specState.annotations);
+const pristineChangelog = JSON.stringify(uatState.changelog);
 
 function refreshUatDerived() {
 	uatState.open = uatState.items.filter((item) => !item.rejectedAt);
@@ -317,6 +349,8 @@ function resetState() {
 	talkState.specMode = false;
 	pickers.clear();
 	uatState.agentBusy = false;
+	uatState.lang = "en";
+	uatState.changelog = JSON.parse(pristineChangelog);
 	uatSendDelayMs = 0;
 	uatFailSend = false;
 	for (const item of uatState.items) {
@@ -374,11 +408,14 @@ const server = createServer(async (request, response) => {
 		// 记下每次状态拉取：用例靠它证明「刷新真的发生了」，而不只是等了一会儿。
 		requests.push({ path, body: undefined });
 		const profiles = { spec: specState, talk: talkState, uat: uatState };
-		const duplicateRound = (request.headers.referer ?? "").includes("case=duplicate-round");
-		const base =
+		const referer = request.headers.referer ?? "";
+		const duplicateRound = referer.includes("case=duplicate-round");
+		const changelogFresh = referer.includes("case=changelog-fresh");
+		let base =
 			duplicateRound && profileOf(request) === "uat"
 				? duplicateRoundState
 				: (profiles[profileOf(request)] ?? specState);
+		if (changelogFresh && profileOf(request) === "uat") base = changelogFreshState;
 		const payload = { ...base };
 		if (profileOf(request) !== "uat") payload.modelPicker = pickerFor(request);
 		sendJson(response, payload);
@@ -401,6 +438,9 @@ const server = createServer(async (request, response) => {
 			picker.selected = found;
 			sendJson(response, { ok: true, selected: found });
 			return;
+		}
+		if (path === "/api/lang" && body && (body.lang === "en" || body.lang === "cn")) {
+			uatState.lang = body.lang;
 		}
 		if (path === "/api/notes" && body) {
 			talkState.notes = body.notes ?? talkState.notes;
@@ -444,7 +484,18 @@ const server = createServer(async (request, response) => {
 			}
 			refreshUatDerived();
 		}
-		sendJson(response, path.startsWith("/api/toggle") || path === "/api/reject" || path === "/api/send" || path === "/api/unreject"
+		if (path === "/api/changelog/write" && body) {
+			const written = new Set((body.entries ?? []).map((entry) => JSON.stringify([entry.zh, entry.en, entry.reports])));
+			uatState.changelog = {
+				...uatState.changelog,
+				draft: uatState.changelog.draft.filter(
+					(entry) => !written.has(JSON.stringify([entry.zh, entry.en, entry.reports])),
+				),
+			};
+			sendJson(response, { ok: true, state: uatState });
+			return;
+		}
+		sendJson(response, path.startsWith("/api/toggle") || path === "/api/reject" || path === "/api/send" || path === "/api/unreject" || path === "/api/lang"
 			? { ok: true, state: uatState }
 			: { ok: true });
 		return;

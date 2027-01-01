@@ -114,7 +114,8 @@ function describeItemForSummary(item: UatItemView): string {
 }
 
 /**
- * The round-summary step: the only place that names a target language.
+ * The round-summary step: one of the two work orders that name a target
+ * language (the other is the fixed-bilingual changelog kickoff below).
  *
  * It is shared by the clustering turn (appended to `buildUatKickoff`) and the
  * Regenerate work order, so the two paths cannot drift apart. Everything else
@@ -155,6 +156,63 @@ export function buildRoundSummaryKickoff(input: {
 		"Do not create, link, amend, merge or drop acceptance items in this turn: the summary is the only output.",
 		"",
 		buildRoundSummaryStep({ lang: input.lang }),
+		"",
+		"Reply with one line when the tool call is done.",
+	].join("\n");
+}
+
+/** One candidate record handed to the changelog draft work order. */
+export interface ChangelogCandidateInput {
+	id: string;
+	title: string;
+	behavior?: string;
+	hint?: string;
+	area?: string;
+}
+
+/**
+ * Changelog draft work order (page tab or its Regenerate button).
+ *
+ * This is the second and last work order that names a language: changelog
+ * entries are fixed bilingual (Chinese top-level line, English sub-line), not
+ * following the page language switch or the project's docs. See AGENTS.md,
+ * feature uat, for the approved exception.
+ */
+export function buildChangelogKickoff(input: {
+	candidates: readonly ChangelogCandidateInput[];
+	existing: string;
+}): string {
+	const rows = input.candidates.map((candidate) => {
+		const parts = [
+			`- ${candidate.id}`,
+			`| ${candidate.title}`,
+			candidate.behavior ? `| ${candidate.behavior}` : "| (no behaviour sentence — read the record)",
+			candidate.hint ? `| hint: ${candidate.hint}` : "",
+			candidate.area ? `| area: ${candidate.area}` : "",
+		];
+		return parts.filter((part) => part !== "").join(" ");
+	});
+
+	return [
+		"UAT changelog draft.",
+		"",
+		"Write the draft notes for the next release, shown on the acceptance page's `Changelog` tab.",
+		"The operator reviews the draft there, excludes lines they do not want, and saves the rest into CHANGELOG.md or CHANGELOG.dev.md.",
+		"",
+		`Clustered change records not yet written to a changelog (${rows.length}):`,
+		...(rows.length > 0 ? rows : ["- (none)"]),
+		"",
+		"Existing changelog files (do not repeat anything already covered here):",
+		input.existing,
+		"",
+		"Rules:",
+		"- One entry is one user-visible change. Merge records about the same behaviour; skip internal refactors, renames, dependency bumps and anything nobody outside the repo would notice.",
+		"- Every entry has exactly two lines: `zh` is the top-level line in Simplified Chinese; `en` is the same sentence in English (rendered as an indented sub-line under it). Always both, for every entry.",
+		"- No module prefix, no dash separator: state what changed. No newline inside either line, and keep each line short.",
+		"- Each entry has to stand alone: no \"this\", no \"above\", no reference to another entry.",
+		"- Put the change-record ids an entry covers in `reports`; every entry needs at least one.",
+		"- The list length follows the change set: never pad it, and never merge unrelated changes to hit a number.",
+		"- Call `uat_changelog` once with the complete draft. When nothing is worth a line this time, call it with an empty list.",
 		"",
 		"Reply with one line when the tool call is done.",
 	].join("\n");

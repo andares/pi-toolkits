@@ -26,16 +26,34 @@ import {
 	appendEvent,
 	ledgerPath,
 	newEventId,
+	type ChangelogEntryPayload,
 	type UatItemView,
 	type UatState,
 } from "./ledger.js";
+import {
+	ChangelogWriteError,
+	readChangelogFiles,
+	writeChangelogEntries,
+	type ChangelogFilesView,
+} from "./changelog.js";
 import { parseLang } from "./language.js";
 import { readRecordText } from "./records.js";
 import { loadSnapshot } from "./state.js";
 import { bindHost, isWsl, urlHost } from "../../lib/opener.js";
 import { startWebServer, type WebServerHandle } from "../../lib/web-review.js";
 
-export interface UatPayload extends UatState {
+/** The Changelog tab's payload: ledger-derived draft plus the files on disk. */
+export interface UatChangelogPayload {
+	files: ChangelogFilesView;
+	draft: ChangelogEntryPayload[];
+	generatedAt?: string;
+	/** Whether a draft event exists at all (an empty draft still counts). */
+	hasDraft: boolean;
+	/** Records waiting to be drafted: live items minus sent back minus written. */
+	candidates: number;
+}
+
+export interface UatPayload extends Omit<UatState, "changelog"> {
 	root: string;
 	/** Malformed ledger lines (a corrupt stream must not look like an empty one). */
 	skipped: number;
@@ -43,12 +61,14 @@ export interface UatPayload extends UatState {
 	records: Array<{ id: string; title: string; at?: string }>;
 	/** True while the main session is running a turn (not whether a child is). */
 	agentBusy: boolean;
+	changelog: UatChangelogPayload;
 }
 
 export function buildUatPayload(root: string, agentBusy = false): UatPayload {
 	const snapshot = loadSnapshot(root);
+	const { changelog, ...rest } = snapshot.state;
 	return {
-		...snapshot.state,
+		...rest,
 		root,
 		skipped: snapshot.skipped,
 		agentBusy,
@@ -57,7 +77,19 @@ export function buildUatPayload(root: string, agentBusy = false): UatPayload {
 			title: record.title,
 			at: record.at,
 		})),
+		changelog: {
+			files: readChangelogFiles(root),
+			draft: changelog.draft,
+			generatedAt: changelog.generatedAt,
+			hasDraft: changelog.hasDraft,
+			candidates: changelog.candidates.length,
+		},
 	};
+}
+
+/** Identity of one draft entry, used to reject saves made from a stale page. */
+function entryKey(entry: { zh: string; en: string; reports: readonly string[] }): string {
+	return JSON.stringify([entry.zh, entry.en, entry.reports]);
 }
 
 export interface StartUatServerOptions {
@@ -78,6 +110,8 @@ export interface StartUatServerOptions {
 	onSend?: (item: UatItemView) => void;
 	/** Ask the agent to rewrite the round summary; throwing keeps the page open. */
 	onRegenerate?: () => void;
+	/** Ask the agent to draft changelog entries; throwing keeps the page open. */
+	onChangelogGenerate?: () => void;
 	/** Leave the phase after the HTTP response has flushed. */
 	onClose?: (reason: "exit") => void;
 }
@@ -361,6 +395,121 @@ export async function startUatServer(options: StartUatServerOptions): Promise<Ua
 					return true;
 				}
 				ctx.json({ ok: true });
+				return true;
+			}
+
+			if (ctx.url.pathname === "/api/changelog/generate" && ctx.req.method === "POST") {
+				if (guardClosing()) return true;
+				if (options.isBusy?.() === true) {
+					ctx.json({ error: "agent is running", code: "busy" }, 409);
+					return true;
+				}
+				const state = loadSnapshot(options.root).state;
+				if (state.changelog.candidates.length === 0) {
+					ctx.json({ error: "nothing to draft", code: "no-candidates" }, 400);
+					return true;
+				}
+				try {
+					options.onChangelogGenerate?.();
+				} catch (error) {
+					console.error("ask-uat: could not ask for the changelog draft", error);
+					ctx.json(
+						{ error: "could not ask for the changelog draft", code: "could-not-send" },
+						500,
+					);
+					return true;
+				}
+				ctx.json({ ok: true });
+				return true;
+			}
+
+			if (ctx.url.pathname === "/api/changelog/write" && ctx.req.method === "POST") {
+				if (guardClosing()) return true;
+				const body = (await ctx.readBody()) as {
+					target?: unknown;
+					version?: unknown;
+					entries?: unknown;
+				};
+				const target = body.target === "version" ? "version" : body.target === "unreleased" ? "unreleased" : undefined;
+				if (!target) {
+					ctx.json({ error: "target must be unreleased or version", code: "bad-request" }, 400);
+					return true;
+				}
+				const version = typeof body.version === "string" ? body.version.trim() : undefined;
+				if (target === "version" && (version === undefined || version === "")) {
+					ctx.json({ error: "version is required for a version target", code: "bad-request" }, 400);
+					return true;
+				}
+				const raw = Array.isArray(body.entries) ? body.entries : [];
+				const entries: ChangelogEntryPayload[] = [];
+				for (const candidate of raw) {
+					if (!candidate || typeof candidate !== "object") {
+						ctx.json({ error: "malformed entry", code: "bad-request" }, 400);
+						return true;
+					}
+					const row = candidate as Record<string, unknown>;
+					if (
+						typeof row.zh !== "string" ||
+						typeof row.en !== "string" ||
+						!Array.isArray(row.reports) ||
+						!row.reports.every((id) => typeof id === "string")
+					) {
+						ctx.json({ error: "malformed entry", code: "bad-request" }, 400);
+						return true;
+					}
+					entries.push({ zh: row.zh, en: row.en, reports: [...(row.reports as string[])] });
+				}
+				if (entries.length === 0) {
+					ctx.json({ error: "no entries selected", code: "nothing-selected" }, 400);
+					return true;
+				}
+
+				const state = loadSnapshot(options.root).state;
+				const draftKeys = new Set(state.changelog.draft.map(entryKey));
+				if (entries.some((row) => !draftKeys.has(entryKey(row)))) {
+					ctx.json(
+						{ error: "the draft changed — reload the page", code: "stale-draft" },
+						409,
+					);
+					return true;
+				}
+
+				let written;
+				try {
+					written = writeChangelogEntries(
+						options.root,
+						target === "version"
+							? { kind: "version", version: version as string }
+							: { kind: "unreleased" },
+						entries,
+					);
+				} catch (error) {
+					const code = error instanceof ChangelogWriteError ? error.code : "write-failed";
+					const status = code === "write-failed" ? 500 : 409;
+					ctx.json(
+						{
+							error: error instanceof Error ? error.message : String(error),
+							code,
+						},
+						status,
+					);
+					return true;
+				}
+
+				const at = now();
+				appendEvent(ledgerPath(options.root), {
+					v: 1,
+					id: newEventId(at),
+					ts: at.toISOString(),
+					type: "changelog-write",
+					target: written.target,
+					...(written.version === undefined ? {} : { version: written.version }),
+					file: written.file,
+					entries,
+				});
+				lastSignature = signature();
+				ctx.broadcast("state", { reason: "changelog" });
+				ctx.json({ ok: true, state: payload() });
 				return true;
 			}
 

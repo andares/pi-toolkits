@@ -6585,12 +6585,780 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "chg-page",
+      "name": "Acceptance — changelog",
+      "x": 6240,
+      "y": 0,
+      "width": 1440,
+      "height": 1080,
+      "layout": "none",
+      "fill": {
+        "type": "gradient",
+        "gradientType": "linear",
+        "rotation": 180,
+        "colors": [
+          {
+            "color": "$color-mint-paper",
+            "position": 0
+          },
+          {
+            "color": "$color-mint-paper-deep",
+            "position": 1
+          }
+        ]
+      },
+      "clip": true,
+      "children": [
+        {
+          "type": "frame",
+          "id": "chg-bg",
+          "name": "background",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 1080,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "type": "ellipse",
+              "id": "chg-glow-leaf",
+              "width": 720,
+              "height": 720,
+              "x": -220,
+              "y": -240,
+              "fill": "#BFE7CD",
+              "opacity": 0.5,
+              "effect": [
+                {
+                  "type": "blur",
+                  "radius": 130
+                }
+              ]
+            },
+            {
+              "type": "ellipse",
+              "id": "chg-glow-lime",
+              "width": 620,
+              "height": 620,
+              "x": 1240,
+              "y": 120,
+              "fill": "#E4F6C6",
+              "opacity": 0.42,
+              "effect": [
+                {
+                  "type": "blur",
+                  "radius": 130
+                }
+              ]
+            },
+            {
+              "type": "ellipse",
+              "id": "chg-glow-sky",
+              "width": 560,
+              "height": 560,
+              "x": 160,
+              "y": 640,
+              "fill": "#CDEAF0",
+              "opacity": 0.22,
+              "effect": [
+                {
+                  "type": "blur",
+                  "radius": 130
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "chg-header",
+          "name": "header",
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 182,
+          "layout": "none",
+          "fill": "#00000000",
+          "children": [
+            {
+              "type": "frame",
+              "id": "chg-brand-mark",
+              "x": 40,
+              "y": 40,
+              "width": 34,
+              "height": 34,
+              "cornerRadius": 10,
+              "layout": "none",
+              "fill": {
+                "type": "gradient",
+                "gradientType": "linear",
+                "rotation": 135,
+                "colors": [
+                  {
+                    "color": "$color-leaf",
+                    "position": 0
+                  },
+                  {
+                    "color": "#7BC96F",
+                    "position": 1
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "chg-brand-check",
+                  "icon": "check",
+                  "library": "lucide",
+                  "width": 15,
+                  "height": 15,
+                  "x": 9.5,
+                  "y": 9.5,
+                  "fill": "#FFFFFF"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "chg-brand-text",
+              "content": "ACCEPTANCE · UAT",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 86,
+              "y": 47,
+              "width": 320,
+              "fontWeight": "700",
+              "letterSpacing": 1.6
+            },
+            {
+              "type": "text",
+              "id": "chg-title",
+              "content": "Changelog",
+              "fontFamily": "$font-display",
+              "fontSize": 42,
+              "fill": "$color-mint-ink",
+              "height": 54,
+              "x": 40,
+              "y": 84,
+              "width": 900,
+              "lineHeight": 1.1
+            },
+            {
+              "type": "frame",
+              "id": "chg-meta",
+              "x": 40,
+              "y": 144,
+              "width": 900,
+              "height": 18,
+              "layout": "horizontal",
+              "alignItems": "center",
+              "gap": 10,
+              "fill": "#00000000",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "chg-meta-project",
+                  "content": "pi-toolkits",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 82
+                },
+                {
+                  "type": "ellipse",
+                  "id": "chg-meta-dot-1",
+                  "width": 4,
+                  "height": 4,
+                  "fill": "#C3D6C9"
+                },
+                {
+                  "type": "text",
+                  "id": "chg-meta-count",
+                  "content": "2 entries",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "width": 80
+                },
+                {
+                  "type": "ellipse",
+                  "id": "chg-meta-dot-2",
+                  "width": 4,
+                  "height": 4,
+                  "fill": "#C3D6C9"
+                },
+                {
+                  "type": "text",
+                  "id": "chg-meta-selected",
+                  "content": "2 selected",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-leaf-deep",
+                  "height": 16,
+                  "width": 90,
+                  "fontWeight": "700"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "chg-tabs",
+              "x": 1010,
+              "y": 42,
+              "width": 390,
+              "height": 40,
+              "layout": "none",
+              "fill": "$color-surface",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "cornerRadius": "$radius-full",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "chg-tab-checklist",
+                  "content": "Checklist",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "x": 14,
+                  "y": 12,
+                  "width": 88,
+                  "textAlign": "center"
+                },
+                {
+                  "type": "text",
+                  "id": "chg-tab-round",
+                  "content": "Shipped this round",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 12,
+                  "fill": "$color-mint-muted",
+                  "height": 16,
+                  "x": 108,
+                  "y": 12,
+                  "width": 150,
+                  "textAlign": "center"
+                },
+                {
+                  "type": "frame",
+                  "id": "chg-tab-active",
+                  "x": 268,
+                  "y": 4,
+                  "width": 118,
+                  "height": 32,
+                  "layout": "none",
+                  "fill": "$color-leaf",
+                  "cornerRadius": "$radius-full",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "chg-tab-active-text",
+                      "content": "Changelog",
+                      "fontFamily": "$font-sans",
+                      "fontSize": 12,
+                      "fill": "#FFFFFF",
+                      "height": 16,
+                      "x": 6,
+                      "y": 8,
+                      "width": 106,
+                      "fontWeight": "700",
+                      "textAlign": "center"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "chg-existing-sheet",
+          "name": "existing changelog",
+          "x": 40,
+          "y": 212,
+          "width": 1360,
+          "height": 264,
+          "layout": "none",
+          "fill": "$color-surface",
+          "stroke": "$color-mint-border",
+          "strokeWidth": 1,
+          "cornerRadius": "$radius-20",
+          "effect": [
+            {
+              "type": "shadow",
+              "shadowType": "outer",
+              "offset": {
+                "x": 0,
+                "y": 10
+              },
+              "blur": 32,
+              "color": "rgba(22, 58, 38, 0.07)"
+            }
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "chg-existing-kicker",
+              "content": "CURRENT CHANGELOG",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 40,
+              "y": 34,
+              "width": 220,
+              "fontWeight": "700",
+              "letterSpacing": 1.6
+            },
+            {
+              "type": "text",
+              "id": "chg-existing-count",
+              "content": "2 entries",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-leaf-deep",
+              "height": 16,
+              "x": 232,
+              "y": 34,
+              "width": 120,
+              "fontWeight": "700",
+              "letterSpacing": 1.2
+            },
+            {
+              "type": "text",
+              "id": "chg-existing-hide",
+              "content": "hide existing",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-leaf-deep",
+              "height": 16,
+              "x": 1200,
+              "y": 34,
+              "width": 120,
+              "fontWeight": "700",
+              "textAlign": "right"
+            },
+            {
+              "type": "frame",
+              "id": "chg-existing-rule",
+              "x": 40,
+              "y": 78,
+              "width": 1280,
+              "height": 1,
+              "fill": "$color-mint-border"
+            },
+            {
+              "type": "text",
+              "id": "chg-existing-file",
+              "content": "CHANGELOG.md",
+              "fontFamily": "$font-mono",
+              "fontSize": 11,
+              "fill": "$color-leaf-deep",
+              "height": 16,
+              "x": 40,
+              "y": 100,
+              "width": 200,
+              "fontWeight": "700",
+              "letterSpacing": 1.2
+            },
+            {
+              "type": "text",
+              "id": "chg-existing-unreleased",
+              "content": "Unreleased",
+              "fontFamily": "$font-sans",
+              "fontSize": 11,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 40,
+              "y": 132,
+              "width": 160,
+              "fontWeight": "700",
+              "letterSpacing": 1
+            },
+            {
+              "type": "text",
+              "id": "chg-existing-u-entry",
+              "content": "Existing unreleased note.",
+              "fontFamily": "$font-sans",
+              "fontSize": 13,
+              "fill": "$color-mint-muted",
+              "height": 18,
+              "x": 58,
+              "y": 156,
+              "width": 600,
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "chg-existing-version",
+              "content": "1.10.0",
+              "fontFamily": "$font-sans",
+              "fontSize": 11,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 40,
+              "y": 196,
+              "width": 120,
+              "fontWeight": "700",
+              "letterSpacing": 1
+            },
+            {
+              "type": "text",
+              "id": "chg-existing-v-entry",
+              "content": "Old release note.",
+              "fontFamily": "$font-sans",
+              "fontSize": 13,
+              "fill": "$color-mint-muted",
+              "height": 18,
+              "x": 58,
+              "y": 220,
+              "width": 600,
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "chg-draft-sheet",
+          "name": "draft",
+          "x": 40,
+          "y": 496,
+          "width": 1360,
+          "height": 500,
+          "layout": "none",
+          "fill": "$color-surface",
+          "stroke": "$color-mint-border",
+          "strokeWidth": 1,
+          "cornerRadius": "$radius-20",
+          "effect": [
+            {
+              "type": "shadow",
+              "shadowType": "outer",
+              "offset": {
+                "x": 0,
+                "y": 10
+              },
+              "blur": 32,
+              "color": "rgba(22, 58, 38, 0.07)"
+            }
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "chg-draft-kicker",
+              "content": "DRAFT FOR THE NEXT RELEASE",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 40,
+              "y": 34,
+              "width": 300,
+              "fontWeight": "700",
+              "letterSpacing": 1.6
+            },
+            {
+              "type": "text",
+              "id": "chg-draft-count",
+              "content": "2 entries · 2 selected",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-leaf-deep",
+              "height": 16,
+              "x": 310,
+              "y": 34,
+              "width": 220,
+              "fontWeight": "700",
+              "letterSpacing": 1.2
+            },
+            {
+              "type": "text",
+              "id": "chg-draft-generated",
+              "content": "drafted just now",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 1020,
+              "y": 34,
+              "width": 180,
+              "textAlign": "right"
+            },
+            {
+              "type": "text",
+              "id": "chg-draft-regen",
+              "content": "Regenerate",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-leaf-deep",
+              "height": 16,
+              "x": 1224,
+              "y": 34,
+              "width": 96,
+              "fontWeight": "700",
+              "textAlign": "right"
+            },
+            {
+              "type": "frame",
+              "id": "chg-draft-rule",
+              "x": 40,
+              "y": 78,
+              "width": 1280,
+              "height": 1,
+              "fill": "$color-mint-border"
+            },
+            {
+              "type": "frame",
+              "id": "chg-row-1-box",
+              "x": 40,
+              "y": 108,
+              "width": 18,
+              "height": 18,
+              "cornerRadius": 6,
+              "layout": "none",
+              "fill": "$color-leaf",
+              "stroke": "$color-leaf",
+              "strokeWidth": 1.5,
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "chg-row-1-check",
+                  "icon": "check",
+                  "library": "lucide",
+                  "width": 12,
+                  "height": 12,
+                  "x": 3,
+                  "y": 3,
+                  "fill": "#FFFFFF"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "chg-row-1-zh",
+              "content": "新增 Changelog 页签。",
+              "fontFamily": "$font-sans",
+              "fontSize": 16,
+              "fill": "$color-mint-ink",
+              "height": 24,
+              "x": 70,
+              "y": 104,
+              "width": 900,
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "chg-row-1-en",
+              "content": "Adds a Changelog tab.",
+              "fontFamily": "$font-sans",
+              "fontSize": 13,
+              "fill": "$color-mint-muted",
+              "height": 18,
+              "x": 84,
+              "y": 134,
+              "width": 900,
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "chg-row-rule-1",
+              "x": 40,
+              "y": 172,
+              "width": 1280,
+              "height": 1,
+              "fill": "$color-mint-border"
+            },
+            {
+              "type": "frame",
+              "id": "chg-row-2-box",
+              "x": 40,
+              "y": 190,
+              "width": 18,
+              "height": 18,
+              "cornerRadius": 6,
+              "layout": "none",
+              "fill": "$color-surface",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1.5,
+              "children": []
+            },
+            {
+              "type": "text",
+              "id": "chg-row-2-zh",
+              "content": "更新模型按钮。",
+              "fontFamily": "$font-sans",
+              "fontSize": 16,
+              "fill": "$color-mint-muted",
+              "height": 24,
+              "x": 70,
+              "y": 186,
+              "width": 900,
+              "lineHeight": 1.5,
+              "opacity": 0.7
+            },
+            {
+              "type": "frame",
+              "id": "chg-row-2-zh-strike",
+              "x": 70,
+              "y": 198,
+              "width": 132,
+              "height": 1.5,
+              "fill": "$color-mint-muted"
+            },
+            {
+              "type": "text",
+              "id": "chg-row-2-en",
+              "content": "Updates the model button.",
+              "fontFamily": "$font-sans",
+              "fontSize": 13,
+              "fill": "$color-mint-muted",
+              "height": 18,
+              "x": 84,
+              "y": 216,
+              "width": 900,
+              "lineHeight": 1.5,
+              "opacity": 0.7
+            },
+            {
+              "type": "frame",
+              "id": "chg-row-2-en-strike",
+              "x": 84,
+              "y": 225,
+              "width": 164,
+              "height": 1.5,
+              "fill": "$color-mint-muted"
+            },
+            {
+              "type": "frame",
+              "id": "chg-row-rule-2",
+              "x": 40,
+              "y": 254,
+              "width": 1280,
+              "height": 1,
+              "fill": "$color-mint-border"
+            },
+            {
+              "type": "text",
+              "id": "chg-target-label",
+              "content": "Write to",
+              "fontFamily": "$font-sans",
+              "fontSize": 12,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 820,
+              "y": 300,
+              "width": 70,
+              "fontWeight": "700",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "chg-target-select",
+              "x": 896,
+              "y": 290,
+              "width": 220,
+              "height": 36,
+              "layout": "none",
+              "fill": "$color-surface",
+              "stroke": "$color-mint-border",
+              "strokeWidth": 1,
+              "cornerRadius": 10,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "chg-target-value",
+                  "content": "Unreleased",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 13,
+                  "fill": "$color-mint-ink",
+                  "height": 18,
+                  "x": 14,
+                  "y": 9,
+                  "width": 160,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "icon",
+                  "id": "chg-target-chevron",
+                  "icon": "chevron-down",
+                  "library": "lucide",
+                  "width": 14,
+                  "height": 14,
+                  "x": 192,
+                  "y": 11,
+                  "fill": "$color-mint-muted"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "chg-update-button",
+              "x": 1132,
+              "y": 288,
+              "width": 188,
+              "height": 40,
+              "layout": "none",
+              "fill": "$color-leaf-deep",
+              "cornerRadius": "$radius-full",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "chg-update-text",
+                  "content": "Update changelog",
+                  "fontFamily": "$font-sans",
+                  "fontSize": 13,
+                  "fill": "#FFFFFF",
+                  "height": 18,
+                  "x": 16,
+                  "y": 11,
+                  "width": 156,
+                  "fontWeight": "700",
+                  "textAlign": "center"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "chg-draft-foot",
+              "content": "pi-toolkits · changelog draft · written to CHANGELOG.md or CHANGELOG.dev.md",
+              "fontFamily": "$font-sans",
+              "fontSize": 11,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 40,
+              "y": 456,
+              "width": 800
+            },
+            {
+              "type": "text",
+              "id": "chg-draft-stamp",
+              "content": "2026-12-31 12:00",
+              "fontFamily": "$font-mono",
+              "fontSize": 11,
+              "fill": "$color-mint-muted",
+              "height": 16,
+              "x": 1200,
+              "y": 456,
+              "width": 120,
+              "textAlign": "right"
+            }
+          ]
+        }
+      ]
     }
   ],
   "x-paintress": {
     "spec": "1",
-    "generator": "paintress/0.12.0",
-    "updated_at": "2026-12-31T06:47:12.925Z",
+    "generator": "paintress/1.0.0",
+    "updated_at": "2027-01-01T18:46:34.442Z",
     "created_at": "2026-12-02T06:05:44.147Z"
   }
 }

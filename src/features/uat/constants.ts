@@ -10,6 +10,7 @@ export const UAT_COMMAND = "ask-uat";
 export const RECORD_CHANGE_TOOL = "record_change";
 export const UAT_ITEM_TOOL = "uat_item";
 export const UAT_FEATURES_TOOL = "uat_features";
+export const UAT_CHANGELOG_TOOL = "uat_changelog";
 
 /** Records fed to the clustering turn in one run. */
 export const MAX_CANDIDATES_PER_RUN = 40;
@@ -30,6 +31,13 @@ export const MAX_FEATURE_CHARS = 200;
  * headlines are kept short by the prompt instead of a character count.
  */
 export const MAX_FEATURE_HEADLINE_HAN_CHARS = 12;
+/** Payload guard for one changelog draft, not a target. */
+export const MAX_CHANGELOG_ENTRIES = 24;
+/** Longest single line (zh or en) of one changelog entry, in characters. */
+export const MAX_CHANGELOG_LINE_CHARS = 400;
+/** Existing changelog text handed to the model; longer files are truncated in the work order. */
+export const MAX_CHANGELOG_FILE_CHARS = 12_000;
+
 /** Most highlights a row may carry under its headline. */
 export const MAX_FEATURE_DETAILS = 6;
 /** Longest single detail line, in characters. */

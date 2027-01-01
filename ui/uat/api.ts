@@ -76,6 +76,34 @@ export interface UatRound {
 	counts: { features: number; details: number; items: number; records: number; verified: number };
 }
 
+export interface ChangelogEntry {
+	zh: string;
+	en: string;
+	reports: string[];
+}
+
+export interface ChangelogFiles {
+	dev: { path: string; exists: boolean; entries: string[] };
+	main: {
+		path: string;
+		exists: boolean;
+		unreleased: { exists: boolean; entries: string[] };
+		versions: Array<{ version: string; heading: string; entries: string[] }>;
+	};
+}
+
+export interface UatChangelog {
+	files: ChangelogFiles;
+	/** Draft entries still visible; entries whose records were written are hidden. */
+	draft: ChangelogEntry[];
+	/** Timestamp of the latest draft event. */
+	generatedAt?: string;
+	/** Whether any draft event exists (an empty draft still counts). */
+	hasDraft: boolean;
+	/** Clustered records not yet written (sent-back items excluded). */
+	candidates: number;
+}
+
 export interface UatPayload {
 	root: string;
 	skipped: number;
@@ -93,6 +121,7 @@ export interface UatPayload {
 	lastEventTs?: string;
 	/** True while the main session is running a turn (not a background child). */
 	agentBusy?: boolean;
+	changelog: UatChangelog;
 	counts: UatCounts;
 	records: Array<{ id: string; title: string; at?: string }>;
 }
@@ -199,6 +228,28 @@ export async function setLang(lang: "en" | "cn"): Promise<UatPayload> {
 /** Ask the agent to rewrite the round summary; the page updates over SSE. */
 export function regenerateRound(): Promise<{ ok: true }> {
 	return request<{ ok: true }>("/api/regenerate", { method: "POST", body: "{}" });
+}
+
+/** Ask the agent to draft changelog entries; the page updates over SSE. */
+export function generateChangelog(): Promise<{ ok: true }> {
+	return request<{ ok: true }>("/api/changelog/generate", { method: "POST", body: "{}" });
+}
+
+/** Append the selected draft entries to the target file; returns the new state. */
+export async function writeChangelog(
+	target: "unreleased" | "version",
+	version: string | undefined,
+	entries: ChangelogEntry[],
+): Promise<UatPayload> {
+	const response = await request<{ ok: boolean; state: UatPayload }>("/api/changelog/write", {
+		method: "POST",
+		body: JSON.stringify({
+			target,
+			...(version === undefined ? {} : { version }),
+			entries,
+		}),
+	});
+	return response.state;
 }
 
 export function subscribe(

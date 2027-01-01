@@ -6,9 +6,11 @@
  * in Simplified Chinese. The value is persisted as a ledger event, so it
  * travels with the project instead of with one machine.
  *
- * `langName` is the single place in the codebase that names a language to the
- * model. It is only used by the round-summary work order — the clustering work
- * order and the acceptance items follow the project's own documentation.
+ * `langName` is used by the round-summary work order, which follows the page
+ * language. The changelog draft work order is the other approved exception but
+ * is fixed bilingual (Chinese + English), so it names both languages directly
+ * instead of reading this setting. The clustering work order and acceptance
+ * items follow the project's own documentation.
  */
 export type UatLang = "en" | "cn";
 

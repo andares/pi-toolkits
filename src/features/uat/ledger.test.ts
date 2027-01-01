@@ -954,7 +954,198 @@ describe("planClean", () => {
 			],
 		);
 		const plan = planClean(state);
-		expect(plan).toEqual({ items: [], reports: [], features: false });
+		expect(plan).toEqual({ items: [], reports: [], features: false, changelog: false });
 		expect(cleanPlanIsEmpty(plan)).toBe(true);
+	});
+});
+
+describe("changelog events", () => {
+	type Entry = { zh: string; en: string; reports: string[] };
+	const entry = (overrides: Partial<Entry> = {}): Entry => ({
+		zh: "新增 Changelog 页签",
+		en: "Adds a Changelog tab",
+		reports: ["r-1"],
+		...overrides,
+	});
+
+	it("parses valid changelog and changelog-write events", () => {
+		const parsed = parseEvents(
+			[
+				JSON.stringify(event({ type: "changelog", entries: [entry()] })),
+				JSON.stringify(
+					event({
+						type: "changelog-write",
+						target: "unreleased",
+						file: "CHANGELOG.md",
+						entries: [entry()],
+					}),
+				),
+				JSON.stringify(
+					event({
+						type: "changelog-write",
+						target: "version",
+						version: "1.10.0",
+						file: "CHANGELOG.md",
+						entries: [entry()],
+					}),
+				),
+			].join("\n"),
+		);
+		expect(parsed.skipped).toBe(0);
+		expect(parsed.events).toHaveLength(3);
+	});
+
+	it("skips empty lines, multi-line text, over-long lines and empty reports", () => {
+		const bad = [
+			{ ...entry(), zh: "  " },
+			{ ...entry(), en: "" },
+			{ ...entry(), zh: "a\nb" },
+			{ ...entry(), en: "a\r\nb" },
+			{ ...entry(), zh: "x".repeat(401) },
+			{ ...entry(), reports: [] },
+			{ ...entry(), reports: ["  "] },
+		];
+		const lines = bad.map((row, index) =>
+			JSON.stringify({
+				v: 1,
+				id: `e-bad-${index}`,
+				ts: "2026-12-31T12:00:00+08:00",
+				type: "changelog",
+				entries: [row],
+			}),
+		);
+		const parsed = parseEvents(lines.join("\n"));
+		expect(parsed.events).toHaveLength(0);
+		expect(parsed.skipped).toBe(lines.length);
+	});
+
+	it("skips a version-target write without a version, and accepts an empty draft", () => {
+		const parsed = parseEvents(
+			[
+				JSON.stringify({
+					v: 1,
+					id: "e-bad-write",
+					ts: "t",
+					type: "changelog-write",
+					target: "version",
+					file: "CHANGELOG.md",
+					entries: [entry()],
+				}),
+				JSON.stringify({
+					v: 1,
+					id: "e-empty-draft",
+					ts: "t",
+					type: "changelog",
+					entries: [],
+				}),
+			].join("\n"),
+		);
+		expect(parsed.skipped).toBe(1);
+		expect(parsed.events).toHaveLength(1);
+		expect(parsed.events[0]?.type).toBe("changelog");
+	});
+
+	it("derives the latest draft, hides written entries and records generatedAt/hasDraft", () => {
+		const r1 = record("one", new Date(2026, 10, 13, 9, 0));
+		const r2 = record("two", new Date(2026, 10, 13, 10, 0));
+		const events: UatEvent[] = [
+			item("U-1", [r1.id, r2.id]),
+			event(
+				{ type: "changelog", entries: [entry({ zh: "旧草稿", reports: [r1.id] })] },
+				"2026-11-13T20:00:00+08:00",
+			),
+			event(
+				{
+					type: "changelog",
+					entries: [
+						entry({ zh: "第一条", reports: [r1.id] }),
+						entry({ zh: "第二条", reports: [r2.id] }),
+					],
+				},
+				"2026-11-13T21:00:00+08:00",
+			),
+			event(
+				{
+					type: "changelog-write",
+					target: "unreleased",
+					file: "CHANGELOG.dev.md",
+					entries: [entry({ zh: "第一条", reports: [r1.id] })],
+				},
+				"2026-11-13T22:00:00+08:00",
+			),
+		];
+		const state = deriveState([r1, r2], events);
+		expect(state.changelog.hasDraft).toBe(true);
+		expect(state.changelog.generatedAt).toBe("2026-11-13T21:00:00+08:00");
+		expect(state.changelog.draft.map((row) => row.zh)).toEqual(["第二条"]);
+		expect(state.changelog.written).toEqual([r1.id]);
+		expect(state.changelog.candidates).toEqual([r2.id]);
+	});
+
+	it("keeps an entry visible while any of its reports is still unwritten", () => {
+		const r1 = record("one", new Date(2026, 10, 13, 9, 0));
+		const r2 = record("two", new Date(2026, 10, 13, 10, 0));
+		const state = deriveState(
+			[r1, r2],
+			[
+				item("U-1", [r1.id, r2.id]),
+				event({
+					type: "changelog",
+					entries: [entry({ zh: "合并的一条", reports: [r1.id, r2.id] })],
+				}),
+				event({
+					type: "changelog-write",
+					target: "unreleased",
+					file: "CHANGELOG.md",
+					entries: [entry({ zh: "合并的一条", reports: [r1.id] })],
+				}),
+			],
+		);
+		expect(state.changelog.draft).toHaveLength(1);
+		expect(state.changelog.candidates).toEqual([r2.id]);
+	});
+
+	it("hasDraft is true for an empty draft and candidates exclude sent-back items", () => {
+		const r1 = record("one", new Date(2026, 10, 13, 9, 0));
+		const r2 = record("two", new Date(2026, 10, 13, 10, 0));
+		const state = deriveState(
+			[r1, r2],
+			[
+				item("U-open", [r1.id]),
+				item("U-back", [r2.id]),
+				reject("U-back", "not done"),
+				event({ type: "changelog", entries: [] }),
+			],
+		);
+		expect(state.changelog.hasDraft).toBe(true);
+		expect(state.changelog.draft).toEqual([]);
+		expect(state.changelog.candidates).toEqual([r1.id]);
+	});
+
+	it("candidates ignore dropped/merged items and missing records", () => {
+		const r1 = record("one", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[r1],
+			[
+				item("U-1", [r1.id, "ghost-record"]),
+				event({ type: "drop", item: "U-1", reason: "clean" }),
+			],
+		);
+		expect(state.changelog.candidates).toEqual([]);
+	});
+
+	it("planClean clears a changelog draft", () => {
+		const r1 = record("one", new Date(2026, 10, 13, 9, 0));
+		const state = deriveState(
+			[r1],
+			[
+				item("U-1", [r1.id]),
+				check("U-1", isoSeconds(new Date(2026, 10, 13, 10, 0))),
+				event({ type: "changelog", entries: [entry({ reports: [r1.id] })] }),
+			],
+		);
+		const plan = planClean(state);
+		expect(plan.changelog).toBe(true);
+		expect(cleanPlanIsEmpty(plan)).toBe(false);
 	});
 });

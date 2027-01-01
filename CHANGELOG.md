@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+- **ask-uat** — the acceptance page has a third tab, `Changelog`: it shows the current changelog files read-only next to a bilingual draft of notes written from clustered change records that no changelog covers yet; entries start selected and can be excluded one by one (struck through and greyed out), then saved into `## Unreleased`, `CHANGELOG.dev.md`, or an existing version section of `CHANGELOG.md` without touching the rest of the file.
+
 ## 1.10.0 — 2026-12-31
 
 - **ask-uat** — each acceptance item can now be sent back on its own: press Send back in the note editor and that one item is delivered to the agent immediately as its own work order while the page stays open for the next item. The footer shows whether the main session is working or idle and no longer has a batch Continue button; a note saved with Hide note stays a draft with an inline Send back button. The message asks the main agent to run each fix in a background subagent and refuses blocking subagent waits or foreground launches while the acceptance page is active, then tells it to record the change and link the new evidence back to the rejected item.

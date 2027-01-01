@@ -24,8 +24,10 @@ import { SPEC_PHASE_TOOL, LEGACY_SPEC_PHASE_TOOL } from "../../lib/phases.js";
 import { openInBrowser } from "../../lib/opener.js";
 import {
 	MAX_CANDIDATES_PER_RUN,
+	MAX_CHANGELOG_FILE_CHARS,
 	MAX_ITEMS_PER_RUN,
 	RECORD_CHANGE_TOOL,
+	UAT_CHANGELOG_TOOL,
 	UAT_COMMAND,
 	UAT_FEATURES_TOOL,
 	UAT_IDLE_CLOSE_MS,
@@ -33,6 +35,8 @@ import {
 } from "./constants.js";
 import { registerUatItemTool } from "./item-tool.js";
 import { registerUatFeaturesTool } from "./features-tool.js";
+import { registerUatChangelogTool } from "./changelog-tool.js";
+import { describeExistingChangelog } from "./changelog.js";
 import { parseLang } from "./language.js";
 import { buildUatSendBack } from "./feedback.js";
 import {
@@ -47,7 +51,14 @@ import {
 	type PendingCandidate,
 } from "./ledger.js";
 import { listRecords } from "./records.js";
-import { buildRoundSummaryKickoff, buildUatKickoff, describeCounts, UAT_MODE_BANNER } from "./prompt.js";
+import {
+	buildChangelogKickoff,
+	buildRoundSummaryKickoff,
+	buildUatKickoff,
+	describeCounts,
+	UAT_MODE_BANNER,
+	type ChangelogCandidateInput,
+} from "./prompt.js";
 import { registerRecordTool } from "./record-tool.js";
 import { startUatServer, type UatServerHandle } from "./server.js";
 import { frameworkInstalled, frameworkMissing, loadSnapshot, resolveProjectRoot } from "./state.js";
@@ -87,6 +98,8 @@ export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOption
 	let ctxRef: ExtensionContext | undefined;
 	/** True while a `/ask-uat summary` turn may write the summary with the phase closed. */
 	let summaryTurn = false;
+	/** True while a changelog draft turn may write the draft with the phase closed. */
+	let changelogTurn = false;
 	let uatSessionId: string | undefined;
 	let lastActivity = Date.now();
 	let idleTimer: NodeJS.Timeout | undefined;
@@ -127,6 +140,13 @@ export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOption
 		now,
 		root: rootOf,
 	});
+	registerUatChangelogTool(pi, {
+		// The Changelog tab is independent of clustering: it can be drafted while
+		// the phase is open or through a one-turn grant from the page.
+		isActive: () => active || changelogTurn,
+		now,
+		root: rootOf,
+	});
 
 	function toolsWith(names: readonly string[], remove: readonly string[] = []): string[] {
 		const current = pi.getActiveTools().filter((name) => !remove.includes(name));
@@ -156,7 +176,7 @@ export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOption
 		batch = undefined;
 		clearIdle();
 		closeServer(code);
-		pi.setActiveTools(toolsWith([], [UAT_ITEM_TOOL, UAT_FEATURES_TOOL]));
+		pi.setActiveTools(toolsWith([], [UAT_ITEM_TOOL, UAT_FEATURES_TOOL, UAT_CHANGELOG_TOOL]));
 		ctx.ui.notify(`ask-uat: ${reason}`, "info");
 	}
 
@@ -262,6 +282,57 @@ export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOption
 		return true;
 	}
 
+	/** Candidate rows for the changelog work order: record facts + candidate metadata. */
+	function changelogCandidates(projectRoot: string, ids: readonly string[]): ChangelogCandidateInput[] {
+		const snapshot = loadSnapshot(projectRoot);
+		const meta = new Map<string, { behavior?: string; hint?: string; area?: string }>();
+		for (const event of readEvents(ledgerPath(projectRoot)).events) {
+			if (event.type === "candidate") meta.set(event.report, event);
+		}
+		const records = new Map(snapshot.records.map((record) => [record.id, record]));
+		return ids.map((id) => {
+			const record = records.get(id);
+			const details = meta.get(id);
+			return {
+				id,
+				title: record?.title ?? id,
+				behavior: details?.behavior,
+				hint: details?.hint,
+				area: details?.area,
+			};
+		});
+	}
+
+	/**
+	 * Ask the model to draft changelog entries from the clustered records that are
+	 * not yet in a changelog. Returns false when there is nothing to draft.
+	 */
+	function dispatchChangelogDraft(projectRoot: string): boolean {
+		const state = loadSnapshot(projectRoot).state;
+		const ids = state.changelog.candidates;
+		if (ids.length === 0) return false;
+		changelogTurn = true;
+		try {
+			const current = pi.getActiveTools();
+			if (!current.includes(UAT_CHANGELOG_TOOL)) {
+				pi.setActiveTools([...current, UAT_CHANGELOG_TOOL]);
+			}
+			pi.sendUserMessage(
+				buildChangelogKickoff({
+					candidates: changelogCandidates(projectRoot, ids),
+					existing: describeExistingChangelog(projectRoot, MAX_CHANGELOG_FILE_CHARS),
+				}),
+			);
+		} catch (error) {
+			// A failed dispatch starts no run, so `agent_end` cannot revoke the
+			// one-turn grant. Roll it back here instead of leaving a writer active.
+			changelogTurn = false;
+			if (!active) pi.setActiveTools(toolsWith([], [UAT_CHANGELOG_TOOL]));
+			throw error;
+		}
+		return true;
+	}
+
 	async function start(ctx: ExtensionContext, includeLegacy = false): Promise<void> {
 		const projectRoot = rootOf(ctx.cwd || process.cwd());
 		if (!frameworkInstalled(projectRoot)) {
@@ -325,6 +396,10 @@ export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOption
 				if (!root) throw new Error("no project root");
 				if (!dispatchRoundSummary(root)) throw new Error("nothing to summarize");
 			},
+			onChangelogGenerate: () => {
+				if (!root) throw new Error("no project root");
+				if (!dispatchChangelogDraft(root)) throw new Error("nothing to draft");
+			},
 		});
 		active = true;
 		touch();
@@ -332,7 +407,9 @@ export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOption
 		// The framework is installed here, so all three tools belong in the request:
 		// clustering writes items, the same turn may record a change, and the round
 		// summary is written last.
-		pi.setActiveTools(toolsWith(["record_change", UAT_ITEM_TOOL, UAT_FEATURES_TOOL]));
+		pi.setActiveTools(
+			toolsWith(["record_change", UAT_ITEM_TOOL, UAT_FEATURES_TOOL, UAT_CHANGELOG_TOOL]),
+		);
 		open(server.url);
 
 		const pending = snapshot.state.pending;
@@ -428,6 +505,17 @@ export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOption
 				ts: at.toISOString(),
 				type: "features",
 				features: [],
+			});
+		}
+		if (plan.changelog) {
+			// Clearing the draft must not erase the write ledger: records already
+			// written to a changelog stay written.
+			appendEvent(file, {
+				v: 1,
+				id: newEventId(at),
+				ts: at.toISOString(),
+				type: "changelog",
+				entries: [],
 			});
 		}
 		ctx.ui.notify(
@@ -575,17 +663,25 @@ export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOption
 				pi.setActiveTools([...current, UAT_FEATURES_TOOL]);
 			}
 		}
+		if (active || changelogTurn) {
+			const current = pi.getActiveTools();
+			if (!current.includes(UAT_CHANGELOG_TOOL)) {
+				pi.setActiveTools([...current, UAT_CHANGELOG_TOOL]);
+			}
+		}
 		if (!active) return undefined;
 		return { systemPrompt: `${event.systemPrompt}\n\n${UAT_MODE_BANNER}` };
 	});
 
-	// A summary turn outside the phase is a one-turn grant: take it back as soon
-	// as the run settles, so the tool does not linger in the next turn.
+	// A summary or changelog-draft turn outside the phase is a one-turn grant:
+	// take it back as soon as the run settles, so the tool does not linger in
+	// the next turn.
 	pi.on("agent_end", () => {
-		if (!summaryTurn) return;
+		if (!summaryTurn && !changelogTurn) return;
 		summaryTurn = false;
+		changelogTurn = false;
 		if (active) return;
-		pi.setActiveTools(toolsWith([], [UAT_FEATURES_TOOL]));
+		pi.setActiveTools(toolsWith([], [UAT_FEATURES_TOOL, UAT_CHANGELOG_TOOL]));
 	});
 
 	pi.on("session_start", (_event, ctx) => {
@@ -597,11 +693,12 @@ export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOption
 		active = false;
 		batch = undefined;
 		summaryTurn = false;
+		changelogTurn = false;
 		clearIdle();
 		closeServer("session");
 		// Session state never leaks: remove the phase tools unconditionally, then
 		// recompute the record tool from the new project's framework and phase.
-		pi.setActiveTools(toolsWith([], [UAT_ITEM_TOOL, UAT_FEATURES_TOOL]));
+		pi.setActiveTools(toolsWith([], [UAT_ITEM_TOOL, UAT_FEATURES_TOOL, UAT_CHANGELOG_TOOL]));
 		root = rootOf(ctx.cwd || process.cwd());
 		syncRecordTool(frameworkInstalled(root));
 	});
@@ -611,6 +708,7 @@ export function registerUat(pi: ExtensionAPI, gates: GateHub, options: UatOption
 		closeServer("shutdown");
 		active = false;
 		summaryTurn = false;
+		changelogTurn = false;
 	});
 }
 

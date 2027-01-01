@@ -14,7 +14,13 @@ import type { ExtensionAPI, ExtensionContext, ToolCallEvent } from "@earendil-wo
 import { setAskControl } from "../../lib/ask-control.js";
 import { createGateHub, type GateHub } from "../../lib/gates.js";
 import { registerUat, uatSummary } from "./index.js";
-import { RECORD_CHANGE_TOOL, UAT_COMMAND, UAT_FEATURES_TOOL, UAT_ITEM_TOOL } from "./constants.js";
+import {
+	RECORD_CHANGE_TOOL,
+	UAT_CHANGELOG_TOOL,
+	UAT_COMMAND,
+	UAT_FEATURES_TOOL,
+	UAT_ITEM_TOOL,
+} from "./constants.js";
 import { appendEvent, ledgerPath, newEventId, type UatEvent } from "./ledger.js";
 import { createRecord, isoMinute } from "./records.js";
 
@@ -1028,6 +1034,159 @@ describe("round summary and page language", () => {
 			h.ctx,
 		);
 		expect(refused.isError).toBe(true);
+		h.shutdown();
+	});
+});
+
+describe("changelog tab wiring", () => {
+	async function createItem(h: Harness, title = "alpha change"): Promise<string> {
+		const report = await recordChange(h, title, "The operator sees the change.");
+		const created = await h.tools.get(UAT_ITEM_TOOL)!.execute(
+			"t",
+			{
+				op: "create",
+				title: "One behaviour",
+				summary: "The operator can do the thing.",
+				reports: [report],
+			},
+			undefined,
+			undefined,
+			h.ctx,
+		);
+		return (created.details as { item: string }).item;
+	}
+
+	it("drafts entries from clustered records and writes them into the changelog", async () => {
+		writeFileSync(join(root, "CHANGELOG.md"), "# Changelog\n\n## Unreleased\n", "utf8");
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		await createItem(h);
+		const url = h.openBrowser.mock.calls[0][0] as string;
+		h.sendUserMessage.mockClear();
+
+		// Page asks for a draft while idle.
+		const generated = await post(url, "/api/changelog/generate", {});
+		expect(generated.status).toBe(200);
+		expect(h.sendUserMessage).toHaveBeenCalledTimes(1);
+		const kickoff = h.sendUserMessage.mock.calls[0][0] as string;
+		expect(kickoff).toContain("UAT changelog draft");
+		expect(kickoff).toContain("CHANGELOG.md");
+		expect(kickoff).toContain("Simplified Chinese");
+		expect(h.activeTools()).toContain(UAT_CHANGELOG_TOOL);
+
+		// The model answers through the tool.
+		const report = uatSummary(root).changelog.candidates[0] as string;
+		const wrote = await h.tools.get(UAT_CHANGELOG_TOOL)!.execute(
+			"t",
+			{ entries: [{ zh: "新增 Changelog 页签。", en: "Adds a Changelog tab.", reports: [report] }] },
+			undefined,
+			undefined,
+			h.ctx,
+		);
+		expect(wrote.isError).toBeUndefined();
+
+		const state = await get(url, "/api/state");
+		expect(state.changelog.draft).toHaveLength(1);
+		expect(state.changelog.files.main.unreleased.entries).toEqual([]);
+
+		const written = await post(url, "/api/changelog/write", {
+			target: "unreleased",
+			entries: state.changelog.draft,
+		});
+		expect(written.status).toBe(200);
+		expect(written.body.state.changelog.draft).toEqual([]);
+		expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toBe(
+			"# Changelog\n\n## Unreleased\n\n- 新增 Changelog 页签。\n  - Adds a Changelog tab.\n",
+		);
+		expect(written.body.state.changelog.candidates).toBe(0);
+
+		// Nothing left to draft: the route refuses without dispatching a turn.
+		h.sendUserMessage.mockClear();
+		const again = await post(url, "/api/changelog/generate", {});
+		expect(again.status).toBe(400);
+		expect(again.body.code).toBe("no-candidates");
+		expect(h.sendUserMessage).not.toHaveBeenCalled();
+		h.shutdown();
+	});
+
+	it("revokes the changelog grant after the turn when the phase is closed", async () => {
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("", h.ctx);
+		await createItem(h);
+		const url = h.openBrowser.mock.calls[0][0] as string;
+		const generated = await post(url, "/api/changelog/generate", {});
+		expect(generated.status).toBe(200);
+		expect(h.activeTools()).toContain(UAT_CHANGELOG_TOOL);
+
+		await h.commands.get(UAT_COMMAND)!.handler("off", h.ctx);
+		for (const handler of h.handlers.agent_end ?? []) handler({ systemPrompt: "" }, h.ctx);
+		expect(h.activeTools()).not.toContain(UAT_CHANGELOG_TOOL);
+		const refused = await h.tools.get(UAT_CHANGELOG_TOOL)!.execute(
+			"t",
+			{ entries: [] },
+			undefined,
+			undefined,
+			h.ctx,
+		);
+		expect(refused.isError).toBe(true);
+		h.shutdown();
+	});
+
+	it("--clean clears the draft but keeps the write ledger", async () => {
+		const writtenRecord = createRecord(root, {
+			title: "already written",
+			body: "body",
+			now: new Date(2026, 10, 12, 9, 0),
+		});
+		const draftRecord = createRecord(root, {
+			title: "still draft",
+			body: "body",
+			now: new Date(2026, 10, 12, 10, 0),
+		});
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: "e-c1",
+			ts: fixedNow.toISOString(),
+			type: "item",
+			item: "U-1",
+			title: "One behaviour",
+			summary: "The operator can do the thing.",
+			reports: [writtenRecord.entry.id, draftRecord.entry.id],
+		});
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: "e-c2",
+			ts: fixedNow.toISOString(),
+			type: "check",
+			item: "U-1",
+		});
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: "e-c3",
+			ts: fixedNow.toISOString(),
+			type: "changelog",
+			entries: [
+				{ zh: "已写入", en: "Written", reports: [writtenRecord.entry.id] },
+				{ zh: "草稿", en: "Draft", reports: [draftRecord.entry.id] },
+			],
+		});
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: "e-c4",
+			ts: fixedNow.toISOString(),
+			type: "changelog-write",
+			target: "unreleased",
+			file: "CHANGELOG.md",
+			entries: [{ zh: "已写入", en: "Written", reports: [writtenRecord.entry.id] }],
+		});
+
+		const h = harness();
+		await h.commands.get(UAT_COMMAND)!.handler("--clean", h.ctx);
+		const state = uatSummary(root);
+		expect(state.changelog.draft).toEqual([]);
+		expect(state.changelog.hasDraft).toBe(true);
+		expect(state.changelog.written).toEqual([writtenRecord.entry.id]);
+		expect(state.changelog.candidates).toEqual([draftRecord.entry.id]);
 		h.shutdown();
 	});
 });

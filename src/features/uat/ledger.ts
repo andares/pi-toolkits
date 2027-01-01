@@ -25,6 +25,8 @@ import {
 } from "../../lib/event-ledger.js";
 import type { RecordEntry } from "./records.js";
 import {
+	MAX_CHANGELOG_ENTRIES,
+	MAX_CHANGELOG_LINE_CHARS,
 	MAX_FEATURE_CHARS,
 	MAX_FEATURE_DETAILS,
 	MAX_FEATURE_DETAIL_CHARS,
@@ -159,6 +161,31 @@ export interface FeaturesEvent extends BaseEvent {
 	readonly features: readonly FeaturePayload[];
 }
 
+/** One bilingual changelog entry: Chinese top-level line + English sub-line. */
+export interface ChangelogEntryPayload {
+	readonly zh: string;
+	readonly en: string;
+	/** Change-record ids this entry covers. */
+	readonly reports: readonly string[];
+}
+
+/** The Changelog tab's draft: written by `uat_changelog`, latest event wins.
+ * An empty list is valid: it records "nothing to write" so the page stops
+ * auto-generating on every open. */
+export interface ChangelogEvent extends BaseEvent {
+	readonly type: "changelog";
+	readonly entries: readonly ChangelogEntryPayload[];
+}
+
+/** One confirmed write: which entries went to which file and target. */
+export interface ChangelogWriteEvent extends BaseEvent {
+	readonly type: "changelog-write";
+	readonly target: "unreleased" | "version";
+	readonly version?: string;
+	readonly file: string;
+	readonly entries: readonly ChangelogEntryPayload[];
+}
+
 export type UatEvent =
 	| CandidateEvent	| BatchEvent
 	| ItemEvent
@@ -171,7 +198,9 @@ export type UatEvent =
 	| UnrejectEvent
 	| SendEvent
 	| LangEvent
-	| FeaturesEvent;
+	| FeaturesEvent
+	| ChangelogEvent
+	| ChangelogWriteEvent;
 
 export interface UatItemView {
 	id: string;
@@ -245,6 +274,23 @@ export interface UatFeatureView {
 	records: number;
 }
 
+/** What the `Changelog` tab derives from the ledger (files are read by the server). */
+export interface UatChangelogView {
+	/** Draft entries still visible: entries whose every report is already written are hidden. */
+	draft: ChangelogEntryPayload[];
+	/** Timestamp of the latest `changelog` event, when one exists. */
+	generatedAt?: string;
+	/** Whether a draft event exists at all (even an empty one): stops auto-generation. */
+	hasDraft: boolean;
+	/** Record ids already written to a changelog from this page (write ledger). */
+	written: string[];
+	/**
+	 * Records attached to live, non-sent-back items that are not written yet.
+	 * Sent-back items are excluded on purpose: their rework is not finished.
+	 */
+	candidates: string[];
+}
+
 /** What the `Shipped this round` tab shows. */
 export interface UatRoundView {
 	batch?: string;
@@ -271,6 +317,8 @@ batches: UatBatchView[];
 lang: UatLang;
 /** The latest generated round summary, if any. */
 round: UatRoundView;
+/** The Changelog tab's draft and write ledger. */
+changelog: UatChangelogView;
 lastEventTs?: string;
 counts: {
 items: number;
@@ -304,6 +352,20 @@ export function newEventId(now: Date = new Date()): string {
  */
 export function appendEvent(file: string, event: UatEvent): void {
 	appendLedgerLine(file, event);
+}
+
+/** One entry of a `changelog` / `changelog-write` event, validated. */
+function isChangelogEntry(value: unknown): value is ChangelogEntryPayload {
+	if (!value || typeof value !== "object") return false;
+	const entry = value as Record<string, unknown>;
+	if (typeof entry.zh !== "string" || typeof entry.en !== "string") return false;
+	const zh = entry.zh.trim();
+	const en = entry.en.trim();
+	if (zh === "" || en === "") return false;
+	if (zh.length > MAX_CHANGELOG_LINE_CHARS || en.length > MAX_CHANGELOG_LINE_CHARS) return false;
+	if (/[\r\n]/.test(zh) || /[\r\n]/.test(en)) return false;
+	if (!Array.isArray(entry.reports) || entry.reports.length === 0) return false;
+	return entry.reports.every((id) => typeof id === "string" && id.trim() !== "");
 }
 
 /** Parse the stream, skipping malformed lines and duplicate ids. */
@@ -371,6 +433,23 @@ function isEvent(value: unknown): value is UatEvent {
 			return strings(event.items);
 		case "lang":
 			return isUatLang(event.lang);
+		case "changelog":
+			return (
+				Array.isArray(event.entries) &&
+				event.entries.length <= MAX_CHANGELOG_ENTRIES &&
+				event.entries.every(isChangelogEntry)
+			);
+		case "changelog-write": {
+			if (event.target !== "unreleased" && event.target !== "version") return false;
+			if (typeof event.file !== "string" || event.file === "") return false;
+			if (!optionalString(event.version)) return false;
+			if (event.target === "version" && typeof event.version !== "string") return false;
+			return (
+				Array.isArray(event.entries) &&
+				event.entries.length <= MAX_CHANGELOG_ENTRIES &&
+				event.entries.every(isChangelogEntry)
+			);
+		}
 		case "features": {
 			if (!optionalString(event.batch)) return false;
 			const features = event.features;
@@ -450,6 +529,9 @@ export function deriveState(
 	let lang: UatLang = DEFAULT_UAT_LANG;
 	/** Latest `features` event wins: a regeneration replaces the list wholesale. */
 	let featuresEvent: FeaturesEvent | undefined;
+	/** Latest `changelog` draft wins; every `changelog-write` accumulates into the written set. */
+	let changelogEvent: ChangelogEvent | undefined;
+	const written = new Set<string>();
 
 	const ensure = (id: string, ts: string): UatItemView => {
 		const existing = items.get(id);
@@ -593,6 +675,14 @@ export function deriveState(
 			case "features":
 				featuresEvent = event;
 				break;
+			case "changelog":
+				changelogEvent = event;
+				break;
+			case "changelog-write":
+				for (const entry of event.entries) {
+					for (const report of entry.reports) written.add(report);
+				}
+				break;
 		}
 	}
 
@@ -696,6 +786,22 @@ export function deriveState(
 	const round = buildRoundView(featuresEvent, live);
 	batches.sort((a, b) => b.at.localeCompare(a.at));
 
+	// Changelog draft: an entry drops off the page once every record it covers
+	// has been written; excluded/pending entries stay so another target can be
+	// tried later.
+	const changelogDraft = (changelogEvent?.entries ?? [])
+		.map((entry) => ({ zh: entry.zh, en: entry.en, reports: [...entry.reports] }))
+		.filter((entry) => !entry.reports.every((report) => written.has(report)));
+	// Candidates: records on live items, minus sent-back items (their rework is
+	// not finished) and minus records already written to a changelog.
+	const candidateSet = new Set<string>();
+	for (const item of live) {
+		if (item.rejectedAt !== undefined) continue;
+		for (const report of item.reports) {
+			if (!written.has(report) && byId.has(report)) candidateSet.add(report);
+		}
+	}
+
 	return {
 		items: ordered,
 		open,
@@ -707,6 +813,13 @@ export function deriveState(
 		batches,
 		lang,
 		round,
+		changelog: {
+			draft: changelogDraft,
+			generatedAt: changelogEvent?.ts,
+			hasDraft: changelogEvent !== undefined,
+			written: [...written].sort((a, b) => a.localeCompare(b)),
+			candidates: [...candidateSet].sort((a, b) => a.localeCompare(b)),
+		},
 		lastEventTs: events.length > 0 ? events[events.length - 1]?.ts : undefined,
 		counts: {
 			items: ordered.length,
@@ -730,6 +843,8 @@ export interface CleanPlan {
 	reports: string[];
 	/** Whether a shipped-list event exists and should be cleared as well. */
 	features: boolean;
+	/** Whether a changelog draft exists and should be cleared (write ledger stays). */
+	changelog: boolean;
 }
 
 /**
@@ -746,12 +861,18 @@ export function planClean(state: UatState): CleanPlan {
 			.map((item) => item.id),
 		reports: state.pending.map((entry) => entry.id),
 		features: state.round.at !== undefined,
+		changelog: state.changelog.hasDraft,
 	};
 }
 
 /** True when the plan would write nothing (the command can skip the dialog). */
 export function cleanPlanIsEmpty(plan: CleanPlan): boolean {
-	return plan.items.length === 0 && plan.reports.length === 0 && !plan.features;
+	return (
+		plan.items.length === 0 &&
+		plan.reports.length === 0 &&
+		!plan.features &&
+		!plan.changelog
+	);
 }
 
 /**

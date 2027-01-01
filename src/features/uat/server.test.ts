@@ -6,13 +6,13 @@
  * wiring tests live in `index.test.ts`; this file pins the route-level rules:
  * note bounds, the per-item send route, the busy guard and the closing lock.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { appendEvent, ledgerPath, newEventId } from "./ledger.js";
-import { createRecord } from "./records.js";
+import { appendEvent, ledgerPath, newEventId, readEvents } from "./ledger.js";
+import { createRecord, listRecords } from "./records.js";
 import { startUatServer, type UatServerHandle } from "./server.js";
 
 /**
@@ -65,6 +65,7 @@ async function start(options: {
 	busy?: () => boolean;
 	onSend?: (item: { id: string; rejectNote?: string }) => void;
 	onRegenerate?: () => void;
+	onChangelogGenerate?: () => void;
 	onClose?: (reason: "exit") => void;
 	watchMs?: number;
 } = {}): Promise<UatServerHandle> {
@@ -76,6 +77,7 @@ async function start(options: {
 		isBusy: options.busy,
 		onSend: options.onSend,
 		onRegenerate: options.onRegenerate,
+		onChangelogGenerate: options.onChangelogGenerate,
 		onClose: options.onClose,
 	});
 	return handle;
@@ -345,4 +347,241 @@ describe("language and round summary routes", () => {
 		const long = await requestJson(server, "/api/reject", { item: "U-1", note: "x".repeat(2001) });
 		expect(long.body.code).toBe("note-too-long");
 	});
+});
+
+describe("changelog routes", () => {
+	function reportId(): string {
+		return listRecords(root)[0]?.id ?? "";
+	}
+
+	function draftEntry(zh = "新增页签", en = "Adds a tab", reports = [reportId()]) {
+		return { zh, en, reports };
+	}
+
+	it("state carries the changelog block with files, draft and candidate count", async () => {
+		const server = await start();
+		const state = await requestJson(server, "/api/state");
+		expect(state.body.changelog.hasDraft).toBe(false);
+		expect(state.body.changelog.draft).toEqual([]);
+		expect(state.body.changelog.candidates).toBe(1);
+		expect(state.body.changelog.files.main.exists).toBe(false);
+		expect(state.body.changelog.files.dev.exists).toBe(false);
+		expect(state.body.changelog.files.main.unreleased).toEqual({ exists: false, entries: [] });
+		expect(state.body.changelog.files.main.versions).toEqual([]);
+	});
+
+	it("asks for a draft while idle, refuses while busy, and reports no-candidates", async () => {
+		let busy = false;
+		const onChangelogGenerate = vi.fn();
+		const server = await start({ busy: () => busy, onChangelogGenerate });
+
+		const ok = await requestJson(server, "/api/changelog/generate", {});
+		expect(ok.status).toBe(200);
+		expect(onChangelogGenerate).toHaveBeenCalledTimes(1);
+
+		busy = true;
+		const blocked = await requestJson(server, "/api/changelog/generate", {});
+		expect(blocked.status).toBe(409);
+		expect(blocked.body.code).toBe("busy");
+		expect(onChangelogGenerate).toHaveBeenCalledTimes(1);
+
+		const emptyRoot = mkdtempSync(join(tmpdir(), "uat-changelog-empty-"));
+		try {
+			handle = await startUatServer({
+				root: emptyRoot,
+				portStart: takePort(),
+				now: () => fixedNow,
+			});
+			const none = await requestJson(handle, "/api/changelog/generate", {});
+			expect(none.status).toBe(400);
+			expect(none.body.code).toBe("no-candidates");
+		} finally {
+			rmSync(emptyRoot, { recursive: true, force: true });
+		}
+	});
+
+	it("answers could-not-send when the dispatch throws", async () => {
+		const server = await start({
+			onChangelogGenerate: () => {
+				throw new Error("boom");
+			},
+		});
+		const response = await requestJson(server, "/api/changelog/generate", {});
+		expect(response.status).toBe(500);
+		expect(response.body.code).toBe("could-not-send");
+	});
+
+	it("writes selected draft entries into ## Unreleased and records the write", async () => {
+		writeFileSync(join(root, "CHANGELOG.md"), "# Changelog\n\n## Unreleased\n", "utf8");
+		const entry = draftEntry();
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: "e-draft-1",
+			ts: fixedNow.toISOString(),
+			type: "changelog",
+			entries: [entry],
+		});
+		const server = await start();
+		const before = await requestJson(server, "/api/state");
+		expect(before.body.changelog.draft).toHaveLength(1);
+		expect(before.body.changelog.files.main.unreleased.exists).toBe(true);
+
+		const written = await requestJson(server, "/api/changelog/write", {
+			target: "unreleased",
+			entries: [entry],
+		});
+		expect(written.status).toBe(200);
+		expect(written.body.state.changelog.draft).toEqual([]);
+		expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toBe(
+			"# Changelog\n\n## Unreleased\n\n- 新增页签\n  - Adds a tab\n",
+		);
+		const events = readEvents(ledgerPath(root)).events;
+		const write = events.find((event) => event.type === "changelog-write");
+		expect(write).toMatchObject({
+			target: "unreleased",
+			file: "CHANGELOG.md",
+			entries: [entry],
+		});
+	});
+
+	it("prefers CHANGELOG.dev.md for Unreleased when it exists", async () => {
+		writeFileSync(join(root, "CHANGELOG.md"), "# Changelog\n\n## Unreleased\n", "utf8");
+		writeFileSync(join(root, "CHANGELOG.dev.md"), "# 开发期条目\n", "utf8");
+		const entry = draftEntry();
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: "e-draft-dev",
+			ts: fixedNow.toISOString(),
+			type: "changelog",
+			entries: [entry],
+		});
+		const server = await start();
+		const written = await requestJson(server, "/api/changelog/write", {
+			target: "unreleased",
+			entries: [entry],
+		});
+		expect(written.status).toBe(200);
+		expect(readFileSync(join(root, "CHANGELOG.dev.md"), "utf8")).toBe(
+			"# 开发期条目\n\n- 新增页签\n  - Adds a tab\n",
+		);
+		// CHANGELOG.md did not receive the entry.
+		expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toBe(
+			"# Changelog\n\n## Unreleased\n",
+		);
+	});
+
+	it("appends a version-target write into the matching version section", async () => {
+		writeFileSync(
+			join(root, "CHANGELOG.md"),
+			"# Changelog\n\n## 1.0.0 — 2026-12-01\n\n- old line\n",
+			"utf8",
+		);
+		const entry = draftEntry();
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: "e-draft-version",
+			ts: fixedNow.toISOString(),
+			type: "changelog",
+			entries: [entry],
+		});
+		const server = await start();
+		const written = await requestJson(server, "/api/changelog/write", {
+			target: "version",
+			version: "1.0.0",
+			entries: [entry],
+		});
+		expect(written.status).toBe(200);
+		expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toBe(
+			"# Changelog\n\n## 1.0.0 — 2026-12-01\n\n- old line\n- 新增页签\n  - Adds a tab\n",
+		);
+	});
+
+	it("refuses empty, stale, missing-file and unknown-version writes with stable codes", async () => {
+		const server = await start();
+		const empty = await requestJson(server, "/api/changelog/write", {
+			target: "unreleased",
+			entries: [],
+		});
+		expect(empty.status).toBe(400);
+		expect(empty.body.code).toBe("nothing-selected");
+
+		const entry = draftEntry();
+		const stale = await requestJson(server, "/api/changelog/write", {
+			target: "unreleased",
+			entries: [entry],
+		});
+		expect(stale.status).toBe(409);
+		expect(stale.body.code).toBe("stale-draft");
+
+		appendEvent(ledgerPath(root), {
+			v: 1,
+			id: "e-draft-missing",
+			ts: fixedNow.toISOString(),
+			type: "changelog",
+			entries: [entry],
+		});
+		const noFile = await requestJson(server, "/api/changelog/write", {
+			target: "unreleased",
+			entries: [entry],
+		});
+		expect(noFile.status).toBe(409);
+		expect(noFile.body.code).toBe("no-changelog");
+
+		writeFileSync(join(root, "CHANGELOG.md"), "# Changelog\n\n## 1.0.0\n", "utf8");
+		const noVersion = await requestJson(server, "/api/changelog/write", {
+			target: "version",
+			version: "9.9.9",
+			entries: [entry],
+		});
+		expect(noVersion.status).toBe(409);
+		expect(noVersion.body.code).toBe("unknown-version");
+
+		const badTarget = await requestJson(server, "/api/changelog/write", {
+			target: "somewhere",
+			entries: [entry],
+		});
+		expect(badTarget.status).toBe(400);
+		expect(badTarget.body.code).toBe("bad-request");
+
+		// None of the failures wrote a write event or changed the draft.
+		const events = readEvents(ledgerPath(root)).events;
+		expect(events.filter((event) => event.type === "changelog-write")).toHaveLength(0);
+		const state = await requestJson(server, "/api/state");
+		expect(state.body.changelog.draft).toHaveLength(1);
+	});
+
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+		"returns write-failed without recording when the target file cannot be written",
+		async () => {
+			const file = join(root, "CHANGELOG.md");
+			const original = "# Changelog\n\n## Unreleased\n";
+			writeFileSync(file, original, "utf8");
+			const entry = draftEntry();
+			appendEvent(ledgerPath(root), {
+				v: 1,
+				id: "e-draft-readonly",
+				ts: fixedNow.toISOString(),
+				type: "changelog",
+				entries: [entry],
+			});
+			chmodSync(file, 0o444);
+			try {
+				const server = await start();
+				const response = await requestJson(server, "/api/changelog/write", {
+					target: "unreleased",
+					entries: [entry],
+				});
+				expect(response.status).toBe(500);
+				expect(response.body.code).toBe("write-failed");
+				expect(readFileSync(file, "utf8")).toBe(original);
+				expect(
+					readEvents(ledgerPath(root)).events.filter(
+						(event) => event.type === "changelog-write",
+					),
+				).toHaveLength(0);
+			} finally {
+				chmodSync(file, 0o600);
+			}
+		},
+	);
 });
