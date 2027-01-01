@@ -11,6 +11,8 @@ renames that heading to the version being published and refuses an empty section
 
 <!-- Notes for the next release go here; `pnpm release` renames this heading. -->
 
+## 1.11.0 — 2027-01-02
+
 - **ask-uat** — the acceptance page has a third tab, `Changelog`: it shows the current changelog files read-only next to a bilingual draft of notes written from clustered change records that no changelog covers yet; entries start selected and can be excluded one by one (struck through and greyed out), then saved into `## Unreleased`, `CHANGELOG.dev.md`, or an existing version section of `CHANGELOG.md` without touching the rest of the file.
 
 ## 1.10.0 — 2026-12-31
@@ -177,6 +179,7 @@ renames that heading to the version being published and refuses an empty section
 ## 0.10.0 — 2026-10-24
 
 - permission — a capped rolling JSONL approval log records each ask, its parsed units and your answer; `pnpm approval-report` turns it into rule candidates.
+
 
 
 
